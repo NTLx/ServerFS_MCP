@@ -22,7 +22,7 @@ Identify affected endpoint, exact component IDs, installed versions, effective d
 1. Core: verify actual listener/transport, exact Host and caller admission, then authenticated initialize/tools/list and one safe read. Direct HTTP has no Connector. Registration/TCP health alone is insufficient.
 2. Missing/denied tool: inspect effective workdir and capability policy. Binary, Agent and Repo Ops are independent; don't widen policy to make a probe pass. Do not submit an Agent task as a fallback for a missing or denied Repo Ops action.
 3. Ingress: after local Core succeeds, check selected Connector, provider route/DNS/TLS, remote authenticated MCP, then response delivery/SSE. Cloudflare origin is Linux service DNS or native loopback; OpenAI control-plane poll is not response delivery.
-4. Bridge: verify exact owner, IPC/grant and workdir mapping, runtime discovery, then the specific task/interaction/lease. Use scoped `list_agent_tasks` on supporting signed-v2 attachments to recover authorized task IDs; do not confuse discovery with continuation. File tools can survive Bridge outage. Terminal status is not proof of writer stop; unresolved recovery guard fails closed. Do not retry an uncertain v2 submission: signed grants reject continuation and idempotency keys.
+4. Bridge: verify exact owner, IPC/grant and workdir mapping, runtime discovery, then the specific task/interaction/lease. Use scoped `list_agent_tasks` on supporting signed-v2 attachments to recover authorized task IDs; do not confuse discovery with continuation. File tools can survive Bridge outage. Terminal status is not proof of writer stop; unresolved recovery guard fails closed. Never blindly retry an uncertain v2 submission. A retained exact expiring key may be retried only when current attachment/runtime negotiation proves `signed_v2_idempotency`; otherwise discover the task without re-execution. Strict signed-v2 native continuation remains unavailable.
 5. Use bounded, redacted evidence; stop at the first failing boundary. Compare unaffected components. Repair only the proven cause with authorization, then repeat the original check.
 
 ## Platform branches
@@ -31,11 +31,11 @@ Identify affected endpoint, exact component IDs, installed versions, effective d
 | --- | --- | --- |
 | Linux | `deployment/linux/README.md` | Exact Compose project/env/overlay array; selected service ps/logs, exact user systemd Bridge unit. |
 | macOS | `deployment/macos/README.md` | Mode-specific status/preflight, signed app/SMAppService; exact Connector ID. |
-| Windows | `docs/deployment/windows/v0250-native-operations.md` | Component CLI status with instance/owner and Connector ID; installed worker, ACL/pipe checks. |
+| Windows | `deployment/windows/native-operations.md` | Component CLI status with instance/owner and Connector ID; installed worker, ACL/pipe checks. |
 
 ## Authoritative sources
 
-For the released v0.26.0 layout, resolve repository paths against the [v0.26.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.26.0), not the evolving default branch. For other installed versions, resolve the corresponding tagged source; an unpublished candidate is not a stable deployment target.
+For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
 
 Paths are relative to the matching checkout, not the Skill archive. Read only the applicable runbook section; for ingress details use `site/src/content/docs/docs/tunnel-diagnostics.md`, for task recovery `site/src/content/docs/docs/agent-bridge.md`, for admission the specific API Key/OAuth guide. Generic `serverfs diagnostics snapshot/task` needs a compatible local endpoint; it is not a signed named attachment proof. Use actual CLI help for available flags/routes.
 

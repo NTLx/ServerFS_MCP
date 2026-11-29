@@ -5,7 +5,8 @@ Start with the [English README](../README_EN.md) or [简体中文 README](../REA
 ## Active development (v0.27.0)
 
 - [Accepted platform independence ADR](architecture/v0.27.0-platform-independence.md) — binding target architecture and three independent implementation boundaries.
-- [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — split-first sequence, mandatory reliability fixes, MCP integration scope and release gates.
+- [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — split-first sequence, reliability fixes, MCP integration scope and release gates.
+- [Approved scope amendment](../contracts/v0.27.0/release-scope-review.md) and [candidate release notes](releases/v0.27.0.md) — measured capability subset, deferred outcomes and outstanding publication gates.
 
 These documents govern v0.27.0 development, not current v0.26.0 operations or acceptance. Start at [AGENTS.md](../AGENTS.md). The owning development trees are [Linux](../linux/), [macOS](../macos/), and [Windows](../windows/); run their own build/test commands from those directories.
 

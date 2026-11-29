@@ -31,7 +31,7 @@ Linux supplied overlays provide one service per provider per project. macOS name
 
 ## Authoritative sources
 
-For the released v0.26.0 layout, resolve repository paths against the [v0.26.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.26.0), not the evolving default branch. For other installed versions, resolve the corresponding tagged source; an unpublished candidate is not a stable deployment target.
+For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
 
 Reference paths are relative to the matching checkout unless explicitly linked as packaged references. Read the relevant runbook section, actual client help and `site/src/content/docs/docs/tunnel-diagnostics.md` for failures; do not assume historical client flags still apply.
 

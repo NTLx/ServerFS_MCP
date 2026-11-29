@@ -33,15 +33,15 @@ Do not widen permissions without authorization, reveal credentials, expose priva
 
 | Platform | Read only the applicable source | Key constraint |
 | --- | --- | --- |
-| Linux | `.env.example`, `deployment/linux/README.md` | Slot overrides; v0.26.0 supports 1–16 explicitly granted Agent/Repo Ops slots. |
+| Linux | `.env.example`, `deployment/linux/README.md` | Slot overrides; v0.27.0 retains 1–16 explicitly granted Agent/Repo Ops slots. |
 | macOS | `serverfs.toml.example`, `deployment/macos/README.md` | Shared Core: 1–16 owner-bound Agent workdirs; no Shared Repo Ops. New Owned v2 supports per-alias Agent/Repo Ops grants; native staging is create-only. |
-| Windows | `serverfs.toml.example`, `docs/deployment/windows/v0250-native-operations.md` | Initial helper is create-only; shared grant policy must match owner. v0.26.0 supports explicit named runtime/ACP proxy opt-in; use the matching runbook. |
+| Windows | `serverfs.toml.example`, `deployment/windows/native-operations.md` | Initial helper is create-only; shared grant policy must match owner. v0.27.0 retains explicit named runtime/ACP proxy opt-in; use the matching runbook. |
 
 Native TOML uses shared `[defaults]` for file/binary limits; it does not accept Linux slot overrides.
 
 ## Authoritative sources
 
-For the released v0.26.0 layout, resolve repository paths against the [v0.26.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.26.0), not the evolving default branch. For other installed versions, resolve the corresponding tagged source; an unpublished candidate is not a stable deployment target.
+For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
 
 Paths above are checkout-relative, not packaged files. Locate matching source and installed CLI/help; open relevant sections only. For unresolved policy semantics, read `site/src/content/docs/docs/configuration.md` and the single applicable capability topic. Avoid historical reports unless investigating a specific regression.
 

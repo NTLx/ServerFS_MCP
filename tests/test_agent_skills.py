@@ -43,7 +43,7 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 def test_each_stable_skill_resolves_version_matched_source() -> None:
     for name in EXPECTED_SKILLS:
         content = (REPO_ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-        assert "https://github.com/NTLx/ServerFS_MCP/tree/v0.26.0" in content
+        assert f"https://github.com/NTLx/ServerFS_MCP/tree/v{_project_version()}" in content
         assert "not the evolving default branch" in content
 
 

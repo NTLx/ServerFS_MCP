@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -94,12 +95,15 @@ def test_installed_four_generation_bridge_rollback() -> None:
         home.mkdir(mode=0o700)
         workspace = root / "workspace"
         workspace.mkdir(mode=0o700)
-        for python in (historical, candidate):
+        candidate_version = tomllib.loads(
+            (_BRIDGE_SRC.parent / "pyproject.toml").read_text(encoding="utf-8")
+        )["project"]["version"]
+        for python, expected_version in ((historical, "0.26.0"), (candidate, candidate_version)):
             assert (
                 _wheel_provenance(
                     python, "serverfs_agent_bridge.main", "serverfs-agent-bridge", root
                 )
-                == "0.26.0"
+                == expected_version
             )
 
         socket_path = root / "b.sock"

@@ -31,11 +31,11 @@ Identify platform, architecture, storage, actual version, target topology and au
 | --- | --- | --- |
 | Linux | `deployment/linux/README.md` | Docker, Compose v2.24+, explicit project/env/overlays; file-only uses bridge-disabled; host Bridge is a user systemd service. |
 | macOS | `deployment/macos/README.md` | Native arm64 Apple Silicon, macOS 27.x, APFS; signed SMAppService for persistent jobs. Shared: existing owner, 1–16 owner-bound Agent workdirs; no Shared Repo Ops or named Connector staging. New Owned instances may explicitly select signed v2. |
-| Windows | `docs/deployment/windows/v0250-native-operations.md` | Windows 11 x64, NTFS; verified installed wheels, offline dependency cache, current-user Scheduler. Create-only helpers; no WSL, VM or administrator ownership. |
+| Windows | `deployment/windows/native-operations.md` | Windows 11 x64, NTFS; verified installed wheels, offline dependency cache, current-user Scheduler. Create-only helpers; no WSL, VM or administrator ownership. |
 
 ## Authoritative sources
 
-For the released v0.26.0 layout, resolve repository paths against the [v0.26.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.26.0), not the evolving default branch. For other installed versions, resolve the corresponding tagged source; an unpublished candidate is not a stable deployment target.
+For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
 
 Paths refer to the matching checkout, not files packaged in this Skill. Use the selected runbook section and `.env.example` (Linux) or `serverfs.toml.example` (native). Consult installed CLI help when uncertain. Without matching source or verified ownership, give non-mutating guidance only.
 

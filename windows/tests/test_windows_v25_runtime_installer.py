@@ -329,4 +329,6 @@ def test_locked_inventory_refuses_missing_drift_duplicate_or_unlocked(rows):
 
 def test_locked_inventory_refuses_project_in_dependency_export():
     with pytest.raises(installer.InstallRefusal, match="overlaps"):
-        installer.locked_inventory(b"serverfs-mcp==0.26.0\n", ("core", "native"), [])
+        installer.locked_inventory(
+            f"serverfs-mcp=={installer.VERSION}\n".encode(), ("core", "native"), []
+        )

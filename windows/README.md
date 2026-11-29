@@ -16,7 +16,7 @@ Windows 11 x64、本地 NTFS、Rust ABI3 文件系统内核、当前用户 Task 
 uv sync --frozen
 cargo test --locked --manifest-path native/windows/Cargo.toml
 uv tool run --from maturin==1.8.2 maturin build --release --features pyo3 --locked -m native/windows/Cargo.toml
-$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.26.0-cp312-abi3-win_amd64.whl)
+$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.27.0-cp312-abi3-win_amd64.whl)
 if ($wheel.Count -ne 1) { throw 'Expected matching native Wheel' }
 uv pip install --no-deps --python .venv/Scripts/python.exe $wheel[0].FullName
 uv run ruff check .
@@ -29,7 +29,7 @@ uv run pytest
 uv build --wheel
 ```
 
-每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。机械拆分阶段仍保留 0.26.0 元数据，但候选产物不可与正式版本 Wheel 混用。
+每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。候选产物已使用 0.27.0 元数据，仍须通过最终发布门禁；不可与 0.26.0 正式版本 Wheel 混用。
 
 ## 本地参考
 

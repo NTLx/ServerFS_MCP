@@ -22,9 +22,9 @@ Obtain the artifacts and independently trusted lowercase SHA256 pins for the int
 
 | Distribution | Wheel |
 | --- | --- |
-| Core | `serverfs_mcp-0.26.0-py3-none-win_amd64.whl` |
-| Windows Native | `serverfs_windows_native-0.26.0-cp312-abi3-win_amd64.whl` |
-| Agent Bridge (only when used) | `serverfs_agent_bridge-0.26.0-py3-none-win_amd64.whl` |
+| Core | `serverfs_mcp-0.27.0-py3-none-win_amd64.whl` |
+| Windows Native | `serverfs_windows_native-0.27.0-cp312-abi3-win_amd64.whl` |
+| Agent Bridge (only when used) | `serverfs_agent_bridge-0.27.0-py3-none-win_amd64.whl` |
 
 Verify the original trusted digest before installing the controller itself; a digest calculated from an untrusted download is not proof of publisher identity.
 
@@ -48,8 +48,8 @@ The examples use this function to stop on failure. If you already have a verifie
 ```powershell
 $basePython = 'C:\Path\To\Python312\python.exe'
 $controllerDir = 'C:\ServerFS-private\controller'
-$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.26.0-py3-none-win_amd64.whl'
-$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.26.0-cp312-abi3-win_amd64.whl'
+$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.27.0-py3-none-win_amd64.whl'
+$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.27.0-cp312-abi3-win_amd64.whl'
 
 if (Test-Path -LiteralPath $controllerDir) { throw 'Controller target already exists' }
 if ((Get-FileHash -LiteralPath $coreWheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $coreSha) { throw 'Core Wheel hash mismatch' }
@@ -67,7 +67,7 @@ uv --no-config pip check --python $ctl
 if ($LASTEXITCODE -ne 0) { throw 'Controller dependency check failed' }
 ```
 
-Confirm the installed packages report 0.26.0 and load from the private controller environment, not the checkout:
+Confirm the installed packages report 0.27.0 and load from the private controller environment, not the checkout:
 
 ```powershell
 Invoke-SF -c 'import importlib.metadata as m; import serverfs_mcp, serverfs_windows_native; print(m.version("serverfs-mcp"), m.version("serverfs-windows-native")); print(serverfs_mcp.__file__, serverfs_windows_native.__file__)'
