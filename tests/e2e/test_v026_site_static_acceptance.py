@@ -13,20 +13,25 @@ def make_site(root: Path, *, english: str = "") -> Path:
     (root / "zh-cn").mkdir()
     (root / "guide").mkdir()
     (root / "assets").mkdir()
+    icon = '<link rel="icon" href="/ServerFS_MCP/assets/favicon.svg">'
     (root / "index.html").write_text(
-        '<html lang="en"><a href="zh-cn/">中文</a>'
+        '<html lang="en">' + icon + '<h1>Home</h1><a href="zh-cn/">中文</a>'
         '<a href="guide/#start">Guide</a>'
         '<link rel="stylesheet" href="/ServerFS_MCP/assets/site.css">'
         '<script src="assets/site.js"></script>' + english + "</html>",
         encoding="utf-8",
     )
     (root / "zh-cn/index.html").write_text(
-        '<html lang="zh-CN"><a href="../">English</a></html>', encoding="utf-8"
+        '<html lang="zh-CN">' + icon + '<h1>首页</h1><a href="../">English</a></html>',
+        encoding="utf-8",
     )
     (root / "guide/index.html").write_text(
-        '<html lang="en"><h1 id="start">Guide</h1></html>', encoding="utf-8"
+        '<html lang="en">' + icon + '<h1 id="start">Guide</h1></html>', encoding="utf-8"
     )
-    (root / "404.html").write_text('<html lang="en">Not found</html>', encoding="utf-8")
+    (root / "404.html").write_text(
+        '<html lang="en">' + icon + '<h1>Not found</h1></html>', encoding="utf-8"
+    )
+    (root / "assets/favicon.svg").write_text("<svg/>", encoding="utf-8")
     (root / "assets/site.css").write_text("body{margin:0}", encoding="utf-8")
     (root / "assets/site.js").write_text("void 0", encoding="utf-8")
     return root
@@ -49,6 +54,7 @@ def test_static_audit_internal_references(tmp_path: Path) -> None:
     ("markup", "category"),
     [
         ('<a href="missing/">broken</a>', "missing_link"),
+        ("<h1>Duplicate title</h1>", "invalid_h1_count"),
         ('<a href="guide/#missing">broken</a>', "missing_anchor"),
         ('<img src="assets/missing.svg">', "missing_asset"),
         ('<a href="/outside/">outside</a>', "outside_project_base"),
@@ -65,6 +71,15 @@ def test_static_audit_rejects_broken_or_unapproved_references(
     assert result["status"] == "FAIL"
     assert result["failure_counts"] == {category: 1}
     assert result["failed_pages"] == ["index.html"]
+
+
+def test_static_audit_requires_heading_and_favicon(tmp_path: Path) -> None:
+    root = make_site(tmp_path / "dist")
+    (root / "404.html").write_text('<html lang="en">Not found</html>', encoding="utf-8")
+    result = audit(root)
+    assert result["status"] == "FAIL"
+    assert result["failure_counts"] == {"invalid_h1_count": 1, "missing_favicon": 1}
+    assert result["failed_pages"] == ["404.html"]
 
 
 def test_static_audit_requires_bilingual_routes(tmp_path: Path) -> None:

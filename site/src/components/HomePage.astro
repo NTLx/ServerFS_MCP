@@ -20,7 +20,7 @@ const copy = {
     languageLabel: '切换到简体中文',
     themeToLight: 'Switch to light theme',
     themeToDark: 'Switch to dark theme',
-    release: 'v0.26.0',
+    release: 'v0.27.0',
     heroEyebrow: 'SECURE MCP FOR LINUX · WINDOWS · MACOS WORKDIRS',
     headline: ['Give AI access.', 'Keep the boundary explicit.'],
     lede:
@@ -73,7 +73,7 @@ const copy = {
     platformEyebrow: 'THREE DEPLOYMENT SHAPES',
     platformTitle: 'One contract. Native boundaries on every platform.',
     platformBody:
-      'The MCP contract is common, but actual supported combinations and deployment, filesystem containment, transport and lifecycle follow the operating system.',
+      'Three independent platform implementations share the MCP contract. Deployment, filesystem containment, transport and lifecycle follow each operating system.',
     platformScrollHint: 'Scroll vertically to move across platforms · or choose a tab',
     platformPathLabel: 'NATIVE EXECUTION PATH',
     platformWhyLabel: 'WHY THIS SHAPE',
@@ -95,6 +95,7 @@ const copy = {
           ['Remote by design', 'Linux HTTP uses explicit exposure, independent authentication and optional provider overlays; the external reverse proxy remains operator-managed.'],
         ],
         commands: [
+          'cd linux',
           'docker compose -p serverfs-blue --env-file /absolute/private/blue.env -f compose.yml -f compose.http.yml -f deployment/linux/compose.publish-http.yml -f deployment/linux/compose.bridge-disabled.yml config --quiet',
         ],
         href: 'docs/getting-started/',
@@ -178,7 +179,7 @@ const copy = {
     agentEyebrow: 'OPTIONAL AGENT BRIDGE',
     agentTitle: 'Native agents stay on the host.',
     agentBody:
-      'Agent Bridge runs Codex, Claude, Qoder or configured ACP profiles on the host. Signed-v2 attachments support scoped task rediscovery; shared attachments require per-Core grants, and a shared Core cannot operate its owner. Recognized outside-workdir write approvals are blocked. Repo Ops is independent of Agent delegation, and Jev remains optional advice with external task-context transfer.',
+      'Run Codex, Claude, Qoder or configured ACP profiles on the host. Read committed partial-result snapshots; signed-v2 retry is limited to negotiated, verified managed Codex on Linux/macOS. Scoped task discovery and per-Core grants preserve isolation. Shared Cores cannot operate their owners; recognized outside-workdir write approvals are blocked. Repo Ops is independent; Jev is optional external advice.',
     exploreAgent: 'Explore Agent Bridge',
     exploreAcp: 'ACP Guide',
     exploreJev: 'Explore Jev Advisors',
@@ -191,7 +192,7 @@ const copy = {
     quickTitleLine1: 'One controlled service.',
     quickTitleLine2: 'Your machine. Your policy.',
     quickBody:
-      'This example validates a new Linux file-only HTTP Core configuration. Choose the required Bridge mode before provisioning; native named staging is create-only. Add supported ingress only when needed.',
+      'Run this configuration check from the v0.27.0 linux/ platform root for a new file-only HTTP Core. Choose the required Bridge mode before provisioning; native named staging is create-only. Add supported ingress only when needed.',
     readDeployment: 'Read the deployment guide',
     finalTitleLine1: 'Make your server legible to AI.',
     finalTitleLine2: 'Keep the boundary explicit.',
@@ -216,7 +217,7 @@ const copy = {
     languageLabel: 'Switch to English',
     themeToLight: '切换到浅色主题',
     themeToDark: '切换到深色主题',
-    release: 'v0.26.0',
+    release: 'v0.27.0',
     heroEyebrow: '面向 Linux · Windows · macOS Workdir 的安全 MCP',
     headline: ['让 AI 访问服务器。', '让边界始终明确。'],
     lede:
@@ -269,7 +270,7 @@ const copy = {
     platformEyebrow: '三种部署形态',
     platformTitle: '同一套能力契约，各自遵循平台原生边界。',
     platformBody:
-      'MCP 契约一致，但支持的具体组合、部署方式、文件系统约束、传输和生命周期遵循各自操作系统。',
+      '三个独立平台实现共享 MCP 契约；部署、文件系统约束、传输与生命周期遵循各自操作系统。',
     platformScrollHint: '继续向下滚动即可横向浏览 · 也可以直接点击标签',
     platformPathLabel: '原生执行路径',
     platformWhyLabel: '为什么采用这种形态',
@@ -291,6 +292,7 @@ const copy = {
           ['天然面向远程服务', 'Linux HTTP 使用显式发布、独立认证和可选 Provider overlay；外部反向代理由运维者管理。'],
         ],
         commands: [
+          'cd linux',
           'docker compose -p serverfs-blue --env-file /absolute/private/blue.env -f compose.yml -f compose.http.yml -f deployment/linux/compose.publish-http.yml -f deployment/linux/compose.bridge-disabled.yml config --quiet',
         ],
         href: 'docs/getting-started/',
@@ -373,7 +375,7 @@ const copy = {
     agentEyebrow: '可选 AGENT BRIDGE',
     agentTitle: '原生 Agent 留在宿主机。',
     agentBody:
-      'Agent Bridge 在宿主机运行 Codex、Claude、Qoder 或配置的 ACP profile。签名 v2 支持按授权别名找回任务；共享接入需要逐 Core grant，Shared Core 不能管理 owner。识别出的 Workdir 外写入审批会被阻止。Repo Ops 独立于 Agent 委派；Jev 仅提供可选建议，涉及任务上下文外部传输。',
+      '在宿主机运行 Codex、Claude、Qoder 或配置的 ACP profile。可读取已提交的部分结果快照；签名 v2 重试仅限声明支持且已验收的 Linux/macOS 受管 Codex。按授权别名发现任务，逐 Core grant 保持隔离。Shared Core 不能管理 owner；识别出的 Workdir 外写入审批会被阻止。Repo Ops 独立启用；Jev 是可选外部建议。',
     exploreAgent: '了解 Agent Bridge',
     exploreAcp: 'ACP 指南',
     exploreJev: '了解 Jev Advisors',
@@ -386,7 +388,7 @@ const copy = {
     quickTitleLine1: '一个受控服务。',
     quickTitleLine2: '你的机器，你的策略。',
     quickBody:
-      '此例验证新 Linux 纯文件 HTTP Core 的配置。部署前选定所需 Bridge 模式；原生命名 staging 为 create-only。仅按需添加受支持的入口。',
+      '在 v0.27.0 的 linux/ 平台根目录执行此例，校验新建纯文件 HTTP Core 配置。部署前选定所需 Bridge 模式；原生命名 staging 为 create-only。仅按需添加受支持的入口。',
     readDeployment: '阅读部署指南',
     finalTitleLine1: '让 AI 理解你的服务器。',
     finalTitleLine2: '让边界始终清晰。',
@@ -492,7 +494,7 @@ const canonicalUrl = isZh
         <div class="hero-copy">
           <a
             class="release-pill"
-            href="https://github.com/NTLx/ServerFS_MCP/releases"
+            href={`https://github.com/NTLx/ServerFS_MCP/releases/tag/${c.release}`}
             target="_blank"
             rel="noreferrer"
           >
@@ -906,7 +908,7 @@ const canonicalUrl = isZh
       <div>
         <a href={local('docs/')}>{c.footerDocs}</a>
         <a href="https://github.com/NTLx/ServerFS_MCP">{c.footerSource}</a>
-        <a href="https://github.com/NTLx/ServerFS_MCP/releases">{c.footerReleases}</a>
+        <a href={`https://github.com/NTLx/ServerFS_MCP/releases/tag/${c.release}`}>{c.footerReleases}</a>
       </div>
     </footer>
 

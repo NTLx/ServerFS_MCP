@@ -13,7 +13,7 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 
 ## 配置准入
 
-精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/oauth.md)。
+精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md)。
 
 1. 选择精确 Core 与 canonical 公网 HTTPS MCP resource URL。
 2. 准备独立 HTTPS 授权 origin 与私有 auth state 目录。Issuer 必须等于 auth public URL；introspection 仅通过可信私有路径访问。
@@ -33,4 +33,4 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 
 检查公网 TLS、OAuth discovery、未认证 challenge、允许和拒绝身份登录、认证后 MCP 及错误 resource/已撤销 Token 的拒绝。健康检查不等于验收，不得为适配客户端而放宽 resource 或绕过 introspection。
 
-移除 principal 阻止新准入，但不会撤销已有 access/refresh Token pair。已认证客户端可通过 `/revoke` 撤销其凭据对；Provider 密钥变更不会撤销 ServerFS Token。Introspection 密钥轮换需两端协调；备份恢复保持整个私有 state 目录。恢复历史状态可能使原有 Token 重新有效。恢复、代理配置和旧 OpenAI 兼容路径限制详见运维手册。
+移除 principal 阻止新准入，但不会撤销已有 access/refresh Token pair。已认证客户端可通过 `/revoke` 撤销其凭据对；Provider 密钥变更不会撤销 ServerFS Token。Introspection 密钥轮换需两端协调；备份恢复保持整个私有 state 目录。恢复历史状态可能使原有 Token 重新有效。恢复与代理配置详见运维手册。

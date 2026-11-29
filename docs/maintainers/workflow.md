@@ -26,10 +26,7 @@ Never disguise, fragment or relocate instructions to evade a provider safety che
 
 ### Platform runtime / filesystem / security / base deployment
 
-For the v0.27.0 split candidate, run development commands from the owning
-`linux/`, `macos/` or `windows/` directory, not the old root runtime.
-For the released v0.26.0 tree, use the workflow in that exact release checkout.
-The split is not deployment or release authorization.
+For v0.27.0, run development commands from the owning `linux/`, `macos/` or `windows/` directory. Platform-local validation is not deployment or release authorization.
 
 In each platform's own Core directory:
 
@@ -56,10 +53,10 @@ locked Rust kernel in `windows/native/windows/`, including a clean-wheel
 import/installation test; for macOS, build the native companion inside
 `macos/` and verify its packaged source assets. Follow the platform-specific
 acceptance sections below. Platform-local builds and tests may not consume
-other platform implementations or the retired root runtime. Common release
+other platform implementations or a repository-root runtime. Common release
 checks run separately from repository root.
 
-For behavior-preserving split acceptance, use the following external
+For platform isolation and compatibility acceptance, use the following external
 repository-level verification tools on the owning native host:
 
 - `<platform Core Python> -I -B deployment/native/platform_isolation.py <platform>`
@@ -75,10 +72,7 @@ repository-level verification tools on the owning native host:
   authenticated ingress or real-provider acceptance; do not substitute them for
   those gates.
 
-Before retiring legacy root runtime files, integrate the reviewed platform
-changes at one candidate SHA and prove their replacements. Preserve common
-distribution tooling, immutable contracts and historical records. No Git
-mutation or publication without explicit maintainer authorization.
+Integrate reviewed platform changes at one candidate SHA. Preserve common distribution tooling, immutable contracts and historical records. No Git mutation or publication without explicit maintainer authorization.
 
 ### Agent Skills / portable Plugin
 
@@ -99,11 +93,11 @@ uv run --no-project --python 3.12 python deployment/plugin/package_plugin.py bui
 
 The archive must contain exactly one top-level `serverfs/` Plugin, its `plugin.json`, and the seven runtime Skill directories with Markdown references. Verify tag-matched archive contents; no packaged link escapes its Skill directory. It must not contain `skills/README.md`, local configuration, source/VCS state, `mcp.json`, credentials, or a parallel `.codex-plugin/plugin.json`.
 
-In the split candidate, `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
+In v0.27.0, `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
 
 ### Release metadata and Registry
 
-For the split candidate, from repository root run `uv run --no-project --python 3.12 python deployment/native/release_metadata.py --root . --tag vX.Y.Z` (substitute the intended tag), `linux/.venv/bin/python deployment/registry/validate.py`, and focused release metadata/version-gate tests using the Linux development interpreter. Check all six Python locks with `uv lock --check --offline` from their respective platform-local roots; verify the native locked Cargo build on Windows. Version-match the Core, Bridge, native wheel, OCI tag and Plugin; site package version is independent. Registry is a loopback-only read-only Docker entry without built-in caller authentication, not the full deployment. Do not add secrets or broaden its binding to satisfy validation.
+From repository root run `uv run --no-project --python 3.12 python deployment/native/release_metadata.py --root . --tag vX.Y.Z` (substitute the intended tag), `linux/.venv/bin/python deployment/registry/validate.py`, and focused release metadata/version-gate tests using the Linux development interpreter. Check all six Python locks with `uv lock --check --offline` from their respective platform-local roots; verify the native locked Cargo build on Windows. Version-match the Core, Bridge, native wheel, OCI tag and Plugin; site package version is independent. Registry is a loopback-only read-only Docker entry without built-in caller authentication, not the full deployment. Do not add secrets or broaden its binding to satisfy validation.
 
 ### Agent Bridge
 
@@ -116,7 +110,7 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-For platform-local process E2E, install/sync the matching Core and Bridge environments and use the owning platform's harness and Bridge README. Historical root-based commands apply only to the corresponding released checkout.
+For platform-local process E2E, install/sync the matching Core and Bridge environments and use the owning platform's harness and Bridge README.
 
 When Linux host-Bridge shell scripts change, additionally run from `linux/`:
 
@@ -143,7 +137,7 @@ Prior release-specific waivers are historical, not automatic acceptance for name
 
 ### Deterministic Repo Ops
 
-Repo Ops crosses the root MCP surface, host Bridge service, Linux deployment rendering, Git/process execution, writer-lease coordination and release-facing documentation. Run every affected root + `agent_bridge/` gate, plus Linux Compose/render checks and `bash -n deployment/agent-bridge/*.sh` when deployment scripts/config rendering change.
+Repo Ops crosses the owning platform's MCP surface, host Bridge service, Linux deployment rendering, Git/process execution, writer-lease coordination and release-facing documentation. Run every affected platform Core + `agent_bridge/` gate, plus Linux Compose/render checks and `bash -n deployment/agent-bridge/*.sh` when deployment scripts/config rendering change.
 
 Before release, prove the applicable Repo Ops gates on supported deployments; Linux public acceptance requires all of the following:
 
@@ -172,6 +166,7 @@ Then run from the repository root:
 
 ```bash
 git diff --check
+python3 tests/e2e/v026_site_static_acceptance.py site/dist
 ```
 
 If dependencies are already present and the task explicitly forbids installation/update, use the existing declared build script without mutating dependencies or lockfiles; otherwise report the missing prerequisite instead of silently changing it.
@@ -194,7 +189,7 @@ Run every applicable gate. Do not run unrelated heavyweight gates merely because
 - Let Starlight own semantic light/dark palette foundations. Scope brand overrides by theme rather than globally replacing base gray/black/white variables.
 - Prefer content-driven Grid/Flex for semantic diagrams over fixed coordinates that break under localization/responsive widths.
 
-When current platform/release copy changes, read complete affected English and Chinese pages, reconcile them together, then scan the built/source site for stale current-state wording as a supplementary check. Historical timeline/version landmarks may remain unchanged when they accurately describe the older release.
+When current platform/release copy changes, read complete affected English and Chinese pages, reconcile them together, then scan the built/source site for stale current-state wording as a supplementary check. Current product pages use only the target version; keep historical evidence in versioned repository records.
 
 ## 5. Documentation status hygiene
 
@@ -234,7 +229,7 @@ Publication channels:
 
 - `main` publishes only `:edge` through the ordinary Container workflow;
 - a successful stable Release workflow publishes `X.Y.Z`, `X.Y` and `latest` to GHCR;
-- the same release run builds the product wheel, Agent Bridge wheel, Windows native abi3 wheel, and `serverfs-plugin-vX.Y.Z.zip`, then attaches the four assets to the GitHub Release;
+- the same release run builds three platform-specific Core wheels, three platform-specific Agent Bridge wheels, the Windows native abi3 wheel, and `serverfs-plugin-vX.Y.Z.zip`, then attaches the eight assets to the GitHub Release;
 - production deployments pin exact versions; `edge`/`latest` are not production pins.
 
 A published stable tag is immutable. Post-release documentation/site/metadata corrections land on `main`; never move/recreate the stable tag to absorb them. The repository `skills/` tree remains canonical; do not maintain seven independent skill ZIPs, publish a private ChatGPT Plugin, submit to the Plugin Directory, or create a second stable-release publisher.
@@ -250,8 +245,8 @@ Do **not** commit, push, create/move tags or publish a release unless the user e
 - After Core recreation establish fresh authenticated MCP; operate affected ingress separately only when required. No old SSE replay guarantee. Stop ingress before Core where native guards require it; shared Core never stops its owner.
 - Linux host Bridge uses user-scoped named systemd and explicit release stage/select; rollback selects an executable label, not a database/config rollback. Native named staging/helpers are create-only: preserve attempt markers and private state; unsupported updates require explicit migration planning.
 - Windows development/deployment work belongs on the Windows-native workflow; macOS work belongs on the macOS-native workflow. Do not use one host to infer another host's live state.
-- Windows uses the named component CLI documented in `docs/deployment/windows/v0250-native-operations.md`; never replace current-user Task Scheduler with SCM/LocalSystem.
-- macOS uses named SMAppService lifecycle documented in `deployment/macos/README.md`; respect Login Items approval, do not mutate raw launchd state.
+- Windows uses the named component CLI documented in `windows/deployment/windows/native-operations.md`; never replace current-user Task Scheduler with SCM/LocalSystem.
+- macOS uses named SMAppService lifecycle documented in `macos/deployment/macos/README.md`; respect Login Items approval, do not mutate raw launchd state.
 - Never use a persistent or `KeepAlive` `launchctl submit` job as a one-shot delayed maintenance handoff. Temporary macOS maintenance actions must be bounded, and completion evidence must include verification that the temporary launchd job/artifact no longer exists. When ServerFS reports a restart hand-over was scheduled, reconnect and verify the native `service status` hand-over result rather than treating scheduling as completion.
 
 ## 8. Reporting completion

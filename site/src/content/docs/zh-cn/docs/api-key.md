@@ -33,4 +33,4 @@ https://mcp.example.com/mcp?key=<key>
 
 只有一个有效密钥，不提供新旧并行缓冲。Linux 轮换需重建所选 Core，更新客户端和受影响的 OpenAI bearer 文件/Connector。命名原生 staging 仅用于新建；采用明确的迁移或重新配置计划，而非直接修改私有 manifest。
 
-平台选择、凭据处理与轮换细节见 [API Key 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/api-key.md)。
+平台选择、凭据处理与轮换细节见 [API Key 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md)。

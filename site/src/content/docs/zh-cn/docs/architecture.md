@@ -31,7 +31,7 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 
 ## 实例身份与 Bridge 模式
 
-持久 Core 使用 `instance_id`；入口通过 Provider、目标 Core 和（在支持时）`connector_id` 选择。Bridge owner 拥有独立状态与 `bridge_id`。ID 是稳定标识，不是凭据，也不能证明授权。原生标识由 1–32 个 ASCII 小写字母、数字及内部连字符组成，首尾必须为字母或数字。兼容身份 `default` 保留既有资源，新命名部署不会隐式迁移它。
+持久 Core 使用 `instance_id`；入口通过 Provider、目标 Core 和（在支持时）`connector_id` 选择。Bridge owner 拥有独立状态与 `bridge_id`。ID 是稳定标识，不是凭据，也不能证明授权。原生标识由 1–32 个 ASCII 小写字母、数字及内部连字符组成，首尾必须为字母或数字。新部署使用独立命名身份；不得占用 `default` 或已有实例资源。
 
 | Bridge 模式 | 含义 |
 | --- | --- |
@@ -62,13 +62,13 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 
 当前实现限制：
 
-- **Linux：** 每个 Compose project 中每种 Tunnel Provider 对应一个服务。v0.26.0 签名 overlay 支持在 01–16 任意槽位配置 1–16 个独立授权的 Agent 和/或 Repo Ops Workdir，仍可配置互不重叠的纯文件目录。
+- **Linux：** 每个 Compose project 中每种 Tunnel Provider 对应一个服务。The signed overlay 支持在 01–16 任意槽位配置 1–16 个独立授权的 Agent 和/或 Repo Ops Workdir，仍可配置互不重叠的纯文件目录。
 - **macOS：** Shared Core 绑定 1–16 个 owner 授权的 Agent Workdir，不支持 Repo Ops 或 Connector staging。新建 Owned 实例可显式选择签名 v2，为各别名配置独立 Agent/Repo Ops grant；v1 仍为默认。纯文件与 Owned 实例支持预声明的额外 Connector ID。
 - **Windows：** 支持命名 Connector ID 和 owned/shared 签名接入。初始共享配置助手最多支持 16 个 Core；运行时和配置助手仅用于新建，不支持在线升级或凭据轮换。命名 Bridge owner 支持通过受保护的无凭据输入，按 Runtime/ACP 显式启用代理。
 
 具体步骤见[快速开始](../getting-started/)、[macOS](../macos-native/)和 [Windows](../windows-native/)。
 
-统一的是公开 MCP 契约和安全结果，不要求各操作系统私有 IPC 编码、状态布局和服务实现完全一致。不引入中央服务管理器。
+三个平台在 `linux/`、`macos/`、`windows/` 下拥有独立的 Core、Bridge、构建、测试及部署输入。统一的是公开 MCP 契约和安全结果，不要求各操作系统私有 IPC 编码、状态布局和服务实现完全一致。不引入中央服务管理器。
 
 ## 生命周期与故障边界
 
@@ -81,4 +81,4 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 - **Agent 委托：** 原生 Codex、Claude、Qoder 或显式配置的 ACP profile；Provider 原生认证与权限继续有效。见 [Agent Bridge](../agent-bridge/)与 [ACP](../acp/)。
 - **Jev：** 可选建议能力，永远不获得执行或审批权。见 [Jev Advisors](../jev-advisors/)。
 
-策略详见[配置](../configuration/)、[安全](../security/)与 [HTTP 认证](../api-key/)。发布级源码/构建门禁与真实原生、公网验收均单独记录在[发布清单](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/v0.26.0-release-checklist.md)中。
+策略详见[配置](../configuration/)、[安全](../security/)与 [HTTP 认证](../api-key/)。发布级源码/构建门禁与真实原生、公网验收均单独记录在[发布清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md)中。

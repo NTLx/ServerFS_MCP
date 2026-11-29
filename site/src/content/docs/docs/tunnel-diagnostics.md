@@ -19,7 +19,7 @@ Check in order and stop at the first failing boundary. Verify the actual Host an
 
 ## 2. Inspect the selected component
 
-Linux: use the exact project's existing env, overlays and profiles. In Bash, retain the complete Compose command array from the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md), referred to below as `deployment`. Do not build a new incomplete selection just for troubleshooting.
+From the `linux/` platform root, use the exact project's existing env, overlays and profiles. In Bash, retain the complete Compose command array from the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md), referred to below as `deployment`. Do not build a new incomplete selection just for troubleshooting.
 
 ```bash
 # Select exactly openai-tunnel OR cloudflared, as configured.
@@ -36,7 +36,7 @@ Verify that the configured Tunnel identity is the intended one, its provider rou
 
 ## 4. OpenAI
 
-For Linux named HTTP the health listener is fixed to internal loopback port 8080. The compatibility Compose path derives the health port from `HEALTH_LISTEN_ADDR`. Native jobs may use an allocated port; do not assume 8080 on those hosts.
+For Linux named HTTP the health listener is fixed to internal loopback port 8080. Native jobs may use an allocated port; do not assume 8080 on those hosts.
 
 ```bash
 "${deployment[@]}" exec openai-tunnel \
@@ -58,9 +58,9 @@ This probe requires readiness and at least one successful control-plane poll sin
 | `/health/response-delivery` | Completed results accepted upstream, separately from polling |
 | `/health/queue`, `/health/dispatcher` | Backlog, backpressure and active local work |
 
-A component route may return HTTP 200 with degraded JSON status. Health routes and flags depend on the actual client build; check its help and verified release requirements. The repository's historical v0.0.17 baseline is not a compatibility guarantee. `tunnel-client doctor --explain` is preflight, not a replacement for live process evidence.
+A component route may return HTTP 200 with degraded JSON status. Health routes and flags depend on the actual client build; check its help and verified release requirements. `tunnel-client doctor --explain` is preflight, not a replacement for live process evidence.
 
-If MCP access fails, check the named HTTP upstream URL, exact Host and matching static Core bearer file. Control-plane credentials are separate. For failed polls, inspect provider connectivity and the Connector's independent proxy; it does not configure registry pulls. When polls succeed but results do not arrive, inspect response delivery before restarting anything. Named OpenAI HTTP does not support OAuth-only Core; historical stdio-Tunnel OAuth issues are documented in the [OAuth guide](../oauth/).
+If MCP access fails, check the named HTTP upstream URL, exact Host and matching static Core bearer file. Control-plane credentials are separate. For failed polls, inspect provider connectivity and the Connector's independent proxy; it does not configure registry pulls. When polls succeed but results do not arrive, inspect response delivery before restarting anything. Named OpenAI HTTP does not support OAuth-only Core.
 
 ## 5. Recover and verify
 

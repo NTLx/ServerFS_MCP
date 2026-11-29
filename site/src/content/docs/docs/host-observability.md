@@ -11,6 +11,12 @@ host collector -> approved status directory -> read-only ServerFS workdir -> MCP
 
 This is an optional operator-managed Linux recipe, not a built-in collector or universal component status API. The file-only Core needs no Agent Bridge, Docker socket or shell authority. For component lifecycle diagnosis, follow the actual Compose project and platform runbooks.
 
+## Optional OpenTelemetry metrics
+
+Enable ServerFS metric instruments in the specific Core or Bridge process with `SERVERFS_OTEL_METRICS_ENABLED=true`; default is off. Linux Compose forwards the switch to Core; configure the host Bridge separately. Managed macOS and Windows Cores accept this switch in their private HTTP configuration input. Collection requires an operator-configured MeterProvider. The default Core includes the API but not the SDK; the default Bridge includes neither. ServerFS does not install a collector, configure an exporter, open a metrics port or automatically export data. Persisted managed Bridge opt-in and remote exporter operation are unverified. New metric attributes use bounded labels such as fixed tool names, outcomes and runtime families, not paths, task IDs, prompts or result text.
+
+The following Linux file-snapshot recipe is independent of OpenTelemetry metrics.
+
 ## Choose what to publish
 
 Treat the status directory as a publication boundary. Publish only explicitly approved fields: uptime/load, memory totals, capacity of selected filesystems, and optionally specifically selected service/container/GPU summaries. Do not include raw environments, unrestricted logs, container inspection output, commands, credentials or private application payloads.
@@ -119,7 +125,7 @@ WORKDIR_02_AGENT_RUNTIMES=
 WORKDIR_02_REPO_OPS_ENABLED=false
 ```
 
-For a file-only Core, select the disabled Bridge overlay. In a signed Bridge deployment, this extra file-only slot must remain disjoint from the authorized Bridge root. Follow the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) for Core-scoped deployment/configuration; adding a bind mount requires recreating the selected Core, not restarting unrelated Connectors or Bridge owners.
+For a file-only Core, select the disabled Bridge overlay. In a signed Bridge deployment, this extra file-only slot must remain disjoint from the authorized Bridge root. Follow the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for Core-scoped deployment/configuration; adding a bind mount requires recreating the selected Core, not restarting unrelated Connectors or Bridge owners.
 
 Verify the exact exposed directory, including unexpected entries and symlinks:
 

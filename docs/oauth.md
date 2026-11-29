@@ -20,7 +20,7 @@ Use direct HTTP behind an HTTPS reverse proxy, or an independently configured Cl
 
 ## 2. Prepare a fresh Linux Core and auth service
 
-Follow the [Linux deployment runbook](../deployment/linux/README.md) for a version-matched image, unique project, nonroot UID/GID, private env and minimal read-only workdir. This example uses a new project with two loopback publications and separately managed TLS routes:
+Follow the [Linux deployment runbook](../linux/deployment/linux/README.md) for a version-matched image, unique project, nonroot UID/GID, private env and minimal read-only workdir. This example uses a new project with two loopback publications and separately managed TLS routes:
 
 | Public URL | Private origin |
 | --- | --- |
@@ -96,7 +96,7 @@ Clients use Authorization Code with PKCE S256 and ServerFS's default scope `serv
 
 ## 5. Start and verify
 
-In Bash from the matching checkout root, select the complete deployment. This example is a fresh direct-HTTP, file-only Core. Preserve any deliberately selected Bridge, file-ingress and other provider overlays in a real deployment; do not substitute this selection for a different existing instance.
+In Bash from the `linux/` platform root, select the complete deployment. This example is a fresh direct-HTTP, file-only Core. Preserve any deliberately selected Bridge, file-ingress and other provider overlays in a real deployment; do not substitute this selection for a different existing instance.
 
 ```bash
 oauth=(docker compose -p serverfs-blue --env-file /absolute/private/blue.env
@@ -155,4 +155,4 @@ Optional provider/CIMD proxy: `SERVERFS_AUTH_USE_PROXY=true` with `SERVERFS_PROX
 | Provider or CIMD timeout | Auth service egress/proxy, not wider Core access |
 | Introspection failure | Private route, endpoint, secret, issuer, resource, expiry; fail closed |
 
-Existing stdio-based OpenAI Tunnel compatibility deployments may use `MCP_OAUTH_TRUSTED_ORIGINS` for an exact separate authorization origin. Historical testing recorded a possible OpenAI resource-rewrite issue (tunnel-client #78, 2026-10-19); current behavior requires separate live verification. Do not generalize that historical path to the named static-bearer HTTP Connector or disable audience checks. See the [release checklist](v0.25.0-release-checklist-2026-11-21.md) for measured acceptance.
+The named OpenAI HTTP Connector requires static bearer admission; do not use it as an OAuth deployment path or disable audience checks. See the [v0.27.0 release checklist](v0.27.0-release-checklist.md) for measured acceptance.

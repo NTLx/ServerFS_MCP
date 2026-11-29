@@ -1,20 +1,21 @@
 # ServerFS documentation
 
-Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). The current product baseline is v0.26.0; see the [release notes](releases/v0.26.0.md). For the actual acceptance and publication status, consult the [release checklist](v0.26.0-release-checklist.md) and [evidence ledger](releases/v0.26.0-evidence.md).
+Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). The current documentation scope is ServerFS MCP v0.27.0. See the [release notes](releases/v0.27.0.md) and [release checklist](v0.27.0-release-checklist.md) for product capabilities and actual acceptance/publication status.
 
-## Active development (v0.27.0)
+## Architecture and release scope
 
-- [Accepted platform independence ADR](architecture/v0.27.0-platform-independence.md) — binding target architecture and three independent implementation boundaries.
-- [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — split-first sequence, reliability fixes, MCP integration scope and release gates.
-- [Approved scope amendment](../contracts/v0.27.0/release-scope-review.md) and [candidate release notes](releases/v0.27.0.md) — measured capability subset, deferred outcomes and outstanding publication gates.
+- [Accepted platform independence ADR](architecture/v0.27.0-platform-independence.md) — the three independent platform implementation boundaries.
+- [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — engineering plan and release gates.
+- [Approved scope amendment](../contracts/v0.27.0/release-scope-review.md) and [release notes](releases/v0.27.0.md) — measured capability subset, deferred outcomes and outstanding publication gates.
+- [v0.27.0 release checklist](v0.27.0-release-checklist.md) — pinned CI/native evidence, unresolved final-candidate gates and publication boundaries.
 
-These documents govern v0.27.0 development, not current v0.26.0 operations or acceptance. Start at [AGENTS.md](../AGENTS.md). The owning development trees are [Linux](../linux/), [macOS](../macos/), and [Windows](../windows/); run their own build/test commands from those directories.
+Start at [AGENTS.md](../AGENTS.md). The owning platform trees are [Linux](../linux/), [macOS](../macos/), and [Windows](../windows/); run their own build/test commands from those directories.
 
 ## Operations
 
-- [Linux Docker deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md), [macOS native deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/macos/README.md), [Windows native deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/deployment/windows/v0250-native-operations.md).
-- [Windows named Agent proxy](deployment/windows/v0260-named-agent-proxy.md), [Windows Cloudflare](windows-cloudflare-tunnel.md), [Cloudflare Connector](cloudflare-tunnel.md).
-- [Static API Key](api-key.md), [OAuth](oauth.md), [host Agent Bridge](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/agent_bridge/README.md), [operational Skills](../skills/README.md).
+- [Linux Docker deployment](../linux/deployment/linux/README.md), [macOS native deployment](../macos/deployment/macos/README.md), [Windows native deployment](../windows/deployment/windows/native-operations.md).
+- [Windows Cloudflare](windows-cloudflare-tunnel.md), [Cloudflare Connector](cloudflare-tunnel.md).
+- [Static API Key](api-key.md), [OAuth](oauth.md), [Linux Bridge](../linux/agent_bridge/README.md), [macOS Bridge](../macos/agent_bridge/README.md), [Windows Bridge](../windows/agent_bridge/README.md), [operational Skills](../skills/README.md).
 - [English website docs](https://ntlx.github.io/ServerFS_MCP/docs/) · [中文网站文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/).
 
 ## Engineering and release history

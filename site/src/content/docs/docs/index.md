@@ -5,7 +5,7 @@ description: Start with a file-only Core; choose optional ingress and host execu
 
 ServerFS MCP gives AI clients controlled access to explicitly configured local directories (workdirs). Read-only is the default; writes require explicit policy and revision checks. Optional capabilities add bounded binary transfer, deterministic Repo Ops and host Agent delegation without exposing a general shell.
 
-**Current stable release: [v0.26.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0).** Use version-matched artifacts and guides. This release restores multiple authorized workdirs, extends signed-v2 task discovery and approval auditing, and supports named Windows runtime proxy policy.
+**Version: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).** Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, artifacts and platform runbooks.
 
 ## Start here
 
@@ -45,6 +45,8 @@ The tool set is determined by the enabled capabilities; ingress does not add fil
 
 The Agent surface includes `list_agent_tasks`; successful discovery requires a supporting signed-v2 attachment and authorized alias. Registered tools do not imply every operation is available on every platform or protocol.
 
+Committed partial results can be read by snapshot. Signed-v2 retry is restricted to the verified managed Codex configuration on Linux/macOS and requires advertised support; Windows signed retry and signed-v2 native continuation are unavailable. Provider-native reusable readonly consent is unavailable. See [Agent Bridge](./agent-bridge/).
+
 ## Operate and maintain
 
-Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios. Do not treat historical compatibility commands as the current named-instance procedure. Exact-release and live acceptance are tracked separately in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/v0.26.0-release-checklist.md).
+Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md).

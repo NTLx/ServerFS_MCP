@@ -5,7 +5,7 @@ description: 从纯文件 Core 开始，按需选择入口和宿主机执行能�
 
 ServerFS MCP 为 AI 客户端提供对显式配置的本地目录（Workdir）的受控访问。默认只读；写入需要明确策略和 revision 检查。可选能力包括有界二进制传输、确定性 Repo Ops 和宿主机 Agent 委托，不提供通用 Shell。
 
-**当前稳定版本：[v0.26.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)。** 请使用版本匹配的安装产物与手册。本版本恢复多授权 Workdir，扩展签名 v2 的任务发现与审批审计，并支持 Windows 命名 Runtime 代理策略。
+**版本：[v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)。** Linux、macOS、Windows 拥有独立的平台实现与安装产物，共享公开 MCP 契约。使用本版本对应的源码、产物和平台手册。
 
 ## 从这里开始
 
@@ -45,6 +45,8 @@ Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入
 
 Agent 工具包含 `list_agent_tasks`；有效任务发现需要支持该方法的签名 v2 接入和已授权别名。工具已注册不代表每个平台和协议均支持所有操作。
 
+已提交的部分结果可按快照读取。签名 v2 幂等重试仅限已验收的 Linux/macOS 受管 Codex 配置且实际声明支持时；Windows 签名重试与签名 v2 原生续接不可用。可复用 Provider 只读审批不可用。详见 [Agent Bridge](./agent-bridge/)。
+
 ## 运维与维护
 
-使用 [Agent Skills](./agent-skills/)指导版本匹配的安装、配置、诊断、升级与组件操作。特定部署场景可参阅[宿主机可观测性](./host-observability/)与[受限网络 ARM64](./restricted-network-arm64/)。不要将历史兼容命令当作当前命名实例流程。精确发布版本及实机验收另见[发布清单](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/v0.26.0-release-checklist.md)。
+使用 [Agent Skills](./agent-skills/)指导版本匹配的安装、配置、诊断、升级与组件操作。特定部署场景可参阅[宿主机可观测性](./host-observability/)与[受限网络 ARM64](./restricted-network-arm64/)。精确发布版本及实机验收另见[发布清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md)。

@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 v0.27.0 开发候选版本的 Windows 独立源码树，并非正式升级版本。现有部署请使用 [v0.26.0 正式版本](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)及匹配的源码、产物和运维手册。
+本目录是 ServerFS MCP v0.27.0 的 Windows 独立实现。使用 [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) 对应的源码、安装产物及本平台运维手册。
 
 ## 原生边界
 
@@ -29,7 +29,7 @@ uv run pytest
 uv build --wheel
 ```
 
-每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。候选产物已使用 0.27.0 元数据，仍须通过最终发布门禁；不可与 0.26.0 正式版本 Wheel 混用。
+每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。所有 Core、Bridge 和 Native Wheel 必须使用匹配的 0.27.0 版本；按发布验收清单核查完整产物。
 
 ## 本地参考
 

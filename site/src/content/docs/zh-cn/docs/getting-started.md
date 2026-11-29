@@ -13,7 +13,7 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 | Apple Silicon macOS 27、APFS | [macOS 原生部署](../macos-native/) |
 | Windows 11 x64、NTFS | [Windows 原生部署](../windows-native/) |
 
-使用版本匹配的安装产物和源码，不将尚未发布的构建当成稳定版，也不隐式迁移已有实例。
+使用 v0.27.0 对应的源码和经过验证的安装产物。不得隐式迁移已有实例。
 
 ## 2. Linux：直接 HTTP 的纯文件 Core
 
@@ -46,7 +46,7 @@ CONTROL_PLANE_TUNNEL_ID=
 
 不要自动开放示例目录或使用示例凭据。未使用的 Workdir slot 保持禁用、只读占位状态。示例将容器 8000 端口发布到宿主机 loopback 的 18080 端口，两者分别配置。显式 Host 白名单同时包含容器内部和宿主机发布的 authority。
 
-在版本匹配的 checkout 根目录执行 Bash：
+在 v0.27.0 仓库的 `linux/` 平台根目录执行 Bash：
 
 ```bash
 ENV_FILE=/absolute/private/blue.env
@@ -77,4 +77,4 @@ core=(docker compose -p serverfs-blue --env-file "$ENV_FILE"
 - Agent 委托或确定性 [Repo Ops](../repo-ops/)：部署已授权的[宿主机 Bridge](../agent-bridge/)，明确 Core 身份和 Workdir/方法范围。不要仅为启用 Repo Ops 而启动 Agent Provider。
 - [二进制传输](../binary-transfer/)：显式启用能力；可选文件入口采用独立 sidecar。
 
-完整配置、Connector 独立生命周期、签名 Bridge provision、回滚和退役步骤见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md)。其他平台使用各自原生手册，不直接翻译 Docker 命令。
+完整配置、Connector 独立生命周期、签名 Bridge provision、回滚和退役步骤见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。其他平台使用各自原生手册，不直接翻译 Docker 命令。

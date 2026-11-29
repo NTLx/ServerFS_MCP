@@ -31,7 +31,7 @@ Call `upload_binary_file` with alias, destination path and exactly one source:
 
 For Linux, add the `file-ingress` Compose profile to the selected deployment and set `SERVERFS_FILE_INGRESS_ENABLED=true`. Configure exact hosts in `SERVERFS_FILE_INGRESS_ALLOWED_HOSTS` or explicitly enable `SERVERFS_FILE_INGRESS_ALLOW_OPENAI_BLOB_HOSTS=true` for the constrained `oaisdmntpr<suffix>.blob.core.windows.net` family. Generic wildcards and non-global DNS addresses are rejected. The isolated sidecar fetches temporary HTTPS files; Core does not browse arbitrary URLs. See [Security](../security/) for the trust boundary.
 
-The upload tool advertises `_meta["openai/fileParams"] = ["file"]` on the enabled ingress path. Do not assume a named native Core has this sidecar: named macOS HTTP instances disable shared file ingress, Windows native uses direct binary transfer. A separate macOS compatibility helper exists for its documented deployment path. Check the actual tool schema and readiness, not just an env switch.
+The upload tool advertises `_meta["openai/fileParams"] = ["file"]` on the enabled ingress path. Do not assume a named native Core has this sidecar: named macOS HTTP instances disable shared file ingress, Windows native uses direct binary transfer.  Check the actual tool schema and readiness, not just an env switch.
 
 ## Size and context limits
 

@@ -30,9 +30,9 @@ Named native HTTP requires API Key or OAuth. Linux Compose supplies the auth ser
 
 ## Authoritative sources
 
-For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
+Use the [v0.27.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.27.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
-Paths in references point to the matching checkout; links above are packaged. Use the selected auth guide, applicable platform runbook and actual CLI/config parser when necessary. Do not guess missing settings or copy template secrets into a live configuration.
+Source paths in references follow the platform-root rule above; links to references are packaged. Use the selected auth guide, applicable platform runbook and actual CLI/config parser when necessary. Do not guess missing settings or copy template secrets into a live configuration.
 
 ## Procedure
 

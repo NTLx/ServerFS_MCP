@@ -9,7 +9,7 @@ Core 需要公网 HTTPS 路由但不需要直接公网端口时，可选择 Clou
 
 | 平台 | Origin（示例） | 指南 |
 | --- | --- | --- |
-| Linux | `http://serverfs-mcp:8000` | [Compose](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) |
+| Linux | `http://serverfs-mcp:8000` | [Compose](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) |
 | macOS | `http://127.0.0.1:18781` | [原生](../macos-native/) — 纯文件或 owned Core |
 | Windows | `http://127.0.0.1:18781` | [原生](../windows-native/) — 精确 Core 与 Connector ID |
 
@@ -24,4 +24,4 @@ Core 需要公网 HTTPS 路由但不需要直接公网端口时，可选择 Clou
 
 仅重启或退役选定 Connector，确认无关组件身份不变，之后建立新会话。公网可达和长连接 SSE 需要分别测试。
 
-私有凭据、路由配置、轮换与退役见 [Cloudflare 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/cloudflare-tunnel.md)，排障见 [Tunnel 诊断](../tunnel-diagnostics/)。
+私有凭据、路由配置、轮换与退役见 [Cloudflare 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/cloudflare-tunnel.md)，排障见 [Tunnel 诊断](../tunnel-diagnostics/)。

@@ -1,6 +1,6 @@
 # ServerFS website
 
-The project website is a fully static Astro + Starlight site intended for GitHub Pages.
+The v0.27.0 product website is a fully static Astro + Starlight site intended for GitHub Pages. All current product copy, installation paths and both language trees describe v0.27.0; historical evidence belongs in versioned repository records.
 
 ## Stack
 
@@ -29,11 +29,15 @@ npm ci
 npm run dev
 ```
 
-Production build:
+Production build (from `site/`):
 
 ```bash
 npm run build
+cd ..
+python3 tests/e2e/v026_site_static_acceptance.py site/dist
 ```
+
+The static acceptance check verifies page structure, local links and assets; it is not a browser interaction test.
 
 The GitHub Pages project path is configured as `/ServerFS_MCP/` with trailing slashes in `astro.config.mjs`. Use `npm run preview` for the built site. Verify both locale landing pages and all bilingual docs/navigation targets under that base path, the custom 404 page, local assets and external links. Check narrow-screen, keyboard navigation and reduced-motion behavior. A build does not publish the site or validate live ServerFS endpoints.
 

@@ -31,7 +31,7 @@ Direct HTTP is a Core exposure option, not a Connector. A Tunnel is never mandat
 
 ## Identities and Bridge modes
 
-A persistent Core is identified by `instance_id`. An ingress is selected by its provider, target Core and, where supported, `connector_id`. The Bridge owner has a distinct state and `bridge_id`. IDs are stable identifiers; an ID is neither a credential nor proof of authorization. The native identifier grammar is 1–32 ASCII lowercase letters, digits and internal hyphens, with an alphanumeric first and last character. The legacy `default` identity retains its existing resources; new named deployments do not implicitly migrate it.
+A persistent Core is identified by `instance_id`. An ingress is selected by its provider, target Core and, where supported, `connector_id`. The Bridge owner has a distinct state and `bridge_id`. IDs are stable identifiers; an ID is neither a credential nor proof of authorization. The native identifier grammar is 1–32 ASCII lowercase letters, digits and internal hyphens, with an alphanumeric first and last character. New deployments use distinct named identities; never take over `default` or existing instance resources.
 
 | Bridge mode | Meaning |
 | --- | --- |
@@ -62,13 +62,13 @@ A topology describes the product model. Follow the platform runbook for its supp
 
 Current implementation limits:
 
-- **Linux:** one service per Tunnel provider per Compose project. The v0.26.0 signed overlay supports 1–16 independently granted Agent and/or Repo Ops workdirs across slots 01–16. Additional disjoint file-only slots remain possible.
+- **Linux:** one service per Tunnel provider per Compose project. The signed overlay supports 1–16 independently granted Agent and/or Repo Ops workdirs across slots 01–16. Additional disjoint file-only slots remain possible.
 - **macOS:** a Shared Core binds 1–16 owner-bound Agent workdirs, with Repo Ops disabled and no Connector staging interface. New Owned instances may explicitly select signed v2 for per-alias Agent/Repo Ops grants; v1 remains the default. File-only and Owned instances support predeclared additional Connector IDs.
 - **Windows:** named Connector IDs and signed owned/shared attachments. The initial shared helper accepts up to 16 Cores; fresh runtime/configuration helpers are create-only, not live upgrades or credential rotation. Named Bridge owners support explicit per-runtime/ACP proxy opt-in via a protected credentialless input.
 
 See [Getting Started](../getting-started/), [macOS](../macos-native/) and [Windows](../windows-native/) for precise procedures.
 
-The public MCP contract and security outcomes are common. Private IPC encoding, state layout and service implementations need not be identical across OSes. No central service manager is required.
+Each platform owns its Core, Bridge, build, test and deployment inputs under `linux/`, `macos/` or `windows/`. The public MCP contract and security outcomes are common. Private IPC encoding, state layout and service implementations need not be identical across OSes. No central service manager is required.
 
 ## Lifecycle and failure boundaries
 
@@ -81,4 +81,4 @@ Independence means operating a Connector does not implicitly restart Core, Bridg
 - **Agent delegation:** native Codex, Claude, Qoder or explicitly configured ACP profiles; provider-native authentication and permissions remain in effect. See [Agent Bridge](../agent-bridge/) and [ACP](../acp/).
 - **Jev:** optional advisory-only decisions, never execution or approval authority. See [Jev Advisors](../jev-advisors/).
 
-See [Configuration](../configuration/), [Security](../security/) and [HTTP authentication](../api-key/) for policy details. Release-level source/build gates and real native/public acceptance are recorded separately in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/v0.26.0-release-checklist.md).
+See [Configuration](../configuration/), [Security](../security/) and [HTTP authentication](../api-key/) for policy details. Release-level source/build gates and real native/public acceptance are recorded separately in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md).

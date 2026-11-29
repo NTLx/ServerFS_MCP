@@ -6,11 +6,11 @@
 
 - [官网](https://ntlx.github.io/ServerFS_MCP/zh-cn/)
 - [文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
-- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)
+- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)
 
-**当前稳定版本：[v0.26.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)。**
+**版本：[v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)。**
 
-v0.26.0 恢复 Linux 命名 Core 的多 Workdir Agent/Repo Ops 能力，扩展 macOS Shared Core 多 Agent Workdir，并支持新建 macOS Owned Core 显式选择签名 v2、Windows 命名 Bridge 按 Runtime/ACP 配置代理。签名 v2 增加按授权别名分页发现任务；共享 Bridge 在公开审批脱敏之前保留私有审计身份，禁止远程批准识别出的 Workdir 外写入。详见[发布说明](docs/releases/v0.26.0.md)与[发布验收清单](docs/v0.26.0-release-checklist.md)。
+Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.27.0.md)与[发布验收清单](docs/v0.27.0-release-checklist.md)。
 
 ServerFS MCP 是一个跨平台、自托管的 MCP 文件系统服务。它将明确配置的本地目录（Workdir）开放给 AI 客户端，默认只读，写入具有 revision 保护；按需增加二进制传输、确定性仓库操作（Repo Ops）和宿主机 Agent 委托。不提供 Shell 或通用命令执行接口。
 
@@ -42,9 +42,9 @@ Shared Core 不拥有 Bridge owner 的生命周期，也不能通过共享用户
 
 | 平台 | 部署方式 | 指南 |
 | --- | --- | --- |
-| Linux | Docker Compose 管理命名 Core 和可选 Connector；可用直接 HTTP 或内部网络；可选 Bridge 为宿主机用户级 systemd 服务 | [Linux 部署](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) |
-| macOS | Apple Silicon、原生 arm64、macOS 27、APFS；签名 SMAppService / LaunchAgents 与认证 Unix IPC | [macOS 部署](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/macos/README.md) |
-| Windows | Windows 11 x64、本地 NTFS、匹配 Native Wheel；当前用户 Task Scheduler、Job Object 和 Named Pipe，无需 WSL/VM | [Windows 部署](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/deployment/windows/v0250-native-operations.md) |
+| Linux | Docker Compose 管理命名 Core 和可选 Connector；可用直接 HTTP 或内部网络；可选 Bridge 为宿主机用户级 systemd 服务 | [Linux 部署](linux/deployment/linux/README.md) |
+| macOS | Apple Silicon、原生 arm64、macOS 27、APFS；签名 SMAppService / LaunchAgents 与认证 Unix IPC | [macOS 部署](macos/deployment/macos/README.md) |
+| Windows | Windows 11 x64、本地 NTFS、匹配 Native Wheel；当前用户 Task Scheduler、Job Object 和 Named Pipe，无需 WSL/VM | [Windows 部署](windows/deployment/windows/native-operations.md) |
 
 统一的是公开 MCP 契约与安全结果，不强求三个平台共用内部实现。具体组件组合、命名 Connector 支持范围、安装与升级限制以平台指南为准。不引入中央服务管理器。
 
@@ -52,14 +52,15 @@ Shared Core 不拥有 Bridge owner 的生命周期，也不能通过共享用户
 
 基础文件系统提供 11 个工具。启用二进制传输增加 2 个；Agent 委托增加 11 个（含 `list_agent_tasks`，有效调用需要支持该方法的签名 v2 接入）；Repo Ops 增加 4 个。这些能力独立启用，完整组合共 28 个工具，实际可执行能力以接入协议、授权与 runtime 为准。Repo Ops 不启动 Agent；Agent 使用宿主机的原生 Codex、Claude、Qoder 或显式配置的 ACP profile，Jev 仅提供建议。
 
+签名 v2 重试仅在当前 runtime 和接入声明 `signed_v2_idempotency=true` 时可用（已验收范围为 Linux/macOS 的受管 Codex；Windows 不支持）；不支持签名 v2 原生续接。已提交的部分结果可按快照读取，不表示任务成功或未提交输出可恢复。可复用只读 Provider 审批不可用，优先使用受策略约束的结构化读取。Apps/Elicitation 默认关闭且不作为已支持 Host 能力宣传；Events、Tasks、Subscriptions 不开放。
+
 Workdir 限制、deny/reserved 路径策略、revision 检查与写入授权不因入口变化而扩大。HTTP Core 配置精确 Host/Origin 准入；公网接入须有调用方认证。Tunnel 凭据与 HTTP 调用方凭据分离。Bridge 接入需要逐 Core 的显式授权，不将同 UID/SID 视为可信身份。
 
 ## 开发工作目录
 
-v0.27.0 平台拆分仍在开发中，不代表正式发布或部署迁移指令。
-各平台源码、构建与测试工作目录分别为 [Linux](linux/)、[macOS](macos/) 和
+各平台独立的源码、构建与测试工作目录分别为 [Linux](linux/)、[macOS](macos/) 和
 [Windows](windows/)；公共协议契约及分发工具保留在仓库级别。
-开发及候选验收以 [AGENTS.md](AGENTS.md) 与[维护者流程](docs/maintainers/workflow.md) 为准。
+开发与验收以 [AGENTS.md](AGENTS.md) 与[维护者流程](docs/maintainers/workflow.md) 为准。
 
 ## 开始使用
 
@@ -67,7 +68,7 @@ v0.27.0 平台拆分仍在开发中，不代表正式发布或部署迁移指令
 
 - [架构与部署选择](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/architecture/) · [快速开始](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/getting-started/)
 - [HTTP API Key](docs/api-key.md) · [OAuth](docs/oauth.md) · [Cloudflare Connector](docs/cloudflare-tunnel.md)
-- [Agent Bridge](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/agent_bridge/README.md) · [Agent Skills](skills/README.md)（七个 Skills 与仅包含 Skills 的 Plugin）
+- [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/agent-bridge/) · [Agent Skills](skills/README.md)（七个 Skills 与仅包含 Skills 的 Plugin）
 - [仓库文档索引](docs/README.md) · [维护者指南](docs/maintainers/README.md)
 
-使用与目标版本匹配的源码、文档及安装产物，避免隐式迁移现有实例。[发布说明](docs/releases/v0.26.0.md)与[发布清单](docs/v0.26.0-release-checklist.md)记录实际验收及未完成门禁，历史证据保留于 `docs/releases/`、`docs/diagnostics/` 和架构决策记录。
+使用与目标版本匹配的源码、文档及安装产物，避免隐式迁移现有实例。[发布说明](docs/releases/v0.27.0.md)与[发布清单](docs/v0.27.0-release-checklist.md)记录实际验收及未完成门禁，历史证据保留于 `docs/releases/`、`docs/diagnostics/` 和架构决策记录。

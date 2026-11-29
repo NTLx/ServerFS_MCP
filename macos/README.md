@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 v0.27.0 开发候选版本的 macOS 独立源码树，并非正式升级版本。现有部署请使用 [v0.26.0 正式版本](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)及匹配的源码、产物与运维手册。
+本目录是 ServerFS MCP v0.27.0 的 macOS 独立实现。使用 [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) 对应的源码、安装产物及本平台运维手册。
 
 ## 原生边界
 
@@ -35,4 +35,4 @@ uv build --wheel
 - [配置示例](serverfs.toml.example)
 - [产品文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
 
-构建和测试输入均位于本源码树；仓库级公共契约和发布检查独立执行。候选版本构建成功不代表授权注册原生服务、迁移已有实例或发布。
+构建和测试输入均位于本源码树；仓库级公共契约和发布检查独立执行。构建成功不代表授权注册原生服务、迁移已有实例或发布。

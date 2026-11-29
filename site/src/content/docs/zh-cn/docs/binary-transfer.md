@@ -31,7 +31,7 @@ description: 启用有界整文件下载和受保护上传。
 
 Linux 在已有部署组合中追加 `file-ingress` Compose profile，并设置 `SERVERFS_FILE_INGRESS_ENABLED=true`。通过 `SERVERFS_FILE_INGRESS_ALLOWED_HOSTS` 配置精确主机，或显式开启 `SERVERFS_FILE_INGRESS_ALLOW_OPENAI_BLOB_HOSTS=true` 允许受限的 `oaisdmntpr<后缀>.blob.core.windows.net` 家族。拒绝通用通配符和非公网 DNS 地址。隔离 sidecar 下载临时 HTTPS 文件；Core 不访问任意 URL。安全边界见[安全模型](../security/)。
 
-启用文件入口的上传工具声明 `_meta["openai/fileParams"] = ["file"]`。不能假定原生命名 Core 存在该 sidecar：macOS 命名 HTTP 实例禁用共享文件入口，Windows 原生使用直接二进制传输。macOS 兼容部署存在独立 helper 路径。以实际工具 schema 与就绪状态为准，而不是只看 env 开关。
+启用文件入口的上传工具声明 `_meta["openai/fileParams"] = ["file"]`。不能假定原生命名 Core 存在该 sidecar：macOS 命名 HTTP 实例禁用共享文件入口，Windows 原生使用直接二进制传输。以实际工具 schema 与就绪状态为准，而不是只看 env 开关。
 
 ## 大小与上下文限制
 

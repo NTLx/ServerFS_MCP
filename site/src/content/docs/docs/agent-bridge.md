@@ -13,7 +13,7 @@ Agent Bridge runs on the host and manages provider execution, task state, writer
 | `owned` | One Core has a dedicated owner. |
 | `shared` | Independently managed owner serves explicitly authorized Cores on the same host. |
 
-Named Linux uses a host user systemd service and signed Unix-socket attachments. macOS uses native SMAppService and Unix sockets; Owned mode defaults to v1 private manifest/policy checks; new Owned Cores can explicitly select signed v2. Windows uses native scheduled tasks and Named Pipe authorization. Follow the [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) guide.
+Named Linux uses a host user systemd service and signed Unix-socket attachments. macOS uses native SMAppService and Unix sockets; Owned mode defaults to v1 private manifest/policy checks; new Owned Cores can explicitly select signed v2. Windows uses native scheduled tasks and Named Pipe authorization. Follow the [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) guide.
 
 Shared Core grants restrict methods and aliases. A shared Core cannot start, stop or retire its owner. Matching UID/SID is not sufficient authorization; independent owners must not overlap writable roots. Keep owner credentials, state and configuration outside exposed workdirs.
 
@@ -31,7 +31,12 @@ Agent delegation is not a shell or arbitrary argv interface. Codex, Claude, Qode
 4. On a supporting signed-v2 attachment, call `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` to recover retained task IDs for one explicitly authorized Agent alias. Use `active`, `terminal` or `all`, limit 1–100, and the opaque next cursor. Never assume global visibility or continuation. Poll `get_agent_task` and read bounded cursor-paginated `read_agent_task_events`. Respond to actual provider requests using `respond_agent_approval` or `answer_agent_question`. ServerFS does not auto-approve; recognized outside-workdir write approvals are blocked. Public redacted labels are not private resource identities. Use `send_agent_message` only when live steering is advertised.
 5. Retrieve the result, verify the requested outcome independently, or use `cancel_agent_task` when cancellation is authorized.
 
-On v1-compatible attachment paths, use the same optional `idempotency_key` and semantic submission after a lost submit response; this returns the retained original task, not a duplicate turn. Changed content with the same key fails with `AGENT_IDEMPOTENCY_CONFLICT`. Signed v2 Core grants (Linux named, macOS Shared and explicit Owned v2, and grant-enabled Windows) currently reject both `idempotency_key` and `continue_from_task_id`, even if a runtime advertises session continuation. Omit them on those paths; an uncertain submit response is not safe to retry blindly. The optional `correlation_id` is for tracing, not deduplication. Tasks record execution manifests and normalized v1 event envelopes.
+### Idempotent retry and session continuation
+
+- On v1-compatible attachments, where supported, reuse the same `idempotency_key` and submission to recover the retained task; changed content fails with `AGENT_IDEMPOTENCY_CONFLICT`. Session continuation depends on the runtime and current policy.
+- On signed-v2 attachments, use a client-generated `v2.<expires_unix_seconds>.<32 lowercase hex characters>` only for the verified managed Codex configuration on Linux/macOS when `list_agent_runtimes` advertises `signed_v2_idempotency=true` for the actual runtime. A new key must expire within 24 hours and the current retention horizon. After a lost response, retry with the identical key and arguments before expiry; the original task is returned without re-execution. Conflicts and expiry fail closed (`AGENT_IDEMPOTENCY_CONFLICT` / `AGENT_IDEMPOTENCY_EXPIRED`).
+- Windows signed-v2 retry and all signed-v2 native continuation are unavailable. Omit unsupported fields; recover tasks by authorized alias, never blindly resubmit or fall back to v1.
+- `correlation_id` is for tracing, not deduplication. Tasks retain execution manifests and normalized v1 event envelopes.
 
 On macOS, the validated SDK 1.0.15 / bundled CLI 1.1.61 combination can be selected explicitly with `qoder_bin`; independently updated host CLI versions require compatibility checks. Qoder supports native session continuation, approvals, questions and cancellation, but not live steering or reattachment to a pre-restart in-flight process. Check advertised capabilities instead of inferring them from another provider.
 
@@ -46,9 +51,13 @@ On macOS, the validated SDK 1.0.15 / bundled CLI 1.1.61 combination can be selec
 | Inline result threshold | 256 KiB |
 | Maximum stored result | 8 MiB |
 
-These Bridge policies are distinct from the Core RPC and provider event-idle timeouts. Named owners use their platform's private configuration; the Linux compatibility renderer maps the corresponding `SERVERFS_AGENT_*` environment settings.
+These Bridge policies are distinct from the Core RPC and provider event-idle timeouts. Named owners use independent platform-local private configuration.
 
 Results are normalized and workdir-path-redacted before storage; they are not raw provider logs. Above the inline threshold, `get_agent_task` provides a bounded preview with byte count and SHA-256. Use `read_agent_task_result` for the exact stored UTF-8 text in bounded chunks (up to 64 KiB). Oversized results fail with `AGENT_RESULT_TOO_LARGE`. Read only the necessary chunks.
+
+`get_agent_task.result.completeness` distinguishes `none`, `partial` and `complete`; `snapshot_id` identifies the current committed snapshot. Partial results contain only safely classified, redacted and persisted user-visible output; they do not establish task success. Read the latest snapshot from offset 0 with `read_agent_task_result`; subsequent partial pages require the same `snapshot_id`. Missing or invalidated snapshots fail with `AGENT_RESULT_SNAPSHOT_REQUIRED` or `AGENT_RESULT_SNAPSHOT_STALE`; restart at offset 0, never splice snapshots. A final result supersedes the partial. Timeout, cancellation or interruption can retain the last committed snapshot until normal collection; uncommitted output and recovery during model computation are not guaranteed. Native Windows Claude hooks may leave `.remember` residue; do not promise zero side effects.
+
+Prefer policy-checked structured file reads for inventory and content access, followed by analysis if needed. Provider-native reusable readonly consent is unavailable. Apps/Elicitation/MRTR are default-off and not supported Host interactions; retain ordinary tool-based approval/question workflows. Events, Tasks and Subscriptions are unadvertised.
 
 Disconnecting or stopping polling does not cancel a healthy task. A task exceeding its configured Bridge execution deadline is interrupted with `AGENT_TASK_TIMED_OUT`. An unanswered interaction becomes stale and interrupts it with `AGENT_INTERACTION_TIMED_OUT`. Cancellation (including `cancel_task` in an approval) is persisted before return; the provider interrupt is best-effort and bounded to 10 seconds. A terminal status is not proof the provider or writer has stopped.
 
@@ -56,7 +65,7 @@ Workspace-write tasks and Repo Ops coordinate with file mutations through writer
 
 ## Egress and optional advisors
 
-Provider authentication remains in the native runtime. Linux named owners use private Bridge JSON (`proxy` and runtime `use_proxy`); the older singleton renderer uses `SERVERFS_AGENT_USE_PROXY`. Agent proxy endpoints must be credentialless. An authenticated upstream requires a credentialless local broker. Proxied Linux Codex uses a Bridge-owned standalone app-server rather than rewriting the user's managed daemon; Claude and Qoder receive controlled proxy settings. v0.26.0 also supports explicit per-runtime/ACP proxy opt-in for named Windows Bridge owners via a protected credentialless `--agent-proxy-env-file`; direct runtimes do not inherit ambient proxy variables. Tunnel and Jev egress are independent.
+Provider authentication remains in the native runtime. Linux named owners use private Bridge JSON (`proxy` and runtime `use_proxy`). Agent proxy endpoints must be credentialless. An authenticated upstream requires a credentialless local broker. Proxied Linux Codex uses a Bridge-owned standalone app-server rather than rewriting the user's managed daemon; Claude and Qoder receive controlled proxy settings. Windows named Bridge owners support explicit per-runtime/ACP proxy opt-in via a protected credentialless `--agent-proxy-env-file`; direct runtimes do not inherit ambient proxy variables. Tunnel and Jev egress are independent.
 
 Optional [Jev advisors](../jev-advisors/) may advise before submission, during native model discovery with explicit task context, or on a real approval request. Advice remains `automatic=false`; it cannot change the runtime, model, policy, writer lease or provider decision. Without a configured key the Agent path does not depend on Jev.
 

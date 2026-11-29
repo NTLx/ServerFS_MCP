@@ -19,7 +19,7 @@ description: 分别诊断 Core 可达、Connector 注册、公网 MCP 与响应�
 
 ## 2. 检查所选组件
 
-Linux 使用目标 project 已有的完整 env、overlay 和 profile。在 Bash 中保留 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md)所述完整 Compose 命令数组，下方以 `deployment` 表示。不要为了诊断另建不完整的部署组合。
+在 `linux/` 平台根目录操作，使用目标 project 已有的完整 env、overlay 和 profile。在 Bash 中保留 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)所述完整 Compose 命令数组，下方以 `deployment` 表示。不要为了诊断另建不完整的部署组合。
 
 ```bash
 # 根据实际部署选择 openai-tunnel 或 cloudflared。
@@ -36,7 +36,7 @@ macOS 使用命名实例 `status` 或 `owned-status`，确认精确 staged Conne
 
 ## 4. OpenAI
 
-Linux 命名 HTTP 的健康监听固定为内部 loopback 8080；兼容 Compose 路径根据 `HEALTH_LISTEN_ADDR` 派生端口。原生 job 可能使用动态分配端口，不应假定为 8080。
+Linux 命名 HTTP 的健康监听固定为内部 loopback 8080。原生 job 可能使用动态分配端口，不应假定为 8080。
 
 ```bash
 "${deployment[@]}" exec openai-tunnel \
@@ -58,9 +58,9 @@ Linux 命名 HTTP 的健康监听固定为内部 loopback 8080；兼容 Compose 
 | `/health/response-delivery` | 完成结果是否被上游接收，与轮询独立 |
 | `/health/queue`、`/health/dispatcher` | 积压、背压与活动操作 |
 
-Component route 可能返回 HTTP 200 但 JSON 显示 degraded。健康路由与参数取决于实际客户端构建；核对其 help 与版本要求。仓库历史 v0.0.17 测试基线并非兼容性保证。 `tunnel-client doctor --explain` 是 preflight，不能替代运行中进程的证据。
+Component route 可能返回 HTTP 200 但 JSON 显示 degraded。健康路由与参数取决于实际客户端构建；核对其 help 与版本要求。`tunnel-client doctor --explain` 是 preflight，不能替代运行中进程的证据。
 
-MCP 访问失败时检查命名 HTTP upstream URL、精确 Host 与匹配的静态 Core bearer 文件。控制面凭据另行配置。轮询失败时检查 Provider 网络与 Connector 独立代理；该代理不配置镜像拉取。轮询成功但收不到结果时先检查响应投递。命名 OpenAI HTTP 不支持 OAuth-only Core；历史 stdio Tunnel OAuth 限制见 [OAuth 指南](../oauth/)。
+MCP 访问失败时检查命名 HTTP upstream URL、精确 Host 与匹配的静态 Core bearer 文件。控制面凭据另行配置。轮询失败时检查 Provider 网络与 Connector 独立代理；该代理不配置镜像拉取。轮询成功但收不到结果时先检查响应投递。命名 OpenAI HTTP 不支持 OAuth-only Core。
 
 ## 5. 恢复与验证
 

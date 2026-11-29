@@ -12,7 +12,7 @@ Each Core has its own configuration. Workdir policy is resolved at startup. Choo
 | Linux | Private env + Compose; up to 16 slots | Named project, selected exposure and Bridge overlays; optional Connector profiles |
 | macOS / Windows | Native TOML; up to 64 workdirs | Private HTTP admission inputs, named service manifests and separate Bridge/Connector configuration |
 
-Use the version-matched [.env.example](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/.env.example) for Linux and [serverfs.toml.example](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/serverfs.toml.example) for native policy. These are reference templates: replace all active example paths and keep private inputs outside every exposed workdir.
+Use the v0.27.0 platform-local templates: [Linux `.env.example`](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/.env.example), [macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/macos/serverfs.toml.example) and [Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/windows/serverfs.toml.example). These are reference templates: replace all active example paths and keep private inputs outside every exposed workdir.
 
 ## 2. Define the smallest necessary workdir
 
@@ -49,7 +49,7 @@ Default limits include 512 KiB / 500 lines per text-read page, 1 MiB per text mu
 
 ## 4. Configure HTTP admission separately
 
-For Linux, choose internal-only HTTP or direct publication using the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md). The Core listener is independent of the published host port. Empty Linux Host policy derives `serverfs-mcp:<HTTP_PORT>`; admit only the actual authorities needed. Empty Origin policy rejects nonempty Origin. Preserve DNS-rebinding protection and use HTTPS for public access.
+For Linux, choose internal-only HTTP or direct publication using the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md). The Core listener is independent of the published host port. Empty Linux Host policy derives `serverfs-mcp:<HTTP_PORT>`; admit only the actual authorities needed. Empty Origin policy rejects nonempty Origin. Preserve DNS-rebinding protection and use HTTPS for public access.
 
 Named native HTTP admission requires an exact configured hostname and loopback authority; follow the [macOS](../macos-native/) or [Windows](../windows-native/) runbook rather than the Linux env template.
 
@@ -69,9 +69,9 @@ Linux defaults both off, but do not publish an unauthenticated Core. Native HTTP
 | [Agent delegation](../agent-bridge/) / [ACP](../acp/) | Authorized Bridge and configured runtime allowlist; runtime execution requires workspace-write and a writable workdir |
 | [Jev](../jev-advisors/) | Optional Bridge-side advice, never authorization |
 
-v0.26.0 supports 1–16 explicitly granted Linux Agent and/or Repo Ops slots and 1–16 owner-bound macOS Shared Agent workdirs. macOS Shared Core does not support Repo Ops; new Owned Cores may explicitly select signed v2 for per-alias Agent/Repo Ops grants. Windows initial shared provisioning requires exact policy subsets and individual grants. Use the platform runbooks; a capability switch is not a substitute for a valid binding.
+Linux supports 1–16 explicitly granted Agent and/or Repo Ops slots and 1–16 owner-bound macOS Shared Agent workdirs. macOS Shared Core does not support Repo Ops; new Owned Cores may explicitly select signed v2 for per-alias Agent/Repo Ops grants. Windows initial shared provisioning requires exact policy subsets and individual grants. Use the platform runbooks; a capability switch is not a substitute for a valid binding.
 
-Keep provider executables and credentials on the host. Configure each component's outbound proxy independently. The Linux compatibility renderer shares endpoint fields for Tunnel, Agent and Jev but has separate switches; Agent proxying requires a credentialless endpoint. Named Bridge owners have their own explicit policy. Windows named provisioning accepts per-runtime/ACP `use_proxy=true` with a protected credentialless `--agent-proxy-env-file`. Do not assume changing a Core env changes the owner.
+Keep provider executables and credentials on the host. Configure each component's outbound proxy independently. Linux named Bridge owners use independent private JSON policy; Agent proxy endpoints must be credentialless. Windows named provisioning accepts per-runtime/ACP `use_proxy=true` with a protected credentialless `--agent-proxy-env-file`. Do not assume changing a Core env changes the owner.
 
 ## 6. Verify effective policy
 

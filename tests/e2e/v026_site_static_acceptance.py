@@ -19,11 +19,15 @@ class Page(HTMLParser):
         self.ids: set[str] = set()
         self.references: list[tuple[str, str]] = []
         self.lang = ""
+        self.h1_count = 0
+        self.icon_count = 0
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if tag == "html":
             self.lang = values.get("lang", "")
+        if tag == "h1":
+            self.h1_count += 1
         if values.get("id"):
             self.ids.add(values["id"])
         if tag == "a" and values.get("name"):
@@ -32,6 +36,8 @@ class Page(HTMLParser):
             self.references.append(("link", values["href"]))
         if tag == "link" and values.get("href"):
             rel = set(values.get("rel", "").split())
+            if "icon" in rel:
+                self.icon_count += 1
             if rel & {"stylesheet", "icon", "preload", "modulepreload"}:
                 self.references.append(("asset", values["href"]))
         if tag in {"img", "script", "source", "video", "audio"} and values.get("src"):
@@ -50,6 +56,10 @@ def audit(dist: Path) -> dict:
     counts: Counter[str] = Counter()
     failures = []
     for name, page in pages.items():
+        if page.h1_count != 1:
+            failures.append({"page": name, "class": "invalid_h1_count"})
+        if not page.icon_count:
+            failures.append({"page": name, "class": "missing_favicon"})
         route = name.removesuffix("index.html") if name.endswith("index.html") else name
         for kind, value in page.references:
             url = urlsplit(urljoin(ORIGIN + BASE + route, value))

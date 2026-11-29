@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent macOS source tree for the v0.27.0 development candidate. It is not a released update. For operating existing deployments, use the [v0.26.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0) and its matching source, artifacts and runbook.
+This is the independent macOS implementation of ServerFS MCP v0.27.0. Use matching [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) source, installation artifacts and this platform's runbook.
 
 ## Native boundary
 
@@ -35,4 +35,4 @@ Build the native Service Manager template using the platform-local native build 
 - [Configuration example](serverfs.toml.example)
 - [Product documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 
-Build/test inputs live in this tree; the monorepo's external contract and release checks are separate. Candidate build success is not authorization for native registration, service migration or publication.
+Build/test inputs live in this tree; the monorepo's external contract and release checks are separate. Build success is not authorization for native registration, service migration or publication.

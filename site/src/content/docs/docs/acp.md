@@ -3,7 +3,7 @@ title: ACP Guide
 description: Configure and operate generic ACP v1 profiles with ServerFS.
 ---
 
-# ACP Guide
+<span id="acp-guide"></span>
 
 ServerFS supports operator-configured generic Agent Client Protocol (ACP) v1 profiles through the optional host-side Agent Bridge. ACP is a standards adapter, not another native provider integration. The established native runtimes remain Codex, Claude Code, and Qoder; choose those when their native integrations are needed. ACP profiles are exposed as runtime IDs `acp-<id>`.
 
@@ -19,7 +19,7 @@ Use an absolute executable path and fixed arguments. Task callers cannot change 
 {"id":"opencode","command":"/absolute/path/to/opencode","args":["acp"],"use_proxy":false}
 ```
 
-The legacy singleton Linux renderer alone uses `SERVERFS_ACP_PROFILES_JSON`. For native macOS and Windows, use the matching owner policy in `serverfs.toml` (follow the platform runbook for provisioning):
+For native macOS and Windows, use the matching owner policy in `serverfs.toml` (follow the platform runbook for provisioning):
 
 ```toml
 [[agent.acp_profiles]]
@@ -42,21 +42,17 @@ agent_mode = "workspace-write"
 agent_runtimes = ["acp-opencode"]
 ```
 
-For named Linux, match this policy in the owner JSON and the selected granted Core slot (slots 01–16 in v0.26.0). Example for slot 01: (`WORKDIR_01_READ_ONLY=false`, `WORKDIR_01_AGENT_MODE=workspace-write`, `WORKDIR_01_AGENT_RUNTIMES=acp-opencode`). The grant must authorize the required runtime/task methods and alias. Use actual platform paths and the matching native attachment policy on macOS/Windows. ACP never authorizes itself or widens workdir policy.
-
-## Compatibility evidence
-
-The [v0.19.0 historical acceptance record](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/plans/dev_plan_v0.19.md) describes OpenCode 2.1.2 with `opencode/glm-5.3-flash-free` on Linux, macOS and Windows. The tested argv uses `acp`; OpenCode selects the model. This is historical evidence, not current signed-attachment acceptance or a guarantee for other Agent versions.
+For named Linux, match this policy in the owner JSON and the selected granted Core slot (slots 01–16). Example for slot 01: (`WORKDIR_01_READ_ONLY=false`, `WORKDIR_01_AGENT_MODE=workspace-write`, `WORKDIR_01_AGENT_RUNTIMES=acp-opencode`). The grant must authorize the required runtime/task methods and alias. Use actual platform paths and the matching native attachment policy on macOS/Windows. ACP never authorizes itself or widens workdir policy.
 
 ## Validate Bridge and runtime
 
-Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. The legacy singleton verifier is not evidence of named attachment readiness.
+Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. Treat only the current attachment and runtime's own measured behavior as acceptance.
 
 ## Task operation semantics
 
-Use the structured MCP Agent tools: `list_agent_runtimes` shows the configured normalized runtimes and capabilities; `submit_agent_task` starts an asynchronous task; `get_agent_task` reports normalized task state/result or a pending interaction; `read_agent_task_events` reads normalized events with a cursor; `read_agent_task_result` retrieves a large spooled result in chunks. Follow the [Agent Bridge task workflow](../agent-bridge/) for polling and result handling.
+Use the structured MCP Agent tools: `list_agent_runtimes` shows the configured normalized runtimes and capabilities; `submit_agent_task` starts an asynchronous task; `get_agent_task` reports normalized task state/result or a pending interaction; `read_agent_task_events` reads normalized events with a cursor; `read_agent_task_result` reads committed partial snapshots or complete spooled results in chunks. Follow the [Agent Bridge task workflow](../agent-bridge/) for polling and result handling.
 
-Where the attachment supports it, a runtime advertising persistent sessions may continue a retained terminal task for the same runtime and workdir using `continue_from_task_id`. The adapter uses stable ACP `session/load`, not raw caller-supplied session IDs. However, signed v2 Core grants (Linux named, macOS Shared and explicit Owned v2, and Windows grant-enabled) reject both `continue_from_task_id` and `idempotency_key`, even when the adapter reports resumable sessions. Omit these fields on those paths; recover retained task IDs with `list_agent_tasks` for the authorized alias instead of blindly retrying an uncertain submission. V1-compatible paths can use idempotent submission and continuation subject to their policy and measured capabilities. Session resumability does not prove an earlier process has stopped. `cancel_agent_task` records terminal cancellation first and requests a bounded best-effort provider/process stop. The Bridge retains the writer lease/recovery guard until cleanup and stop are established; uncertain stop remains fail-closed. Client disconnect or stopping polls does not cancel a task. After completion, cancel, or failure, verify terminal status and cleanup/lease release before starting another writer in that workdir.
+Where the attachment supports it, a runtime advertising persistent sessions may continue a retained terminal task for the same runtime and workdir using `continue_from_task_id`. The adapter uses stable ACP `session/load`, not raw caller-supplied session IDs. Signed-v2 ACP attachments do not support `continue_from_task_id` or `idempotency_key`; v0.27.0 signed-v2 retry is restricted to verified managed POSIX Codex, not ACP. Omit these fields on those paths; recover retained task IDs with `list_agent_tasks` for the authorized alias instead of blindly retrying an uncertain submission. V1-compatible paths can use idempotent submission and continuation subject to their policy and measured capabilities. Session resumability does not prove an earlier process has stopped. `cancel_agent_task` records terminal cancellation first and requests a bounded best-effort provider/process stop. The Bridge retains the writer lease/recovery guard until cleanup and stop are established; uncertain stop remains fail-closed. Client disconnect or stopping polls does not cancel a task. After completion, cancel, or failure, verify terminal status and cleanup/lease release before starting another writer in that workdir.
 
 ## Security boundary and limitations
 

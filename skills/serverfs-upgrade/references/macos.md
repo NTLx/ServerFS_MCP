@@ -6,4 +6,4 @@ Named staging is create-only. Do not overwrite an installed runtime, pinned snap
 
 Use mode-specific lifecycle: file-only, owned pair or shared Core. Stop ingress before stopping Core/owned pair; native stop guard refuses active Connectors. Shared Core never stops its owner and has no named Connector staging. Unstage only eligible inactive state after separate authorization; evidence can cause refusal. Do not force unstage.
 
-Legacy default-owner operations require their own version-matched compatibility procedure. Verify a fresh session and unchanged unrelated components; do not claim automatic rollback.
+Use only the selected named component's lifecycle. Verify a fresh session and unchanged unrelated components; do not claim automatic rollback.

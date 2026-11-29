@@ -13,7 +13,7 @@ Native HTTP Cores can use an independently configured auth service; native insta
 
 ## Set up admission
 
-Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
+Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
 
 1. Select the exact Core and canonical public HTTPS MCP resource URL.
 2. Prepare a separate HTTPS authorization origin and private auth-state directory. The issuer must equal the auth public URL. Keep the introspection endpoint on a trusted private path.
@@ -33,4 +33,4 @@ Admission is default-deny; use exact stable subjects, not display names or email
 
 Check public TLS, OAuth discovery, unauthenticated challenge, allowed and denied identity login, authenticated MCP and wrong-resource/revoked-token denial. Health alone does not establish acceptance. Never broaden the resource or bypass introspection to make a client work.
 
-Removing a principal blocks new admission but does not revoke existing access/refresh pairs. The authenticated client can revoke its pair at `/revoke`. A provider secret change does not revoke ServerFS tokens. Coordinate introspection-secret rotation across both sides; preserve the whole private state directory for backup/restore. Existing tokens may survive or reappear in restored state. See the operator guide for recovery, proxy configuration and historical OpenAI compatibility limits.
+Removing a principal blocks new admission but does not revoke existing access/refresh pairs. The authenticated client can revoke its pair at `/revoke`. A provider secret change does not revoke ServerFS tokens. Coordinate introspection-secret rotation across both sides; preserve the whole private state directory for backup/restore. Existing tokens may survive or reappear in restored state. See the operator guide for recovery and proxy configuration.

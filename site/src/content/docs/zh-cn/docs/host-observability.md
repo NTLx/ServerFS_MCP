@@ -11,6 +11,12 @@ host collector -> approved status directory -> read-only ServerFS workdir -> MCP
 
 这是运维者按需管理的外部 Linux 示例，不是内置采集器或通用组件状态 API。纯文件 Core 不需要 Agent Bridge、Docker Socket 或 Shell 权限。组件生命周期诊断应遵循实际 Compose project 与平台指南。
 
+## 可选 OpenTelemetry 指标
+
+ServerFS 可通过特定 Core 或 Bridge 进程的 `SERVERFS_OTEL_METRICS_ENABLED=true` 启用指标，默认关闭。Linux Compose 将该开关传给 Core 容器；宿主机 Bridge 单独配置。macOS 和 Windows 受管 Core 的私有 HTTP 配置输入支持此开关。只有运维者配置 MeterProvider 后才会采集；Core 默认包含 API 而非 SDK，Bridge 默认不包含 API 或 SDK。ServerFS 不自动安装采集器、配置 exporter、开放端口或发送指标到外部服务。受管 Bridge 持久化启用与远程 exporter 尚未验证。新增指标属性仅使用固定工具名、结果、runtime family 等有界标签，不包含路径、任务 ID、prompt 或结果正文。
+
+以下 Linux 文件快照方式与 OpenTelemetry 指标相互独立。
+
 ## 确定发布范围
 
 将状态目录视为发布边界，只发布明确获准的字段：uptime/load、内存总量、指定文件系统容量，以及可选的指定服务、容器或 GPU 摘要。不要发布原始环境变量、无限制日志、容器 inspect 输出、命令、凭据或私有业务数据。
@@ -119,7 +125,7 @@ WORKDIR_02_AGENT_RUNTIMES=
 WORKDIR_02_REPO_OPS_ENABLED=false
 ```
 
-纯文件 Core 选择禁用 Bridge overlay；若已使用签名 Bridge，此额外纯文件 slot 不得与授权 Bridge 根目录重叠。按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md)执行 Core 范围内的部署与配置变更；新增 bind mount 需重建所选 Core，不重启无关 Connector 或 Bridge owner。
+纯文件 Core 选择禁用 Bridge overlay；若已使用签名 Bridge，此额外纯文件 slot 不得与授权 Bridge 根目录重叠。按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)执行 Core 范围内的部署与配置变更；新增 bind mount 需重建所选 Core，不重启无关 Connector 或 Bridge owner。
 
 检查实际暴露目录，包括意外条目和符号链接：
 

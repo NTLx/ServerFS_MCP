@@ -23,9 +23,9 @@ Read only the matching packaged reference: [Linux](references/linux.md), [macOS]
 
 ## Authoritative sources
 
-For v0.27.0 use the [version-matched tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) once published, not the evolving default branch. Until publication, do not install a candidate as stable. For other installed versions use their own matching tagged Skills and guides. In v0.27.0 resolve platform-local paths under `linux/`, `macos/` or `windows/` in the selected checkout (run platform commands from that subtree); common `docs/` and `site/` paths remain repository-relative.
+Use the [v0.27.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) and verified matching artifacts, not the evolving default branch. This Skill targets v0.27.0. If the installed version differs, establish an explicit compatible migration and rollback plan before mutation; do not apply v0.27.0 commands to another installed version. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
-Reference paths are checkout-relative except links to packaged references. Use the exact current and target release metadata, selected platform runbook and installed CLI help. Stop at a migration plan if compatibility, ownership or supported lifecycle is not established.
+Resolve source paths using the platform-root convention above; packaged reference links are relative to this Skill. Use v0.27.0 release metadata, the selected platform runbook and installed CLI help. Treat a different installed version as a migration input, not as current operating instructions. Stop at a migration plan if compatibility, ownership or supported lifecycle is not established.
 
 ## Procedure
 

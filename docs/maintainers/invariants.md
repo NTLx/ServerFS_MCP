@@ -72,7 +72,7 @@ Transport security is an invariant for every HTTP Core:
 
 - DNS-rebinding protection stays enabled; provide no casual disable switch;
 - production Host/Origin policy remains explicit and narrow for the deployed topology;
-- legacy default-owner compatibility retains the Docker-internal OpenAI Tunnel authority; named HTTP explicitly admits its actual authority/Host values and keeps ingress independent;
+- named HTTP explicitly admits its actual authority/Host values and keeps ingress independent;
 - named Linux Compose selects an explicit publish-http or internal-only exposure overlay; local publication defaults to loopback and wider exposure is an operator decision; native named HTTP uses the exact loopback authority;
 - Internet-facing MCP requires TLS and caller admission. Core supports one static API Key or OAuth resource verification, not both; no-auth Linux is limited to explicit isolation or validated external admission. Named native HTTP requires authentication. Connector credentials are not caller credentials; named OpenAI HTTP requires static Core bearer admission, not OAuth-only;
 - internal-only network selection isolates Core publication; direct HTTP publication explicitly selects a non-internal network, whose egress must be assessed. Keep OAuth introspection private, authorization service state separate, and distinguish principal removal from token revocation;
@@ -130,9 +130,10 @@ Agent execution is asynchronous and normalized behind the Bridge contract. Prese
 - durable tasks/events/pending approvals/questions;
 - explicit terminal states;
 - bounded deadlines/interaction lifetimes and retention;
-- conditional retry-safe submission via `idempotency_key` on compatible v1 paths without duplicating a retained provider turn; signed v2 Core grants reject both `idempotency_key` and `continue_from_task_id`, even when runtime continuation is advertised. Recover retained tasks with `list_agent_tasks` on the exact granted Agent alias (`task.list` and `task.get`); never blindly retry an uncertain v2 submission;
+- retry-safe submission via `idempotency_key` on compatible v1 paths and, for signed v2, only the verified managed POSIX Codex configuration with negotiated `signed_v2_idempotency=true`. Signed-v2 keys use `v2.<expiry Unix seconds>.<32 lowercase hex digits>`; new claims are limited to 24 hours and the retention window. Recheck current grants, require identical arguments and return the retained task without re-execution. Fail closed on conflicting/expired claims. Windows signed-v2 retry and all signed-v2 continuation are unavailable. Discover tasks via `list_agent_tasks` on the exact granted alias (`task.list` and `task.get`); never blindly retry or downgrade to v1;
 - optional opaque `correlation_id` as metadata only;
 - bounded large-result spooling + `read_agent_task_result` rather than unbounded inline results; defaults: 7200s task, 1800s interaction, 4 active, 7d retention, 256 KiB inline, 8 MiB maximum stored result, 64 KiB chunks of normalized path-redacted text;
+- committed partial-result snapshots preserve normalized, redacted user-visible output. Nonzero partial offsets require the matching `snapshot_id`; stale or missing IDs fail closed. Do not splice snapshots or claim recovery of uncommitted output;
 - provider-aware restart reconciliation; never blindly rerun an in-flight provider task after Bridge restart;
 - terminal-first cancellation semantics and best-effort provider interrupt bounded to 10s; disconnect does not cancel and terminal status is not proof of provider stop;
 - shared writer lease/recovery guard behavior when provider stop cannot be proven.
@@ -146,7 +147,8 @@ Approvals and questions remain provider-neutral but human-controlled:
 - expose only decisions/permission IDs supplied by the provider contract;
 - never auto-approve or auto-deny through Jev;
 - late interaction answers are stale after terminal/expiry state;
-- `approve_session` may echo only provider-supplied session-scoped suggestions and must not silently persist broader provider permission changes.
+- `approve_session` may echo only provider-supplied session-scoped suggestions and must not silently persist broader provider permission changes;
+- provider-native reusable read-only consent is unavailable; use policy-checked structured Core reads for analysis. Apps/Elicitation/MRTR remain default-off prototypes, and P2 Events/Tasks/Subscriptions are not advertised.
 
 ## 7. Deterministic Repo Ops contract
 
@@ -171,7 +173,7 @@ Preserve these invariants together:
 
 Jev Preflight, Runtime Router, Model Advisor and Approval Advisor are opt-in advisors, not an Agent runtime, authorization system or safety authority.
 
-- Without a configured Jev key, construct no Jev client and make no Jev request. Named Linux owner uses private `jev` JSON policy; `SERVERFS_JEV_API_KEY` is legacy renderer input. Do not infer native installer support from parser support.
+- Without a configured Jev key, construct no Jev client and make no Jev request. Named Linux owner uses private `jev` JSON policy. Do not infer native installer support from parser support.
 - With a key, Jev failures remain fail-open with respect to an otherwise authorized explicit task.
 - Runtime Router may recommend but never switch the requested runtime/tool automatically.
 - Model Advisor ranks only the normalized candidates supplied to it and never populates/overrides `submit_agent_task.model`.
@@ -202,9 +204,9 @@ Every Core, Connector and Bridge has an immutable named identity. File-only requ
 
 ## 10. Secrets and configuration
 
-- Linux named Compose uses one private env per exact project selection; root `.env` is the compatibility default only. Native Core policy uses TOML plus private auth inputs; named Bridge owner configuration and grants are private, distinct from Core config. Never expose private configuration/state through workdir mounts.
+- Linux named Compose uses one private env per exact project selection. Native Core policy uses TOML plus private auth inputs; named Bridge owner configuration and grants are private, distinct from Core config. Never expose private configuration/state through workdir mounts.
 - `.env.example` documents the public configuration surface without secrets.
-- Provider-native secrets/shell-only variables remain outside the repository and Core containers; only the explicitly documented legacy renderer reads private env inputs for host-side config. Never edit protected manifests or installed snapshots to bypass integrity/create-only checks.
+- Provider-native secrets/shell-only variables remain outside the repository and Core containers; use the platform's private owner configuration for host-side policy. Never edit protected manifests or installed snapshots to bypass integrity/create-only checks.
 - Never print raw `docker compose config` output when it can expand secrets; query only the field needed.
 
 ## 11. Intentional product decisions and traps

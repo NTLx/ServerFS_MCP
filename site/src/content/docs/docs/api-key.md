@@ -33,4 +33,4 @@ Check no-key/wrong-key denial, then authenticated MCP initialize, expected tools
 
 There is one active key, without a grace set. Linux rotation requires recreating the selected Core and updating its clients and any affected OpenAI bearer file/Connector. Named native staging is create-only; use a deliberate migration or reprovision plan, not an in-place private-manifest edit.
 
-See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/api-key.md) for exact platform routing, credential handling and rotation.
+See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md) for exact platform routing, credential handling and rotation.

@@ -13,7 +13,7 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Apple Silicon macOS 27, APFS | [macOS native deployment](../macos-native/) |
 | Windows 11 x64, NTFS | [Windows native deployment](../windows-native/) |
 
-Use version-matched artifacts and source. Do not treat an unpublished build as a stable release or implicitly migrate an existing instance.
+Use verified v0.27.0 artifacts and matching source. Never implicitly migrate an existing instance.
 
 ## 2. Linux: a file-only Core with direct HTTP
 
@@ -46,7 +46,7 @@ CONTROL_PLANE_TUNNEL_ID=
 
 Do not expose the literal example directory or credentials automatically. Preserve unused workdir slots as disabled, read-only placeholders. This example binds the container's port 8000 to host loopback port 18080; keep them distinct. The explicit allowlist includes the internal and published authorities.
 
-In Bash from the version-matched checkout root:
+In Bash from the `linux/` platform root of the v0.27.0 checkout:
 
 ```bash
 ENV_FILE=/absolute/private/blue.env
@@ -77,4 +77,4 @@ A running container or TCP healthcheck is not enough. Confirm initialize and too
 - Agent delegation or deterministic [Repo Ops](../repo-ops/): deploy an authorized [host Bridge](../agent-bridge/), with the exact Core identity and allowed workdir/method scope. Do not start a provider runtime just to enable Repo Ops.
 - [Binary transfer](../binary-transfer/): enable the capability explicitly; optional file ingress is a separate sidecar path.
 
-See the [complete Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) for configuration, Connector-specific lifecycle, signed Bridge provision, rollback and retirement. If operating another platform, use its native runbook rather than translating these Docker commands.
+See the [complete Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for configuration, Connector-specific lifecycle, signed Bridge provision, rollback and retirement. If operating another platform, use its native runbook rather than translating these Docker commands.

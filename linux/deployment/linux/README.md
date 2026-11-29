@@ -1,6 +1,6 @@
 # Linux Docker deployment
 
-This is the platform-local runbook for the v0.27.0 development candidate on Linux amd64/arm64, based on the v0.26.0 procedures. Run commands from this platform root. For a released installation use the matching tagged runbook and images; this candidate is not release-authorized. It describes fresh named deployments; it is not an instruction to migrate an existing installation or to change its live Tunnel resources.
+This runbook covers ServerFS MCP v0.27.0 on Linux amd64/arm64. Use the matching release artifacts and execute commands from the `linux/` platform root. Provision new named deployments with independent identities, private inputs and disjoint writable roots; an existing installation requires an explicit migration plan.
 
 ## 1. Choose the topology
 
@@ -24,7 +24,7 @@ The publication defaults to host loopback. It adds a non-internal ingress networ
 
 Prerequisites: Docker, Compose v2.24+ (for the internal overlay's reset tag), an actual version-matched ServerFS image or trusted locally built image, and an existing directory the configured nonroot container UID/GID can read. The checkout's `.empty/.serverfs-disabled` placeholder must be present for unused workdir slots. Do not publish the default example's `/srv/projects` automatically.
 
-Create a private environment file (mode 0600) outside exposed workdirs and Git, using `.env.example` only as a starting reference. Do not overwrite an existing configuration. For a fresh read-only local example, the relevant settings are below. Replace example paths/UID/GID and the image tag with real verified values; a local build must use its own scratch tag, not overwrite the published v0.26.0 image. The example placeholder for the API key must be replaced locally with a unique high-entropy secret before use.
+Create a private environment file (mode 0600) outside exposed workdirs and Git, using `.env.example` only as a starting reference. Do not overwrite an existing configuration. For a fresh read-only local example, the relevant settings are below. Replace example paths/UID/GID and the image tag with real verified values; a local build must use its own scratch tag, not overwrite the published v0.27.0 image. The example placeholder for the API key must be replaced locally with a unique high-entropy secret before use.
 
 ```dotenv
 SERVERFS_IMAGE=<verified-version-matched-image>
@@ -53,7 +53,7 @@ CONTROL_PLANE_TUNNEL_ID=
 
 The container listens on port 8000 in this example; port 18080 is the host publication. List exact actual Host authorities, including any reverse proxy or public route; do not disable Host or Origin protection. Empty Origin allowlist rejects non-empty Origin headers. Leave unused slots' alias and path empty and their read-only flag true.
 
-In Bash from the checkout root, retain the exact Compose argument array for every operation on this deployment:
+In Bash from the `linux/` platform root, retain the exact Compose argument array for every operation on this deployment:
 
 ```bash
 ENV_FILE=/absolute/private/blue.env
@@ -73,7 +73,7 @@ Skip the pull when using an already built local image. If building from source, 
 
 The healthcheck proves the listener accepts TCP connections; it does not prove authenticated MCP. Configure a Streamable HTTP client with `http://127.0.0.1:18080/mcp` and the private bearer key. Verify initialize, `tools/list` (11 tools with all optional capabilities disabled), `list_workdirs`, and a safe read of the intended workdir. Verify missing/wrong credential denial and rejected mutation in the read-only workdir. Use a new session for each transport test. No Agent task or Tunnel is needed.
 
-For an internal-only deployment replace the publication overlay with the internal overlay. Test from a client on an authorized network. For OAuth use [the OAuth guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/oauth.md) and the separate auth service; do not apply the static bearer example unchanged. For binary transfer/file ingress, enable the appropriate policies and optional sidecar independently. See [configuration](https://ntlx.github.io/ServerFS_MCP/docs/configuration/) and [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/api-key.md).
+For an internal-only deployment replace the publication overlay with the internal overlay. Test from a client on an authorized network. For OAuth use [the OAuth guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md) and the separate auth service; do not apply the static bearer example unchanged. For binary transfer/file ingress, enable the appropriate policies and optional sidecar independently. See [configuration](https://ntlx.github.io/ServerFS_MCP/docs/configuration/) and [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md).
 
 ## 3. Add or operate a Connector
 
@@ -94,7 +94,7 @@ cf=("${core[@]}" -f compose.cloudflare.yml
 "${cf[@]}" ps cloudflared
 ```
 
-See [Cloudflare Connector](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/cloudflare-tunnel.md) for public route and admission verification.
+See [Cloudflare Connector](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/cloudflare-tunnel.md) for public route and admission verification.
 
 ### OpenAI HTTP
 
@@ -178,7 +178,7 @@ The empty existing-roots list is appropriate only for a host with no other decla
 
 ### Provision the owner and signed bindings
 
-From the checkout root use the locked Bridge environment and a private absolute manifest path. The instance parent must already be owner-owned mode 0700. The target root must not exist.
+From the `linux/` platform root use the locked Bridge environment and a private absolute manifest path. The instance parent must already be owner-owned mode 0700. The target root must not exist.
 
 ```bash
 uv sync --project agent_bridge --frozen
@@ -227,7 +227,7 @@ install or enable a unit, edit a Compose project, or modify an existing service.
 
 ### Install and select a Bridge release
 
-After provisioning, use the Linux-only release installer from the repository
+After provisioning, use the Linux-only release installer from the `linux/` platform
 root. The release label is chosen by the operator (use a distinct label for
 each installed release, ideally including its version and commit). For example:
 
@@ -235,9 +235,9 @@ each installed release, ideally including its version and commit). For example:
 repo="$(pwd)"
 uv_bin="$(command -v uv)"
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
-  stage bridge-blue v0.26.0-blue --source "$repo/agent_bridge" --uv "$uv_bin"
+  stage bridge-blue v0.27.0-blue --source "$repo/agent_bridge" --uv "$uv_bin"
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
-  select bridge-blue v0.26.0-blue
+  select bridge-blue v0.27.0-blue
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
   install-template --source "$repo/deployment/linux/serverfs-agent-bridge@.service"
 ```
@@ -253,8 +253,7 @@ checks the candidate again and atomically replaces only the selected Bridge's
 `current` symlink; it refuses a running, failed or ambiguous user unit.
 The previous release directory is retained; rollback is explicit selection
 of its original label. Stage, select and template publication never start,
-stop, enable or reload services. The installer does not modify the legacy
-singleton or its version pointer.
+stop, enable or reload services. The installer modifies only the named owner's release selection.
 
 Template publication is idempotent for the same trusted content and refuses
 an existing differing file. After explicit operator review, run
@@ -299,7 +298,7 @@ Select `deployment/linux/compose.bridge-v2.yml` *instead of* the disabled overla
 ### Read-only signed attachment preflight
 
 After provisioning and before starting an attached Core, validate the complete
-resolved Compose model as the Bridge owner. In a Bash shell from the repository
+resolved Compose model as the Bridge owner. In a Bash shell from the `linux/` platform
 root, with the exact selected files and profiles (example direct HTTP):
 
 ```bash
@@ -348,8 +347,6 @@ Keep each Core's complete Compose selection, private env, image pin and host Bri
 
 For retirement, stop the selected ingress first, then its Core. Remove only the intended disabled resources after verifying scope. Stop or retire a Bridge only with owner authorization and after its attached Cores and active work are accounted for. Do not issue a whole-project removal while unrelated components must remain available. Retain private state and credentials according to an explicit retention plan; no implicit deletion or global cleanup.
 
-## Compatibility and evidence
+## Acceptance
 
-The previous single-owner `compose.agent.yml` / `deployment/agent-bridge/install.sh` path remains a compatibility option for existing deployments; it is not the named signed-Bridge installation path. Do not switch an existing deployment implicitly. Historical Linux acceptance, detailed test recipes and earlier source milestones are preserved in the [integration baseline runbook](https://github.com/NTLx/ServerFS_MCP/blob/fffc0adb8341edb30ac7b03e72a017ca95b8c83d/deployment/linux/README.md). The [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/v0.26.0-release-checklist.md) and [evidence ledger](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/releases/v0.26.0-evidence.md) record tested scopes and remaining limitations.
-
-For live multi-Core acceptance evidence and its limits, consult the preserved integration-baseline record above and the current release checklist. Revalidate the actual Linux v2 deployment attachment, host/container identity and selected artifacts before activating a deployment.
+Verify the selected Core, Bridge and Connector identities, authenticated MCP, applicable signed grants, allowed/denied operations and retained state. For signed-v2 Agent tasks, use scoped discovery and only the negotiated managed Codex idempotency capability described in the [Agent Bridge guide](../../agent_bridge/README.md). See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for release evidence and limitations.

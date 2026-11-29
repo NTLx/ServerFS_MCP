@@ -62,6 +62,9 @@ jobs:
         working-directory: site
         run: npm run build
 
+      - name: Audit generated page structure and local references
+        run: python3 tests/e2e/v026_site_static_acceptance.py site/dist
+
       - name: Write PR preview provenance
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/integration/v0.27.0')
         working-directory: site

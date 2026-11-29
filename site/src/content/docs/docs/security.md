@@ -36,6 +36,8 @@ Streamable HTTP keeps DNS-rebinding protection enabled. The configured Host allo
 
 [OAuth](../oauth/) uses opaque resource-bound tokens issued by the separate authorization service and validated over private introspection. Provider credentials stay with that service; provider-native tokens are not MCP tokens. Exact stable-principal admission defaults to deny, codes/state are single-use, refresh tokens rotate, and raw bearer values are not persisted. OAuth scopes do not replace workdir policy. API Key and OAuth are mutually exclusive; named OpenAI HTTP ingress requires static bearer admission.
 
+Private authenticated HTTP responses use a non-shared-cache policy; never cache or share protected responses through a reverse proxy. Core pins MCP SDK 2.3.0 and OpenTelemetry API 1.45.2; the platform-local locks are authoritative.
+
 ## 4. File ingress and network isolation
 
 Linux internal-only mode has no host-published Core port; direct HTTP publication adds a network that may permit ordinary container egress. Do not equate the two isolation levels.
@@ -49,6 +51,8 @@ Bridge is optional. Linux signed attachments and Windows named attachments use s
 [Repo Ops](../repo-ops/) executes deterministic Git and administrator-pinned named actions, never an Agent task. Callers cannot supply arbitrary argv, environment, remote, ref, hooks or force. Commit is explicit-path only and refuses pre-existing staged changes; push uses the configured current upstream. Named actions verify SHA-256 pins before execution and always acquire an exclusive writer lease, even when marked non-mutating. Process-tree cleanup must be proven before releasing the lease; Windows uses Job containment and refuses unsafe reparse traversal.
 
 [Agent delegation](../agent-bridge/) permits only configured runtimes and workdir profiles through host IPC, not a generic MCP command endpoint. Native provider permissions, sandboxing and approvals still govern what an Agent can do. Linux Agent proxying is credentialless-only; proxied Codex uses a Bridge-owned standalone app-server. Never grant approval just to clear a failure or share credentials across instances. The Bridge records a private task-bound keyed identity for original approval requests before redaction, alongside action and resolution metadata. Recognized outside-workdir write requests cannot be approved remotely; deny or cancel them. Public redacted labels are not resource identities or a substitute for native permission checks. Private task-bound audit fingerprints are not public MCP data. The native provider still governs arbitrary commands and tools; this approval check is not a sandbox.
+
+Signed v2 revalidates current authorization at task admission. Expiring identical-key/argument retries are restricted to supported managed POSIX Codex attachments; strict signed-v2 continuation and Windows signed retry are unavailable. Foreign Core/alias access and invalid snapshots fail closed. Partial results persist bounded, redacted committed user-visible text, not hidden reasoning or raw provider payloads. Provider-native reusable readonly consent is unavailable; command classification and automatic approval cannot substitute for enforcement.
 
 [Jev](../jev-advisors/) is advisory only. It cannot authorize tools, select permissions or answer native approval requests. Its private key stays with the Bridge; approval advice uses minimized, sanitized inputs. A failed advisor call does not change authority.
 

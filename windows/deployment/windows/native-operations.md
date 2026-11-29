@@ -1,6 +1,6 @@
 # Windows native component operations
 
-This platform-local v0.27.0 development candidate runbook covers fresh named instances on Windows 11 x64 and local NTFS. For released installations use their tagged source and matching artifacts. This candidate retains 0.26.0 metadata for behavior-preserving validation; its platform-tagged wheels are not the released v0.26.0 universal wheels. Never mix these artifacts or use this candidate as a production migration instruction. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed.
+This runbook covers ServerFS MCP v0.27.0 on Windows 11 x64 and local NTFS. Use matching v0.27.0 Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -18,7 +18,7 @@ The Core listens on loopback and owns caller authentication. A Connector targets
 
 Use an ordinary, non-elevated PowerShell session. Prepare a trusted installed controller virtual environment containing the matching Core and Native Wheels, not an editable checkout. Python must be native x64, 3.12 or later. Use a trusted uv executable on PATH and a prepopulated offline dependency cache containing the runtime dependencies from the matching checkout's `uv.lock` and, when using a Bridge, `agent_bridge/uv.lock`. Metadata-only resolution is not proof that the required archives are cached. For an alternate cache, set `UV_CACHE_DIR` to its existing absolute path.
 
-Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The current split-candidate installer expects:
+Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.27.0 installer expects:
 
 | Distribution | Wheel |
 | --- | --- |
@@ -157,7 +157,7 @@ The initial helper accepts up to 16 Cores per shared owner and generates distinc
 
 Verify authorized runtime discovery or Repo Ops, depending on enabled capabilities, and denial of foreign tasks/workdirs. Keep private owner state intact. Use `list_agent_tasks` on a granted Agent alias to discover retained tasks; signed-v2 submission does not accept continuation or idempotency keys. The helper covers initial bearer authentication and explicit per-runtime/ACP proxy policy; it does not support live grant append/rotation or automatic update. For OAuth or specialized policies, use the advanced manual path below.
 
-**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. See the [named Agent proxy guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/deployment/windows/v0260-named-agent-proxy.md) for the dedicated input and measured rejection behavior. Do not use this flag with v0.25.0 artifacts or edit installed private state in place.
+**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. The dedicated input and rejection rules above are the v0.27.0 operating contract. Do not edit installed private state in place.
 
 ## 5. Optional: add independent Connectors
 
@@ -209,13 +209,9 @@ Confirm unrelated Core/Bridge/Connector identity remains unchanged, then establi
 
 The installer and configuration helpers are create-only. They leave one-shot `runtime-install-attempt` and `private-config-attempt` records; failed attempts retain evidence and may have partial private state. Do not blindly rerun, overwrite, re-ACL or remove that state. Plan explicit recovery or migration with preserved versions, configuration and state; no automatic in-place rollback or credential rotation is provided.
 
-### Historical named Bridge rollback limitation
+### Migration and rollback
 
-The released v0.26.0 named Bridge start guard cannot distinguish a missing exact legacy `ServerFS Native Tunnel` Scheduler task from an unavailable Scheduler query. On a host where that legacy task is absent, the historical guard can refuse to start or restart the named Bridge. The v0.27.0 candidate distinguishes verified Scheduler not-found HRESULTs from ambiguous errors; it still refuses active/queued legacy owners and unverifiable ownership. The historical release has not been patched.
-
-Do not plan rollback by replacing an installed candidate Bridge with v0.26.0 and assuming that it will restart. Do not create a dummy legacy task, modify a released wheel, relax the ownership guard, or bypass the Scheduler to make a rollback test pass. Before any cutover, verify a supported rollback target using the actual old artifacts, current host topology, private manifest/configuration/grant identities and retained state. Keep the existing deployment intact while staging a separate disposable candidate with disjoint writable roots, owner endpoints, credentials and instance IDs. Validate the candidate independently; never run two independent writers on the same root. A parallel staging exercise is not proof of historical same-state rollback. If the old Bridge cannot be safely restarted, stop the migration before altering the existing deployment and retain the evidence for an explicit maintainer disposition.
-
-The candidate-only native Bridge restart and the historical file-only Core rollback are separately tested. Neither establishes the unexecuted historical named Bridge rollback in the legacy-task-absent topology.
+Before any cutover, verify the intended rollback target using its actual artifacts, Scheduler ownership, manifests, configuration, grants and retained state. Stage v0.27.0 with distinct instance IDs, endpoints, credentials and disjoint writable roots while preserving the existing installation. Never create a dummy task, modify a wheel or bypass Scheduler ownership checks to force a rollback. The named Bridge guard distinguishes verified Scheduler not-found from ambiguous queries and refuses active or unverifiable conflicting owners. A fresh-instance acceptance test is not proof of same-state rollback; stop migration if the intended recovery path is unproven.
 
 ## 7. Advanced: manual configuration and private layout
 
@@ -252,8 +248,6 @@ The private layout is derived from the current user's LocalAppData:
 
 Only selected components exist; bindings are not needed in file-only mode. The protected owner grant file is `services\bridge\state\core-grants.json`. The Core, Bridge owner and Connector environments contain matching Core/Native distributions; the worker contains the separate Agent Bridge distribution. Preserve the protected DACL and reject reparse-point traversal. `storage.check_private` verifies the private contract; `windows_private_artifacts.protect_new_file` is for newly created inputs only.
 
-## Compatibility and release evidence
+## Acceptance
 
-For an existing default installation, use its version-matched scoped compatibility commands and a deliberate migration plan. The [integration baseline](https://github.com/NTLx/ServerFS_MCP/blob/fffc0adb8341edb30ac7b03e72a017ca95b8c83d/deployment/windows/README.md) preserves earlier deployment details. The I-series fixtures are acceptance evidence, not general installers.
-
-See the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/v0.26.0-release-checklist.md) and [evidence ledger](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/releases/v0.26.0-evidence.md) for measured native, provider and ingress acceptance and limitations. Local registration and simulated tests alone do not establish public reachability.
+Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for measured acceptance and rollback limitations.

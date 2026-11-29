@@ -9,7 +9,7 @@ Choose Cloudflare when a Core needs a public HTTPS route without a direct public
 
 | Platform | Origin (example) | Guide |
 | --- | --- | --- |
-| Linux | `http://serverfs-mcp:8000` | [Compose](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) |
+| Linux | `http://serverfs-mcp:8000` | [Compose](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) |
 | macOS | `http://127.0.0.1:18781` | [Native](../macos-native/) — file-only or owned Core |
 | Windows | `http://127.0.0.1:18781` | [Native](../windows-native/) — exact Core and Connector IDs |
 
@@ -24,4 +24,4 @@ Use the actual origin reachable by that Connector. Configure a distinct remotely
 
 Restart or retire only the selected Connector. Verify unrelated identities remain unchanged and establish a fresh session afterward. Public reachability and long-lived SSE need separate tests.
 
-See the [Cloudflare operator guide](https://github.com/NTLx/ServerFS_MCP/blob/main/docs/cloudflare-tunnel.md) for private credentials, route configuration and rotation/retirement; see [Tunnel Diagnostics](../tunnel-diagnostics/) for failures.
+See the [Cloudflare operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/cloudflare-tunnel.md) for private credentials, route configuration and rotation/retirement; see [Tunnel Diagnostics](../tunnel-diagnostics/) for failures.

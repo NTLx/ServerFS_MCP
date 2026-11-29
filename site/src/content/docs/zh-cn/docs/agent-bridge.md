@@ -13,7 +13,7 @@ Agent Bridge 在宿主机运行，独立于 MCP Core 和 Connector，负责 Agen
 | `owned` | 一个 Core 拥有专用 Bridge。 |
 | `shared` | 独立管理的 Bridge 为同一宿主机上显式授权的 Core 提供服务。 |
 
-Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；Owned 模式默认使用 v1 私有 manifest、策略与 IPC 校验；新建 Owned Core 可显式选择签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
+Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；Owned 模式默认使用 v1 私有 manifest、策略与 IPC 校验；新建 Owned Core 可显式选择签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
 
 共享 Core grant 限制允许的方法与 workdir 别名。共享 Core 无权启动、停止或退役 owner。相同 UID/SID 不代表授权；独立 owner 的可写目录不得重叠。owner 的凭据、状态与配置必须位于对外 workdir 之外。
 
@@ -31,7 +31,12 @@ Agent 委派不是 Shell 或任意 argv 接口。Codex、Claude、Qoder 及已�
 4. 在支持该方法的签名 v2 接入中，调用 `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` 找回单个已授权 Agent 别名的保留任务 ID；状态为 `active`、`terminal` 或 `all`，每页 1–100 条，使用不透明游标续页。不代表全局查询或原生会话续接。通过 `get_agent_task` 查询状态，通过 `read_agent_task_events` 按游标读取有界事件。遇到实际 Provider 请求时使用 `respond_agent_approval` 或 `answer_agent_question`；ServerFS 不自动批准；识别出的 Workdir 外写入审批会被阻止，公开脱敏标签不是私有资源身份。只有明确支持实时 steering 的 runtime 才使用 `send_agent_message`。
 5. 读取结果并独立验证目标是否完成；确需取消时使用 `cancel_agent_task`。
 
-兼容 v1 的接入路径在提交响应丢失时，可使用相同的可选 `idempotency_key` 和相同语义重试，返回保留期内的原任务，不重复启动推理轮次。同 key 对应不同内容返回 `AGENT_IDEMPOTENCY_CONFLICT`。签名 v2 Core grant（Linux 命名、macOS Shared 与显式 Owned v2、启用 grant 的 Windows）目前拒绝 `idempotency_key` 和 `continue_from_task_id`，即使 runtime 声明支持会话续接也不例外。此类路径省略两字段，提交响应不确定时不可盲目重试。可选 `correlation_id` 用于关联诊断，不用于去重。任务记录执行 manifest，标准化事件使用 v1 envelope。
+### 幂等重试与会话续接
+
+- v1 接入：在实际支持时使用相同的 `idempotency_key` 和相同提交内容找回保留任务；同 key 对应不同内容返回 `AGENT_IDEMPOTENCY_CONFLICT`。会话续接取决于 runtime 和当前策略。
+- 签名 v2 接入：仅 Linux/macOS 已验收的受管 Codex 配置且 `list_agent_runtimes` 对实际 runtime 返回 `signed_v2_idempotency=true` 时，才使用客户端预先生成的 `v2.<expires_unix_seconds>.<32 lowercase hex characters>`。新 key 到期时间不得超过 24 小时及当前保留期限。响应丢失后，在有效期内以相同 key 和相同参数重试；返回原任务，不重新执行。冲突或过期失败关闭（`AGENT_IDEMPOTENCY_CONFLICT` / `AGENT_IDEMPOTENCY_EXPIRED`）。
+- Windows 签名 v2 幂等重试及所有签名 v2 原生会话续接均不可用。能力未声明时省略对应字段；通过授权别名找回任务，不盲目重跑，不降级至 v1。
+- `correlation_id` 仅用于关联诊断，不用于去重。任务记录执行 manifest，标准化事件使用 v1 envelope。
 
 macOS 已验证的 SDK 1.0.15 / 配套 CLI 1.1.61 组合可通过 `qoder_bin` 显式选择；宿主机独立更新的 CLI 需要核对兼容性。Qoder 支持原生会话续接、approval、question 与取消，但不支持实时 steering，也不能在 Bridge 重启后重新附着到旧的运行中进程。以实际声明的 runtime 能力为准，不从其他 Provider 类推。
 
@@ -46,9 +51,13 @@ macOS 已验证的 SDK 1.0.15 / 配套 CLI 1.1.61 组合可通过 `qoder_bin` �
 | 内联结果阈值 | 256 KiB |
 | 持久化结果上限 | 8 MiB |
 
-这些 Bridge 策略不同于 Core RPC 超时与 Provider event-idle 超时。命名 owner 使用平台对应的私有配置；Linux 兼容渲染器将相应的 `SERVERFS_AGENT_*` 环境变量映射到 Bridge 配置。
+这些 Bridge 策略不同于 Core RPC 超时与 Provider event-idle 超时。命名 owner 使用各平台独立的私有配置。
 
 结果先标准化并对 workdir 路径脱敏，再持久化，不是 Provider 原始日志。超过内联阈值时，`get_agent_task` 返回有界预览、字节数和 SHA-256；通过 `read_agent_task_result` 分块读取存储的准确 UTF-8 文本（每块最多 64 KiB）。超出结果上限返回 `AGENT_RESULT_TOO_LARGE`。按需读取相关区块即可。
+
+`get_agent_task.result.completeness` 区分 `none`、`partial`、`complete`；`snapshot_id` 标识当前已提交快照。部分结果只包含安全归类、脱敏且已持久化的用户可见输出，并非任务成功。通过 `read_agent_task_result` 从 offset 0 获取最新快照；部分结果后续页必须传入相同 `snapshot_id`。缺失或失效快照分别返回 `AGENT_RESULT_SNAPSHOT_REQUIRED` / `AGENT_RESULT_SNAPSHOT_STALE`，从 offset 0 重新获取，不拼接不同快照。最终结果替换部分结果；超时、取消或中断可保留最后已提交快照至正常回收，不保证未提交输出或模型计算中途恢复。Windows Claude 的原生 hook 可能产生 `.remember` 残留，不应承诺无副作用。
+
+对目录盘点与内容读取优先使用受 Workdir 策略约束的结构化文件工具，再提交分析任务；Provider 原生可复用只读审批不可用。Apps/Elicitation/MRTR 默认关闭，不属于已支持的 Host 交互；继续使用普通工具审批/问答流程。Events、Tasks、Subscriptions 不公开。
 
 断开客户端或停止轮询不会取消健康的任务。超出 Bridge 配置的任务执行期限时，以 `AGENT_TASK_TIMED_OUT` 中断。交互超时后变为 stale，任务以 `AGENT_INTERACTION_TIMED_OUT` 中断。取消（含 approval 的 `cancel_task`）在 RPC 返回前持久化，Provider interrupt 为尽力执行，限时 10 秒。终态不代表 Provider 已退出或写入租约已释放。
 
@@ -56,7 +65,7 @@ workspace-write 任务、Repo Ops 与文件修改通过 writer lease 协调。�
 
 ## 出站代理与可选顾问
 
-Provider 认证由原生 runtime 管理。Linux 命名 owner 使用私有 Bridge JSON（`proxy` 与 runtime 的 `use_proxy`）；旧单实例渲染器使用 `SERVERFS_AGENT_USE_PROXY`。Agent 代理端点必须无凭据；认证上游需经无凭据本地 broker 转接。Linux Codex 代理模式使用 Bridge 专属的 standalone app-server，不改动用户共享 daemon；Claude 和 Qoder 接收受控代理设置。v0.26.0 还支持 Windows 命名 Bridge owner 通过受保护的无凭据 `--agent-proxy-env-file` 对 runtime/ACP 显式启用代理；直连 runtime 不继承环境中的代理变量。Tunnel 与 Jev 的出站独立配置。
+Provider 认证由原生 runtime 管理。Linux 命名 owner 使用私有 Bridge JSON（`proxy` 与 runtime 的 `use_proxy`）。Agent 代理端点必须无凭据；认证上游需经无凭据本地 broker 转接。Linux Codex 代理模式使用 Bridge 专属的 standalone app-server，不改动用户共享 daemon；Claude 和 Qoder 接收受控代理设置。Windows 命名 Bridge owner 支持 通过受保护的无凭据 `--agent-proxy-env-file` 对 runtime/ACP 显式启用代理；直连 runtime 不继承环境中的代理变量。Tunnel 与 Jev 的出站独立配置。
 
 可选 [Jev 顾问](../jev-advisors/) 在提交前、带显式任务上下文的原生模型发现阶段或真实 approval 请求出现时提供建议。建议始终为 `automatic=false`，不能改变 runtime、model、策略、writer lease 或 Provider 决策。未配置 Key 时，Agent 流程不依赖 Jev。
 

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent Windows source tree for the v0.27.0 development candidate, not a released update. Operate existing deployments using the [v0.26.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0) and matching source, artifacts and runbook.
+This is the independent Windows implementation of ServerFS MCP v0.27.0. Use matching [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) source, installation artifacts and this platform's runbook.
 
 ## Native boundary
 
@@ -29,7 +29,7 @@ uv run pytest
 uv build --wheel
 ```
 
-Stop on every failed command. Full native lifecycle gates require an isolated Windows test account or host, not a production owner. Candidate metadata is now 0.27.0; final release gates remain required. Do not mix candidate artifacts with released 0.26.0 Wheels.
+Stop on every failed command. Full native lifecycle gates require an isolated Windows test account or host, not a production owner. All Core, Bridge and native Wheels must match version 0.27.0; verify the complete artifacts against the release checklist.
 
 ## Local references
 

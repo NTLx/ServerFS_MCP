@@ -2,7 +2,7 @@
 
 Use Apple Silicon, native arm64, macOS 27.x and local APFS. ServerFS runs as the current user and respects macOS filesystem permissions and privacy controls. Persistent services use signed SMAppService / LaunchAgents, without Docker, Rosetta or a root LaunchDaemon.
 
-This platform-local runbook is for the v0.27.0 development candidate and uses the v0.26.0 deployment model. Run commands from this platform root; use the matching tagged source and installed runtimes for a released deployment. The candidate is not release-authorized. This runbook covers **new named instances**, not migration of an existing default installation.
+This runbook covers ServerFS MCP v0.27.0. Use matching artifacts and execute commands from the `macos/` platform root. Provision new named instances; an existing installation requires an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -55,7 +55,7 @@ SERVERFS_HTTP_ALLOWED_HOSTS=mcp.example.invalid,127.0.0.1:18781
 SERVERFS_HTTP_API_KEY=<generate-a-unique-secret-locally>
 ```
 
-Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/oauth.md).
+Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md).
 
 ## 3. Stage and start a file-only Core
 
@@ -111,7 +111,7 @@ owned=("$PY" -m serverfs_mcp.darwin_instance_cli --instance blue-owned)
 "${owned[@]}" owned-status
 ```
 
-The example uses the default v1 protocol. To provision a **new** signed-v2 Owned Core, add `--agent-protocol v2` to `owned-stage`. Staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; v2 submission does not accept continuation or idempotency keys.
+The example uses the default v1 protocol. To provision a **new** signed-v2 Owned Core, add `--agent-protocol v2` to `owned-stage`. Staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; signed-v2 continuation is unavailable. Submission retry is supported only for verified managed Codex when the current attachment and runtime advertise `signed_v2_idempotency`; follow the [Agent Bridge guide](../../agent_bridge/README.md).
 
 The preflight checks owner/writable-root isolation; staging derives the private Bridge policy from the TOML. Start registers Bridge then Core, not Connectors. Verify Core MCP and only the configured Agent/Repo Ops capabilities. The named Bridge uses a short, derived Unix socket in the user's native runtime directory; do not hardcode another instance's socket or modify its private state.
 
@@ -121,7 +121,7 @@ Use this advanced path only when an independent same-user v2 Bridge owner is alr
 
 Supported scope: one to sixteen Agent-enabled workdirs per Shared Core (additional file-only workdirs are possible), **Repo Ops disabled**, no named Connector staging. The owner must independently maintain the matching per-alias workdir policies, task ownership and signed grants. The owner's private grant writer is `serverfs_agent_bridge.core_grants_private.provision_private_core_grants`; compute each `core_workdir_policy_digest` from the actual Bridge owner policy (never a TOML file hash). Existing `schema_version: 1` mode-0600 bindings containing `workdir_alias`, `workdir_path` and `policy_revision` remain supported for a single alias. For multiple Agent-enabled roots the owner provides a mode-0600 `schema_version: 2` binding with `bridge_id`, `core_id`, `key_id`, `secret_hex`, `bridge_config_path`, `socket_path`, and a `workdirs` list of 2–16 `{alias, path, policy_revision}` entries. Each path is a canonical host path, each policy revision matches its independent owner-side grant, and the shared Core accepts *exactly* the aliases in its native Agent-enabled workdir TOML. At startup the Core authenticates every alias against the running Bridge, and task-only follow-ups route by signed task ownership rather than untrusted task IDs. Do not generate a pretend binding, reuse another Core's credential, or modify an existing private binding in place. No general-purpose shared-owner installer is provided by this CLI; create new disposable instances for acceptance.
 
-**Shared Core direct file mutations:** use an owner-configured canonical absolute `lock_dir` with native alias-keyed leases (`lease_key: "alias"`). The Core must acquire the owner's existing lock and verify its identity through the scoped signed v2 owner before writing. It never creates a local replacement lock or clears the recovery guard. Older Bridge versions that cannot acknowledge this proof remain available for read/Agent calls, but direct file mutations fail closed. A live owner must not relocate its lock namespace while a Core is active; quiesce mutations before changing the owner configuration. Restarting the same owner with its existing lock directory does not require a Core restart. File-only aliases without a verified shared lease cannot use this writer path.
+**Shared Core direct file mutations:** use an owner-configured canonical absolute `lock_dir` with native alias-keyed leases (`lease_key: "alias"`). The Core must acquire the owner's existing lock and verify its identity through the scoped signed v2 owner before writing. It never creates a local replacement lock or clears the recovery guard. If the owner cannot acknowledge this proof, direct file mutations fail closed. A live owner must not relocate its lock namespace while a Core is active; quiesce mutations before changing the owner configuration. Restarting the same owner with its existing lock directory does not require a Core restart. File-only aliases without a verified shared lease cannot use this writer path.
 
 Prepare a private runtime parent (0700) outside the checkout and workdirs and a nonexistent target. Install the pinned Core runtime from the matching source with the required offline dependency cache:
 
@@ -192,8 +192,6 @@ Use the same instance identity and ownership selector for each command. To resta
 
 To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and rollback path. Staging is create-only and not an in-place upgrade or credential-rotation command.
 
-## Compatibility and release evidence
+## Acceptance
 
-For existing default installations use the version-matched scoped `serverfs service` compatibility commands; do not apply the named workflow to them. The [integration baseline](https://github.com/NTLx/ServerFS_MCP/blob/fffc0adb8341edb30ac7b03e72a017ca95b8c83d/deployment/macos/README.md) retains their commands and historical native acceptance recipes.
-
-Current acceptance and remaining release gates are recorded in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/v0.26.0-release-checklist.md). Historical signed native, public SSE and recovery tests do not establish that the final release artifact has passed every live combination.
+Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for release evidence and limits.

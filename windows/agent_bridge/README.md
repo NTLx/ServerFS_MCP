@@ -6,7 +6,7 @@ The optional host-side Bridge owns Agent execution, task state, writer coordinat
 
 - [Windows native Task Scheduler and Named Pipe](../deployment/windows/native-operations.md)
 
-This platform-local Bridge is part of the v0.27.0 candidate. For existing v0.26.0 deployments, use the tagged source and matching artifacts.
+This is the Windows Bridge implementation for ServerFS MCP v0.27.0. Use matching Core and Bridge artifacts and the platform runbook.
 
 Repo Ops and Agent delegation are independently gated per workdir. Repo Ops never submits a provider task. Native Codex, Claude and Qoder plus fixed operator-configured ACP profiles are supported as documented; ACP needs workspace-write and must not infer unsupported capabilities. Provider authorization is provider-owned. Jev is advisory only. See the [Agent Bridge guide](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) for task lifecycle, model discovery, recovery, diagnostics and limits.
 
@@ -45,15 +45,17 @@ verify owner ACL/mode, task expiry and live provider behavior.
 
 ## Task discovery and runtime compatibility
 
-On signed-v2 attachments with explicit `task.list` and `task.get` grants, `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` discovers retained tasks for one authorized Agent alias. Use `active`, `terminal` or `all` and opaque pagination. Signed v2 does not support continuation or idempotency keys; rediscover rather than blindly retrying an uncertain submission. Legacy v1 retains its documented task-by-ID and continuation semantics.
+On signed-v2 attachments with explicit `task.list` and `task.get` grants, `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` discovers retained tasks for one authorized Agent alias. Use `active`, `terminal` or `all` and opaque pagination. Signed v2 does not support continuation or submission idempotency on Windows; rediscover rather than blindly retrying an uncertain submission. Protocol v1 retains its documented task-by-ID and continuation semantics.
 
-Keep each native provider runtime compatible with its SDK. Use a verified executable explicitly where needed; do not overwrite the operator's CLI, configuration or local memory.
+Read committed partial-result snapshots using the result's `snapshot_id` and `completeness`. For a nonzero partial-result offset, supply the same snapshot ID; a stale snapshot requires a fresh read. A committed snapshot does not include uncommitted output and is not a guarantee of recovery during model computation. Provider-native reusable read-only consent is unavailable; use policy-checked Core reads for analysis inputs.
+
+Keep the native provider runtime and its SDK compatible. Native Claude hooks can produce `.remember` residue; provider-side effects are not covered by a workdir confinement guarantee. Do not overwrite the operator's CLI, configuration or local memory.
 
 ## Development
 
 Run from this directory:
 
-```bash
+```powershell
 uv sync --frozen
 uv run ruff check .
 uv run ruff format --check .
@@ -73,10 +75,4 @@ uv run pytest tests/test_windows_mcp_agent_e2e.py tests/test_windows_v25_bridge_
 
 These use disposable Named Pipes, Jobs and private fixture state, not a public
 Tunnel or a real provider. They do not replace current-user Scheduler or
-real-provider acceptance. Legacy SID-global lifecycle tests must not run
-against a production owner. Do not translate the old Unix-socket harness or
-POSIX example JSON into Windows production configuration.
-
-## Historical evidence
-
-Previous provider smoke recipes, phase records and exact acceptance statements remain available in the [integration baseline](https://github.com/NTLx/ServerFS_MCP/blob/fffc0adb8341edb30ac7b03e72a017ca95b8c83d/agent_bridge/README.md) and repository diagnostics. Re-run applicable gates against the actual owner/artifacts before claiming current acceptance.
+real-provider acceptance. Use isolated test accounts for lifecycle tests. Do not use POSIX Unix-socket fixtures as Windows production configuration.

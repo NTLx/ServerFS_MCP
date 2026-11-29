@@ -3,7 +3,7 @@ title: 受限网络 ARM64 部署
 description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的镜像组合。
 ---
 
-本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。选择精确目标版本，当前发行版为 v0.26.0。使用经过验证的正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
+本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。选择 v0.27.0 对应的精确镜像及源码。使用经过验证的正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
 
 ## 1. 区分镜像获取与运行时网络
 
@@ -67,7 +67,7 @@ checksum 失败、架构不是 `linux/arm64` 或镜像 ID 不符合可信记录�
 
 ## 4. 仅启动所选 Core，不拉取、不构建
 
-按照[快速开始](../getting-started/)准备新的私有 env、实际 Workdir、非 root UID/GID、空闲端口、Host 白名单和调用方认证。将 `SERVERFS_IMAGE` 设为本地已加载的精确 tag。未需要 Tunnel 或 Bridge 时不要增加对应设置。在版本匹配的 checkout 根目录，以直接 HTTP 纯文件部署为例：
+按照[快速开始](../getting-started/)准备新的私有 env、实际 Workdir、非 root UID/GID、空闲端口、Host 白名单和调用方认证。将 `SERVERFS_IMAGE` 设为本地已加载的精确 tag。未需要 Tunnel 或 Bridge 时不要增加对应设置。在 v0.27.0 的 `linux/` 平台根目录，以直接 HTTP 纯文件部署为例：
 
 ```bash
 ENV_FILE=/absolute/private/blue.env
@@ -92,4 +92,4 @@ core=(docker compose -p serverfs-blue --env-file "$ENV_FILE"
 - OAuth 和文件入口：其 Linux 服务使用同一个 `SERVERFS_IMAGE`；分别准备配置、授权状态及实际所需 Provider/HTTPS fetch 出站路径。本地镜像不证明运行时外联可用。
 - 宿主机 Agent Bridge：在宿主机准备版本匹配的 Bridge 源码、uv 缓存和依赖。仅在所需缓存齐全时使用手册中的离线安装选项；Provider executable、凭据及出站路由留在宿主机。Repo Ops-only 不需要 Provider 执行前置验证。
 
-精确 overlay/profile、签名接入及组件级启停见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md)。保持完整 Compose 参数，离线启动使用 `--no-build --pull never`，按对应手册显式启动并验证所需依赖。公网 Connector、OAuth 和原生 Agent 行为需各自实测，不能仅凭镜像转运成功推断。
+精确 overlay/profile、签名接入及组件级启停见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。保持完整 Compose 参数，离线启动使用 `--no-build --pull never`，按对应手册显式启动并验证所需依赖。公网 Connector、OAuth 和原生 Agent 行为需各自实测，不能仅凭镜像转运成功推断。

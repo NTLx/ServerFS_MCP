@@ -6,11 +6,11 @@
 
 - [Website](https://ntlx.github.io/ServerFS_MCP/)
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
-- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0)
+- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)
 
-**Current stable release: [v0.26.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.26.0).**
+**Version: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).**
 
-v0.26.0 restores multi-workdir Agent/Repo Ops on named Linux Cores, extends macOS Shared Cores to multiple Agent workdirs, supports explicit signed v2 on newly provisioned macOS Owned Cores, and adds per-runtime/ACP proxy configuration for named Windows Bridge owners. Signed v2 adds paginated task discovery scoped to an authorized alias; shared Bridge approvals retain private audit identity before public redaction and cannot remotely approve recognized outside-workdir writes. See the [release notes](docs/releases/v0.26.0.md) and [release checklist](docs/v0.26.0-release-checklist.md).
+Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.27.0.md) and [release checklist](docs/v0.27.0-release-checklist.md).
 
 ServerFS MCP is a cross-platform, self-hosted MCP filesystem service. It exposes explicitly configured local directories (workdirs) to AI clients, with read-only defaults and revision-guarded writes. Optional binary transfer, deterministic repository operations (Repo Ops) and host Agent delegation extend its capabilities. There is no shell or general command-execution interface.
 
@@ -42,9 +42,9 @@ A Shared Core does not own the Bridge lifecycle or gain extra authority from a s
 
 | Platform | Deployment | Guide |
 | --- | --- | --- |
-| Linux | Docker Compose for named Cores and optional Connectors; direct HTTP or internal networking; optional host user systemd Bridge | [Linux deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/linux/README.md) |
-| macOS | Apple Silicon, native arm64, macOS 27, APFS; signed SMAppService / LaunchAgents and authenticated Unix IPC | [macOS deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/deployment/macos/README.md) |
-| Windows | Windows 11 x64, local NTFS, matching Native Wheel; current-user Task Scheduler, Job Objects and Named Pipe, without WSL/VM | [Windows deployment](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/docs/deployment/windows/v0250-native-operations.md) |
+| Linux | Docker Compose for named Cores and optional Connectors; direct HTTP or internal networking; optional host user systemd Bridge | [Linux deployment](linux/deployment/linux/README.md) |
+| macOS | Apple Silicon, native arm64, macOS 27, APFS; signed SMAppService / LaunchAgents and authenticated Unix IPC | [macOS deployment](macos/deployment/macos/README.md) |
+| Windows | Windows 11 x64, local NTFS, matching Native Wheel; current-user Task Scheduler, Job Objects and Named Pipe, without WSL/VM | [Windows deployment](windows/deployment/windows/native-operations.md) |
 
 The public MCP contract and security outcomes are shared, not necessarily the internal implementation. Follow the platform guides for actual component combinations, named Connector support, installation and upgrade limits. No central service manager is introduced.
 
@@ -52,15 +52,16 @@ The public MCP contract and security outcomes are shared, not necessarily the in
 
 The filesystem surface has 11 tools. Binary transfer adds 2, Agent delegation adds 11, including `list_agent_tasks` (usable on supporting signed-v2 attachments), and Repo Ops adds 4. Capabilities are independently enabled; the full registered surface has 28 tools. Actual operations depend on attachment protocol, grants and runtime support. Repo Ops does not launch an Agent. Agent delegation uses host-native Codex, Claude, Qoder or explicit ACP profiles; Jev is advisory only.
 
+Signed-v2 retry is available only when the current attachment/runtime advertises `signed_v2_idempotency=true` (accepted scope: managed Codex on Linux/macOS; unavailable on Windows). Signed-v2 native continuation is unavailable. Committed partial results can be read by snapshot; a partial is not task success or recovery of uncommitted output. Provider-native reusable readonly consent is unavailable; prefer policy-checked structured reads. Apps/Elicitation are default-off and not supported Host features; Events, Tasks and Subscriptions are unadvertised.
+
 Workdir containment, deny/reserved-path policy, revision checks and write authorization do not expand with ingress choice. Configure exact HTTP Host/Origin admission; public ingress requires caller authentication. Tunnel credentials are separate from HTTP caller credentials. Bridge attachment requires explicit per-Core authorization rather than trusting a shared UID/SID.
 
 ## Development checkout
 
-The v0.27.0 platform split is in development; it is not a release or a migration instruction.
-The owning source and build/test directory is [Linux](linux/), [macOS](macos/) or
+The independent source and build/test directory is [Linux](linux/), [macOS](macos/) or
 [Windows](windows/). Common public contracts and distribution tooling remain at repository
 level. Follow [AGENTS.md](AGENTS.md) and the [maintainer workflow](docs/maintainers/workflow.md)
-for candidate development and validation.
+for development and validation.
 
 ## Get started
 
@@ -68,7 +69,7 @@ Begin with a minimal file-only instance; verify MCP file access, then add Connec
 
 - [Architecture and deployment choices](https://ntlx.github.io/ServerFS_MCP/docs/architecture/) · [Getting Started](https://ntlx.github.io/ServerFS_MCP/docs/getting-started/)
 - [HTTP API Key](docs/api-key.md) · [OAuth](docs/oauth.md) · [Cloudflare Connector](docs/cloudflare-tunnel.md)
-- [Agent Bridge](https://github.com/NTLx/ServerFS_MCP/blob/v0.26.0/agent_bridge/README.md) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
+- [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use documentation, source and installation artifacts matching the target version; do not implicitly migrate existing instances. [Release notes](docs/releases/v0.26.0.md) and the [release checklist](docs/v0.26.0-release-checklist.md) record actual acceptance and remaining gates. Historical evidence remains in `docs/releases/`, `docs/diagnostics/` and architecture decision records.
+Use documentation, source and installation artifacts matching the target version; do not implicitly migrate existing instances. [Release notes](docs/releases/v0.27.0.md) and the [release checklist](docs/v0.27.0-release-checklist.md) record actual acceptance and remaining gates. Historical evidence remains in `docs/releases/`, `docs/diagnostics/` and architecture decision records.
