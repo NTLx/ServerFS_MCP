@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "windows"
@@ -74,8 +75,16 @@ def main():
         env["SERVERFS_WINDOWS_BASELINE_BRIDGE_SOURCE"] = str(scratch / "agent_bridge")
         env["SERVERFS_WINDOWS_INSTALLED_ROLLBACK"] = "1"
         env["SERVERFS_DATA_HOME"] = str(scratch / "data")
+        report = scratch / "rollback.xml"
         run("installed-rollback", [str(python), "-m", "pytest", "-q", "-s", "-o", "addopts=",
-                                   FILES[1]], env)
+                                   FILES[1], f"--junitxml={report}"], env)
+        cases = list(ET.parse(report).iter("testcase"))
+        if (len(cases) != 1 or cases[0].get("name") !=
+                "test_real_installed_bridge_upgrade_and_rollback_preserves_tasks" or
+                any(cases[0].find(k) is not None for k in ("failure", "error", "skipped"))):
+            data["status"] = "failed"
+            save()
+            raise RuntimeError("required installed rollback test did not pass")
         run("worker-regression", [str(python), "-m", "pytest", "-q", "-o", "addopts=",
                                   FILES[0], "tests/test_windows_v25_two_independent_bridge_workers.py",
                                   "tests/test_windows_v25_topology_c_real_core_processes.py"], env)

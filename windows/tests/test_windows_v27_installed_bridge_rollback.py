@@ -43,13 +43,13 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _install(source: Path, destination: Path) -> Path:
+def _install(source: Path, destination: Path, *, expected_version: str) -> Path:
     uv = shutil.which("uv")
     assert uv is not None, "uv unavailable"
     assert source.is_dir()
     manifest = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8"))
     assert manifest["project"]["name"] == "serverfs-agent-bridge"
-    assert manifest["project"]["version"] == "0.26.0"
+    assert manifest["project"]["version"] == expected_version
     destination.mkdir()
     env = {
         key: value
@@ -78,7 +78,7 @@ def _install(source: Path, destination: Path) -> Path:
     requirements = destination / "requirements.txt"
     venv = destination / "venv"
     run(uv, "build", "--offline", "--wheel", "--out-dir", str(wheels))
-    built = list(wheels.glob("serverfs_agent_bridge-0.26.0-*.whl"))
+    built = list(wheels.glob(f"serverfs_agent_bridge-{expected_version}-*.whl"))
     assert len(built) == 1
     wheel = built[0]
     with zipfile.ZipFile(wheel) as bundle:
@@ -104,7 +104,10 @@ def _install(source: Path, destination: Path) -> Path:
         "-B",
         "-c",
         "import serverfs_agent_bridge as b; import sys; from pathlib import Path; "
-        "assert Path(b.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())",
+        "from importlib.metadata import version; "
+        "assert Path(b.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()); "
+        "assert version('serverfs-agent-bridge') == sys.argv[1]",
+        expected_version,
     )
     return python
 
@@ -112,8 +115,14 @@ def _install(source: Path, destination: Path) -> Path:
 def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Path) -> None:
     source = Path(os.environ["SERVERFS_WINDOWS_BASELINE_BRIDGE_SOURCE"]).resolve(strict=True)
     assert not source.is_relative_to(ROOT)
-    baseline = _install(source, tmp_path / "baseline")
-    candidate = _install(ROOT / "agent_bridge", tmp_path / "candidate")
+    candidate_source = ROOT / "agent_bridge"
+    candidate_version = tomllib.loads(
+        (candidate_source / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]["version"]
+    baseline = _install(source, tmp_path / "baseline", expected_version="0.26.0")
+    candidate = _install(
+        candidate_source, tmp_path / "candidate", expected_version=candidate_version
+    )
     owner = tmp_path / "owner"
     owner.mkdir()
     plan, credentials = _test_installation(owner, worker=baseline, fake=True, result_threshold=1024)
