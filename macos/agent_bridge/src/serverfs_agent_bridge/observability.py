@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from .models import TERMINAL_STATUSES, TaskStatus
+from .otel_metrics import create_instruments, emit
 
 RUNTIME_FAMILIES = frozenset({"codex", "claude", "qoder", "acp", "unknown"})
 OUTCOMES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
@@ -150,16 +151,19 @@ class BridgeObservationMetrics:
     def __init__(self) -> None:
         self.counters: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
         self.histograms: dict[tuple[str, tuple[tuple[str, str], ...]], _Histogram] = {}
+        self._otel_instruments = create_instruments(METRIC_CATALOG)
 
     def _increment(self, name: str, labels: dict[str, str]) -> None:
         key = (name, validate_labels(name, labels))
         self.counters[key] = self.counters.get(key, 0) + 1
+        emit(self._otel_instruments, name, "add", labels, 1)
 
     def _observe(self, name: str, labels: dict[str, str], value: float) -> None:
         if not math.isfinite(value) or value < 0:
             return
         key = (name, validate_labels(name, labels))
         self.histograms.setdefault(key, _Histogram()).add(value)
+        emit(self._otel_instruments, name, "record", labels, value)
 
     def observe_terminal(self, task_record: Any) -> None:
         status = TaskStatus(task_record.status)

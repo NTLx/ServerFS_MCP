@@ -38,7 +38,7 @@ import json
 import re
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .workdirs import (
@@ -75,6 +75,8 @@ class NativeServerSettings:
     agent: NativeAgentSettings | None = None
     repo_ops_enabled: bool = False
     repo_actions: Mapping[str, tuple[NativeRepoAction, ...]] = field(default_factory=dict)
+    agent_apps_enabled: bool = False
+    agent_elicitation_enabled: bool = False
 
     @property
     def agent_enabled(self) -> bool:
@@ -858,8 +860,16 @@ def load_native_config(path: Path) -> tuple[list[Workdir], NativeServerSettings]
     if not isinstance(data.get("server", {}), dict):
         raise NativeConfigError("[server] must be a table")
     agent = _parse_agent(data)
+    server = data.get("server", {})
     server_settings = NativeServerSettings(
-        log_level=_parse_log_level(data.get("server", {})), agent=agent
+        log_level=_parse_log_level(server),
+        agent=agent,
+        agent_apps_enabled=_require_strict_bool(
+            "server", "agent_apps_enabled", server.get("agent_apps_enabled"), False
+        ),
+        agent_elicitation_enabled=_require_strict_bool(
+            "server", "agent_elicitation_enabled", server.get("agent_elicitation_enabled"), False
+        ),
     )
     defaults = _parse_defaults(data)
 
@@ -886,9 +896,8 @@ def load_native_config(path: Path) -> tuple[list[Workdir], NativeServerSettings]
             )
         seen[wd.alias] = index
     _cross_validate_agent(agent, workdirs)
-    server_settings = NativeServerSettings(
-        log_level=server_settings.log_level,
-        agent=agent,
+    server_settings = replace(
+        server_settings,
         repo_ops_enabled=any(w.policy.repo_ops_enabled for w in workdirs),
         repo_actions={workdir.alias: actions for workdir, actions in parsed_workdirs if actions},
     )

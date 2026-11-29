@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 import sys
 from collections.abc import Callable
@@ -24,14 +25,68 @@ class AgentBridgeInvalidRequest(AgentBridgeClientError):
 
 
 def validate_signed_v2_submission(method: str, params: dict[str, Any]) -> None:
-    """Reject unsupported v2 submission options before any IPC or provider call."""
-    if method == "task.submit" and (
-        params.get("continue_from_task_id") is not None or params.get("idempotency_key") is not None
+    """Validate the v2 wire shape; authorization and expiry belong to the Bridge."""
+    if method != "task.submit":
+        return
+    if params.get("continue_from_task_id") is not None:
+        raise AgentBridgeInvalidRequest(
+            "signed-v2 continuation is not supported; omit continue_from_task_id "
+            "and use list_agent_tasks to rediscover an existing task"
+        )
+    key = params.get("idempotency_key")
+    if key is not None and (
+        not isinstance(key, str)
+        or re.fullmatch(r"v2\.([1-9][0-9]{0,11})\.[0-9a-f]{32}", key) is None
     ):
         raise AgentBridgeInvalidRequest(
-            "signed-v2 does not support continue_from_task_id or idempotency_key; "
-            "omit both and use list_agent_tasks to rediscover an existing task"
+            "invalid signed v2 idempotency key; use list_agent_tasks to rediscover an existing task"
         )
+
+
+def intersect_signed_v2_capabilities(
+    catalogs: list[dict[str, Any]], *, expected_count: int
+) -> dict[str, dict[str, bool]]:
+    """Only advertise a feature common to every discovered attachment of a runtime.
+
+    Missing/old metadata or an undiscovered alias cannot be treated as support.
+    This is advisory; the signed submission still enforces its exact scope.
+    """
+    if len(catalogs) != expected_count:
+        return {}
+    result: dict[str, dict[str, bool]] = {}
+    for catalog in catalogs:
+        capabilities = catalog.get("signed_v2_capabilities")
+        for entry in catalog["runtimes"]:
+            name = entry["name"]
+            flags = capabilities.get(name) if isinstance(capabilities, dict) else None
+            supported = (
+                entry.get("available") is True
+                and isinstance(flags, dict)
+                and flags.get("signed_v2_idempotency") is True
+            )
+            if name not in result:
+                result[name] = {"signed_v2_idempotency": supported}
+            elif not supported:
+                result[name]["signed_v2_idempotency"] = False
+    return {name: flags for name, flags in result.items() if flags["signed_v2_idempotency"]}
+
+
+def project_signed_v2_capabilities(
+    entry: dict[str, Any], catalog: dict[str, Any]
+) -> dict[str, Any]:
+    """Only the new Core projects the private Bridge negotiation into MCP."""
+    result = dict(entry)
+    result.pop("signed_v2_continuation", None)
+    result.pop("signed_v2_idempotency", None)
+    capabilities = catalog.get("signed_v2_capabilities")
+    flags = capabilities.get(entry["name"]) if isinstance(capabilities, dict) else None
+    if (
+        entry.get("available") is True
+        and isinstance(flags, dict)
+        and flags.get("signed_v2_idempotency") is True
+    ):
+        result["signed_v2_idempotency"] = True
+    return result
 
 
 class AgentBridgeUnavailable(AgentBridgeClientError):

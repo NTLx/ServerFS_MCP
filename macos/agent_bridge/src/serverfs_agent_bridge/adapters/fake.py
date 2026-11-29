@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 
 from ..models import ReconciliationStatus, RuntimeInfo, TaskRecord
 from .base import AdapterResult, AgentAdapter, ReconcileResult, TaskContext
@@ -130,6 +131,12 @@ class FakeAdapter(AgentAdapter):
             or f"fake-session-{context.task_id}",
             native_turn_id=f"fake-turn-{context.task_id}",
         )
+
+    async def send_message_authorized(
+        self, task_id: str, message: str, *, require_current_grant: Callable[[], None]
+    ) -> None:
+        require_current_grant()
+        await self.send_message(task_id, message)
 
     async def send_message(self, task_id: str, message: str) -> None:
         self.messages.setdefault(task_id, []).append(message)

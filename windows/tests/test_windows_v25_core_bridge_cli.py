@@ -33,7 +33,15 @@ def _inputs(tmp_path: Path, monkeypatch, *, needs_bridge=True):
     monkeypatch.setattr(
         cli,
         "_load",
-        lambda _: (workdirs, SimpleNamespace(bridge_required=needs_bridge, log_level="INFO")),
+        lambda _: (
+            workdirs,
+            SimpleNamespace(
+                bridge_required=needs_bridge,
+                log_level="INFO",
+                agent_apps_enabled=True,
+                agent_elicitation_enabled=True,
+            ),
+        ),
     )
     monkeypatch.setattr(
         config,
@@ -44,6 +52,8 @@ def _inputs(tmp_path: Path, monkeypatch, *, needs_bridge=True):
             http_allowed_origins=("http://127.0.0.1:18997",),
         ),
     )
+    monkeypatch.delenv("SERVERFS_AGENT_APPS_ENABLED", raising=False)
+    monkeypatch.delenv("SERVERFS_AGENT_ELICITATION_ENABLED", raising=False)
     monkeypatch.setattr(cli, "_overlay_ingress_env", lambda settings: settings)
     captured = []
 
@@ -98,6 +108,8 @@ def test_native_core_injected_v2_client_is_used_for_mcp_tools(tmp_path, monkeypa
     assert captured[0][0] == "server"
     assert captured[0][2] is client
     assert captured[0][1].agent_bridge_enabled
+    assert captured[0][1].agent_apps_enabled
+    assert captured[0][1].agent_elicitation_enabled
     assert captured[0][1].agent_lock_dir == settings.agent_lock_dir
     assert captured[1][0] == "http"
 

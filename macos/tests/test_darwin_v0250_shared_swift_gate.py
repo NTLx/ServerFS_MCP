@@ -26,11 +26,21 @@ def gate_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
 import Foundation
 let data = FileHandle.standardInput.readDataToEndOfFile()
 do {
-    _ = try validateSharedManifestGate(
-        rawManifest: data,
-        instanceID: "core-one",
-        expectedServiceHome: URL(fileURLWithPath: "/tmp/service-home")
-    )
+    if CommandLine.arguments.dropFirst().first == "environment" {
+        try validateSharedEnvironmentGate(
+            rawEnvironment: data,
+            instanceID: "core-one",
+            expectedDataHome: URL(fileURLWithPath: "/tmp/service-home/data"),
+            hostname: "core.example",
+            port: 19283
+        )
+    } else {
+        _ = try validateSharedManifestGate(
+            rawManifest: data,
+            instanceID: "core-one",
+            expectedServiceHome: URL(fileURLWithPath: "/tmp/service-home")
+        )
+    }
     print("accepted")
 } catch {
     print("rejected")
@@ -93,10 +103,35 @@ def _manifest() -> dict:
     }
 
 
-def _run(binary: Path, raw: bytes) -> str:
-    result = subprocess.run([str(binary)], input=raw, capture_output=True, check=False)
+def _run(binary: Path, raw: bytes, *args: str) -> str:
+    result = subprocess.run([str(binary), *args], input=raw, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     return result.stdout.decode().strip()
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({}, "accepted"),
+        ({"SERVERFS_OTEL_METRICS_ENABLED": "true"}, "accepted"),
+        ({"SERVERFS_OTEL_METRICS_ENABLED": "false"}, "accepted"),
+        ({"SERVERFS_OTEL_METRICS_ENABLED": "on"}, "rejected"),
+        ({"SERVERFS_OTEL_METRICS_ENABLED": True}, "rejected"),
+        ({"SERVERFS_OTEL_METRICS_ENABLED": None}, "rejected"),
+        ({"OTEL_EXPORTER_OTLP_ENDPOINT": "https://example.invalid"}, "rejected"),
+        ({"OTEL_PYTHON_METER_PROVIDER": "synthetic"}, "rejected"),
+    ],
+)
+def test_shared_environment_gate_metrics_opt_in(gate_binary, extra, expected):
+    snapshot = {
+        "SERVERFS_MACOS_INSTANCE_ID": "core-one",
+        "SERVERFS_DATA_HOME": "/tmp/service-home/data",
+        "SERVERFS_FILE_INGRESS_ENABLED": "false",
+        "SERVERFS_HTTP_API_KEY": "synthetic-only",
+        "SERVERFS_HTTP_ALLOWED_HOSTS": "core.example,127.0.0.1:19283",
+        **extra,
+    }
+    assert _run(gate_binary, json.dumps(snapshot).encode(), "environment") == expected
 
 
 def test_accepts_exact_shared_shape(gate_binary: Path) -> None:

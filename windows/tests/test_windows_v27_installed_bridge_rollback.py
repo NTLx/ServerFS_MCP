@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 import zipfile
 from dataclasses import replace
@@ -114,10 +116,15 @@ def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Pa
     candidate = _install(ROOT / "agent_bridge", tmp_path / "candidate")
     owner = tmp_path / "owner"
     owner.mkdir()
-    plan, credentials = _test_installation(owner, worker=baseline, fake=True)
+    plan, credentials = _test_installation(owner, worker=baseline, fake=True, result_threshold=1024)
     config_bytes = plan.config_path.read_bytes()
     state_identity = plan.state_dir.stat().st_ino
     retained: dict[str, str] = {}
+    snapshots: dict[str, str] = {}
+    partial_id = "agt_fixture_rollback_partial"
+    partial_text = "partial-中文-" * 40
+    partial_snapshot = None
+    retry_key = f"v2.{int(time.time()) + 600}.{'a' * 32}"
 
     def selected(worker: Path, marker: str | None) -> None:
         active = replace(plan, bridge_python=worker)
@@ -166,14 +173,96 @@ def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Pa
                     peer = client("core-b")
                     catalog = await own.call("runtime.list", {"workdir": "Repo"})
                     assert [item["name"] for item in catalog["runtimes"]] == ["fake"]
-                    for task_id, expected in retained.items():
+
+                    async def check_result(task_id: str, expected: str) -> None:
                         params = {"workdir": "Repo", "task_id": task_id}
                         task = await own.call("task.get", params)
                         assert task["status"] == "succeeded"
-                        assert task["final_response"] == expected
+                        result = task["result"]
+                        data = expected.encode("utf-8")
+                        assert result["size_bytes"] == len(data)
+                        assert result["sha256"] == hashlib.sha256(data).hexdigest()
+                        if worker == candidate:
+                            assert result["completeness"] == "complete"
+                            snapshot = result["snapshot_id"]
+                            assert isinstance(snapshot, str) and snapshot
+                            assert snapshots.setdefault(task_id, snapshot) == snapshot
                         with pytest.raises(AgentBridgeRemoteError) as denied:
                             await peer.call("task.get", params)
                         assert denied.value.code == "CORE_TASK_NOT_FOUND"
+                        if len(data) <= 1024:
+                            assert not result["retrievable"]
+                            assert task["final_response"] == expected
+                            return
+                        assert result["storage"] == "spool" and result["retrievable"]
+                        with pytest.raises(AgentBridgeRemoteError) as denied:
+                            await peer.call("task.result.read", {**params, "max_bytes": 257})
+                        assert denied.value.code == "CORE_TASK_NOT_FOUND"
+                        offset = 0
+                        chunks = []
+                        while offset < len(data):
+                            args = {**params, "offset_bytes": offset, "max_bytes": 257}
+                            if worker == candidate:
+                                args["snapshot_id"] = snapshots[task_id]
+                            page = await own.call("task.result.read", args)
+                            assert page["offset_bytes"] == offset
+                            assert offset < page["next_offset_bytes"] <= len(data)
+                            if worker == candidate:
+                                assert page["snapshot_id"] == snapshots[task_id]
+                                assert page["completeness"] == "complete"
+                            chunks.append(page["text"])
+                            offset = page["next_offset_bytes"]
+                            assert page["eof"] == (offset == len(data))
+                        assert "".join(chunks) == expected
+
+                    for task_id, expected in retained.items():
+                        await check_result(task_id, expected)
+                    if partial_snapshot is not None:
+                        params = {"workdir": "Repo", "task_id": partial_id}
+                        task = await own.call("task.get", params)
+                        assert task["status"] == "interrupted"
+                        assert task["final_response"] != partial_text
+                        result = task["result"]
+                        with pytest.raises(AgentBridgeRemoteError) as denied:
+                            await peer.call("task.get", params)
+                        assert denied.value.code == "CORE_TASK_NOT_FOUND"
+                        with pytest.raises(AgentBridgeRemoteError) as denied:
+                            await peer.call("task.result.read", {**params, "max_bytes": 4096})
+                        assert denied.value.code == "CORE_TASK_NOT_FOUND"
+                        if worker == candidate:
+                            assert result["completeness"] == "partial" and result["retrievable"]
+                            assert result["snapshot_id"] == partial_snapshot
+                            assert result["checkpoint_seq"] == 1
+                            assert (
+                                result["sha256"]
+                                == hashlib.sha256(partial_text.encode()).hexdigest()
+                            )
+                            page = await own.call(
+                                "task.result.read",
+                                {**params, "max_bytes": 4096, "snapshot_id": partial_snapshot},
+                            )
+                            assert page["snapshot_id"] == partial_snapshot
+                            assert page["completeness"] == "partial"
+                            assert page["eof"] and page["text"] == partial_text
+                        else:
+                            assert not result["retrievable"]
+                            with pytest.raises(AgentBridgeRemoteError) as denied:
+                                await own.call("task.result.read", {**params, "max_bytes": 4096})
+                            assert denied.value.code == "AGENT_RESULT_NOT_RETRIEVABLE"
+                    if partial_snapshot is not None and worker == baseline:
+                        with pytest.raises(AgentBridgeRemoteError) as denied:
+                            await own.call(
+                                "task.submit",
+                                {
+                                    "runtime": "fake",
+                                    "workdir": "Repo",
+                                    "path": "",
+                                    "profile": "workspace-write",
+                                    "prompt": "synthetic-keyed-retry",
+                                    "idempotency_key": retry_key,
+                                },
+                            )
+                        assert denied.value.code == "CORE_NOT_AUTHORIZED"
                     if marker is not None:
                         submitted = await own.call(
                             "task.submit",
@@ -191,7 +280,7 @@ def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Pa
                                 "task.get", {"workdir": "Repo", "task_id": task_id}
                             )
                             if task["status"] == "succeeded":
-                                assert task["final_response"] == marker
+                                await check_result(task_id, marker)
                                 retained[task_id] = marker
                                 break
                             assert task["status"] not in {"failed", "cancelled", "timed_out"}
@@ -199,7 +288,10 @@ def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Pa
                         else:
                             pytest.fail("synthetic installed Bridge task did not finish")
                     discovered = await own.call("task.list", {"workdir": "Repo", "status": "all"})
-                    assert {task["task_id"] for task in discovered["tasks"]} == set(retained)
+                    expected_ids = set(retained)
+                    if partial_snapshot is not None:
+                        expected_ids.add(partial_id)
+                    assert {task["task_id"] for task in discovered["tasks"]} == expected_ids
                     foreign = await peer.call("task.list", {"workdir": "Repo", "status": "all"})
                     assert foreign == {"tasks": [], "next_cursor": None}
 
@@ -216,6 +308,80 @@ def test_real_installed_bridge_upgrade_and_rollback_preserves_tasks(tmp_path: Pa
         assert plan.state_dir.stat().st_ino == state_identity
 
     selected(baseline, "baseline-result")
-    selected(candidate, "candidate-result")
-    selected(baseline, None)
-    assert len(retained) == 2
+    selected(candidate, "candidate-中文-" * 200)
+    # Seed an interrupted checkpoint using the installed candidate store
+    # while both test-owned workers are stopped; no live provider is involved.
+    seed = """
+import json, sys
+from pathlib import Path
+from serverfs_agent_bridge.models import TaskStatus
+from serverfs_agent_bridge.store import TaskStore
+from serverfs_agent_bridge.submission_identity import CoreExecutionIdentity, measure_root_identity
+from serverfs_agent_bridge.errors import BridgeError
+p = json.load(sys.stdin)
+store = TaskStore(Path(p["state"]))
+identity = CoreExecutionIdentity(measure_root_identity(Path(p["root"])), "c" * 64)
+lookup = dict(core_id="core-a", workdir_alias="Repo",
+    identity=identity, key=p["retry_key"], request_fingerprint="d" * 64)
+if p.get("verify"):
+    task = store.get_core_retry(**lookup)
+    assert task is not None and task.task_id == p["task_id"] and task.status == "interrupted"
+    assert store.get_core_retry(**{**lookup, "core_id": "foreign-core"}) is None
+    other_root = CoreExecutionIdentity("f" * 64, "c" * 64)
+    assert store.get_core_retry(**{**lookup, "identity": other_root}) is None
+    try:
+        store.get_core_retry(**{**lookup, "request_fingerprint": "e" * 64})
+    except BridgeError as exc:
+        assert exc.code == "AGENT_IDEMPOTENCY_CONFLICT"
+    else:
+        raise AssertionError("retry fingerprint conflict not rejected")
+    with store._connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 4
+    print("RETAINED_RETRY_CLAIM_VERIFIED")
+    sys.exit(0)
+store.create_task(task_id=p["task_id"], runtime="fake", workdir_alias="Repo",
+    workdir_slot=1, relative_cwd="", profile="workspace-write", continue_from_task_id=None,
+    owner_core_id="core-a", core_execution=identity, core_retry_key=p["retry_key"],
+    retry_retention_seconds=600, request_fingerprint="d" * 64)
+store.transition_task(p["task_id"], TaskStatus.STARTING)
+store.transition_task(p["task_id"], TaskStatus.RUNNING)
+checkpoint = store.save_result_checkpoint(p["task_id"], p["text"], max_bytes=4096)
+assert checkpoint is not None and checkpoint.checkpoint_seq == 1
+store.transition_task(p["task_id"], TaskStatus.INTERRUPTED)
+print(checkpoint.snapshot_id)
+"""
+    seed_payload = {
+        "state": str(plan.state_dir),
+        "task_id": partial_id,
+        "text": partial_text,
+        "root": str(owner / "fixture-write"),
+        "retry_key": retry_key,
+    }
+    seeded = subprocess.run(
+        [str(candidate), "-I", "-B", "-c", seed],
+        input=json.dumps(seed_payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        env=bridge_child_environment(None),
+    )
+    assert seeded.returncode == 0, "installed checkpoint fixture failed"
+    partial_snapshot = seeded.stdout.strip()
+    assert partial_snapshot
+    selected(baseline, "rollback-result")
+    selected(candidate, None)
+    assert len(retained) == len(snapshots) == 3
+    verified = subprocess.run(
+        [str(candidate), "-I", "-B", "-c", seed],
+        input=json.dumps({**seed_payload, "verify": True}),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+        env=bridge_child_environment(None),
+    )
+    assert verified.returncode == 0, "retained scoped retry claim verification failed"
+    assert verified.stdout.strip() == "RETAINED_RETRY_CLAIM_VERIFIED"

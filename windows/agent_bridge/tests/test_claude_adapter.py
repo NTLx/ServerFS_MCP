@@ -53,6 +53,8 @@ class FakeToolUseBlock:
 @dataclass
 class FakeAssistantMessage:
     content: list[Any]
+    parent_tool_use_id: str | None = None
+    error: str | None = None
 
 
 @dataclass
@@ -186,6 +188,19 @@ class FakeClaudeClient:
             )
             return
 
+        if self.prompt == "checkpoint-wait":
+            yield FakeAssistantMessage(
+                [FakeTextBlock("first block"), FakeTextBlock("second block")]
+            )
+            yield FakeAssistantMessage(
+                [FakeTextBlock("subagent prose")], parent_tool_use_id="private-tool"
+            )
+            yield FakeAssistantMessage([FakeTextBlock("failed prose")], error="synthetic")
+            while not self.interrupted:
+                await asyncio.sleep(0.01)
+            yield FakeResultMessage(result="interrupted", session_id=session_id)
+            return
+
         if self.prompt == "wait":
             while not self.interrupted:
                 await asyncio.sleep(0.01)
@@ -300,6 +315,43 @@ async def wait_for_status(service: BridgeService, task_id: str, *statuses: str) 
             return task
         await asyncio.sleep(0.01)
     raise AssertionError(f"task did not reach {statuses}: {service.get_task(task_id)}")
+
+
+@pytest.mark.asyncio
+async def test_claude_checkpoint_uses_complete_top_level_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, _factory = make_service(tmp_path, monkeypatch)
+    await service.start()
+    try:
+        submitted = await service.submit_task(
+            runtime="claude",
+            workdir="repo",
+            path="",
+            profile="workspace-write",
+            prompt="checkpoint-wait",
+        )
+        task_id = submitted["task_id"]
+        for _ in range(500):
+            events = service.read_events(task_id)["events"]
+            if any(
+                event["event_type"] == "agent.message"
+                and event["payload"].get("text") == "failed prose"
+                for event in events
+            ):
+                break
+            await asyncio.sleep(0.01)
+        else:
+            pytest.fail("provider did not emit the synthetic complete messages")
+        result = service.get_task(task_id)["result"]
+        assert result["completeness"] == "partial"
+        assert result["checkpoint_seq"] == 1
+        assert service.read_result(task_id)["text"] == "first block\nsecond block"
+        await service.cancel_task(task_id)
+        done = await wait_for_status(service, task_id, "cancelled")
+        assert done["result"]["snapshot_id"] == result["snapshot_id"]
+    finally:
+        await service.close()
 
 
 @pytest.mark.asyncio

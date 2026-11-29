@@ -712,6 +712,22 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
         helper = _darwin_ingress_helper(settings)
         if helper is not None:
             file_ingress_client = helper
+    from dataclasses import replace
+
+    from .config import agent_apps_enabled_from_env, agent_elicitation_enabled_from_env
+
+    try:
+        settings = replace(
+            settings,
+            agent_apps_enabled=agent_apps_enabled_from_env(
+                os.environ, default=native_settings.agent_apps_enabled
+            ),
+            agent_elicitation_enabled=agent_elicitation_enabled_from_env(
+                os.environ, default=native_settings.agent_elicitation_enabled
+            ),
+        )
+    except ValueError as exc:
+        return _fail(f"Agent interaction configuration error: {exc}")
     registry = WorkdirRegistry(workdirs)
     jsonlog.set_level(settings.log_level)
     jsonlog.info(

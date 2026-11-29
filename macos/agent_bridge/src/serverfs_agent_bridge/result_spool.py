@@ -81,6 +81,7 @@ class ResultSpool:
         *,
         offset_bytes: int,
         max_bytes: int,
+        expected_metadata: ResultMetadata | None = None,
     ) -> dict[str, object]:
         if type(offset_bytes) is not int or offset_bytes < 0:
             raise BridgeError("INVALID_RESULT_OFFSET", "offset_bytes must be non-negative")
@@ -103,8 +104,24 @@ class ResultSpool:
             size = int(file_stat.st_size)
             if offset_bytes > size:
                 raise BridgeError("INVALID_RESULT_OFFSET", "offset_bytes exceeds result size")
-            os.lseek(fd, offset_bytes, os.SEEK_SET)
-            data = os.read(fd, min(max_bytes, size - offset_bytes))
+            if expected_metadata is None:
+                os.lseek(fd, offset_bytes, os.SEEK_SET)
+                data = os.read(fd, min(max_bytes, size - offset_bytes))
+            else:
+                if size != expected_metadata.size_bytes:
+                    raise BridgeError("AGENT_RESULT_STORAGE_ERROR", "result spool size changed")
+                # Hash and slice the same bounded bytes from the same verified handle.
+                # The service validates the persisted size against its configured ceiling.
+                with os.fdopen(fd, "rb", closefd=False) as stream:
+                    content = stream.read(size + 1)
+                if (
+                    len(content) != size
+                    or hashlib.sha256(content).hexdigest() != expected_metadata.sha256
+                ):
+                    raise BridgeError(
+                        "AGENT_RESULT_STORAGE_ERROR", "result spool integrity check failed"
+                    )
+                data = content[offset_bytes : offset_bytes + max_bytes]
         finally:
             os.close(fd)
 

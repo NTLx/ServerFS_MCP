@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import dataclasses
+import hashlib
 import json
 import os
 import shutil
@@ -31,6 +32,7 @@ sys.modules.setdefault("serverfs_mcp", serverfs_package)
 
 from serverfs_mcp.core_bridge_client_v2 import (  # noqa: E402
     CoreBridgeClientV2,
+    CoreBridgeRemoteError,
     CoreBridgeUnavailable,
 )
 from serverfs_mcp.linux_v0250_core_binding import load_linux_core_client  # noqa: E402
@@ -1078,8 +1080,9 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
     )
     doc.pop("codex")
     doc["workdirs"][0]["agent_runtimes"] = ["fake"]
+    doc.setdefault("limits", {})["result_spool_threshold_bytes"] = 1024
     config_path.write_text(json.dumps(doc))
-    manifest["core"]["methods"] = ["bridge.ping", "task.submit", "task.get"]
+    manifest["core"]["methods"] = ["bridge.ping", "task.submit", "task.get", "task.result.read"]
     provision(manifest)
     # Preserve the actual installer and state store across both selections.
     # An external controller can provide the exact historical release source.
@@ -1121,6 +1124,70 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
         timeout_seconds=1,
     )
     retained: dict[str, str] = {}
+    snapshots: dict[str, str] = {}
+    partial_id = "agt_fixture_rollback_partial"
+    partial_text = "partial-中文-" * 40
+    partial_snapshot = None
+    retry_key = f"v2.{int(time.time()) + 600}.{'a' * 32}"
+
+    async def check_partial(*, candidate: bool) -> None:
+        task = await client.call("task.get", {"task_id": partial_id})
+        assert task["status"] == "interrupted"
+        assert task["final_response"] != partial_text
+        result = task["result"]
+        if not candidate and baseline_source.resolve() != (ROOT / "agent_bridge").resolve():
+            # The historical API cannot expose checkpoints. It must not
+            # misrepresent a partial result as a completed spool.
+            assert not result["retrievable"]
+            with pytest.raises(CoreBridgeRemoteError) as denied:
+                await client.call("task.result.read", {"task_id": partial_id, "max_bytes": 4096})
+            assert denied.value.code == "AGENT_RESULT_NOT_RETRIEVABLE"
+            return
+        assert result["completeness"] == "partial" and result["retrievable"]
+        assert result["snapshot_id"] == partial_snapshot
+        assert result["checkpoint_seq"] == 1
+        assert result["sha256"] == hashlib.sha256(partial_text.encode()).hexdigest()
+        page = await client.call(
+            "task.result.read",
+            {"task_id": partial_id, "max_bytes": 4096, "snapshot_id": partial_snapshot},
+        )
+        assert page["snapshot_id"] == partial_snapshot
+        assert page["completeness"] == "partial"
+        assert page["eof"] and page["text"] == partial_text
+
+    async def check_result(task_id: str, expected: str, *, candidate: bool) -> None:
+        task = await client.call("task.get", {"task_id": task_id})
+        assert task["status"] == "succeeded"
+        result = task["result"]
+        data = expected.encode("utf-8")
+        assert result["size_bytes"] == len(data)
+        assert result["sha256"] == hashlib.sha256(data).hexdigest()
+        if candidate:
+            assert result["completeness"] == "complete"
+            snapshot = result["snapshot_id"]
+            assert isinstance(snapshot, str) and snapshot
+            assert snapshots.setdefault(task_id, snapshot) == snapshot
+        if len(data) <= 1024:
+            assert not result["retrievable"]
+            assert task["final_response"] == expected
+            return
+        assert result["storage"] == "spool" and result["retrievable"]
+        offset = 0
+        chunks = []
+        while offset < len(data):
+            args = {"task_id": task_id, "offset_bytes": offset, "max_bytes": 257}
+            if candidate:
+                args["snapshot_id"] = snapshots[task_id]
+            page = await client.call("task.result.read", args)
+            assert page["offset_bytes"] == offset
+            assert offset < page["next_offset_bytes"] <= len(data)
+            if candidate:
+                assert page["snapshot_id"] == snapshots[task_id]
+                assert page["completeness"] == "complete"
+            chunks.append(page["text"])
+            offset = page["next_offset_bytes"]
+            assert page["eof"] == (offset == len(data))
+        assert "".join(chunks) == expected
 
     def run_selected(label: str, release: Path, marker: str | None) -> None:
         assert installer.select(bridge_id, label) == release
@@ -1147,10 +1214,24 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
                     await asyncio.sleep(0.1)
             else:
                 pytest.fail("installed Bridge not ready")
+            candidate = release == target
             for task_id, expected in retained.items():
-                task = await client.call("task.get", {"task_id": task_id})
-                assert task["status"] == "succeeded"
-                assert task["final_response"] == expected
+                await check_result(task_id, expected, candidate=candidate)
+            if partial_snapshot is not None:
+                await check_partial(candidate=candidate)
+                if not candidate and baseline_source.resolve() != (ROOT / "agent_bridge").resolve():
+                    with pytest.raises(CoreBridgeRemoteError) as denied:
+                        await client.call(
+                            "task.submit",
+                            {
+                                "runtime": "fake",
+                                "path": ".",
+                                "profile": "review",
+                                "prompt": "synthetic-keyed-retry",
+                                "idempotency_key": retry_key,
+                            },
+                        )
+                    assert denied.value.code == "CORE_NOT_AUTHORIZED"
             if marker is None:
                 return
             submitted = await client.call(
@@ -1166,7 +1247,7 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
             for _ in range(100):
                 task = await client.call("task.get", {"task_id": task_id})
                 if task["status"] == "succeeded":
-                    assert task["final_response"] == marker
+                    await check_result(task_id, marker, candidate=candidate)
                     retained[task_id] = marker
                     return
                 assert task["status"] not in {"failed", "cancelled", "timed_out"}
@@ -1194,10 +1275,85 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
         assert binding_path.read_bytes() == binding_bytes
 
     run_selected("fixture-baseline", baseline, "baseline-result")
-    run_selected("fixture-candidate", target, "candidate-result")
-    run_selected("fixture-baseline", baseline, None)
-    assert len(retained) == 2
-    assert current.resolve() == baseline
+    run_selected("fixture-candidate", target, "candidate-中文-" * 200)
+    # Seed one interrupted checkpoint through the actual installed candidate
+    # store, only while both isolated workers are stopped. This is a storage
+    # migration fixture, not a claim about live provider interruption.
+    seed = """
+import json, sys
+from pathlib import Path
+from serverfs_agent_bridge.models import TaskStatus
+from serverfs_agent_bridge.store import TaskStore
+from serverfs_agent_bridge.submission_identity import CoreExecutionIdentity, measure_root_identity
+from serverfs_agent_bridge.errors import BridgeError
+p = json.load(sys.stdin)
+store = TaskStore(Path(p["state"]))
+identity = CoreExecutionIdentity(measure_root_identity(Path(p["root"])), "c" * 64)
+lookup = dict(core_id=p["core_id"], workdir_alias=p["alias"],
+    identity=identity, key=p["retry_key"], request_fingerprint="d" * 64)
+if p.get("verify"):
+    task = store.get_core_retry(**lookup)
+    assert task is not None and task.task_id == p["task_id"] and task.status == "interrupted"
+    assert store.get_core_retry(**{**lookup, "core_id": "foreign-core"}) is None
+    other_root = CoreExecutionIdentity("f" * 64, "c" * 64)
+    assert store.get_core_retry(**{**lookup, "identity": other_root}) is None
+    try:
+        store.get_core_retry(**{**lookup, "request_fingerprint": "e" * 64})
+    except BridgeError as exc:
+        assert exc.code == "AGENT_IDEMPOTENCY_CONFLICT"
+    else:
+        raise AssertionError("retry fingerprint conflict not rejected")
+    with store._connect() as con:
+        assert con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 4
+    print("RETAINED_RETRY_CLAIM_VERIFIED")
+    sys.exit(0)
+store.create_task(task_id=p["task_id"], runtime="fake", workdir_alias=p["alias"],
+    workdir_slot=1, relative_cwd="", profile="review", continue_from_task_id=None,
+    owner_core_id=p["core_id"], core_execution=identity, core_retry_key=p["retry_key"],
+    retry_retention_seconds=600, request_fingerprint="d" * 64)
+store.transition_task(p["task_id"], TaskStatus.STARTING)
+store.transition_task(p["task_id"], TaskStatus.RUNNING)
+checkpoint = store.save_result_checkpoint(p["task_id"], p["text"], max_bytes=4096)
+assert checkpoint is not None and checkpoint.checkpoint_seq == 1
+store.transition_task(p["task_id"], TaskStatus.INTERRUPTED)
+print(checkpoint.snapshot_id)
+"""
+    seed_payload = {
+        "state": str(state_dir),
+        "task_id": partial_id,
+        "alias": binding["workdir_alias"],
+        "core_id": binding["core_id"],
+        "text": partial_text,
+        "root": str(work),
+        "retry_key": retry_key,
+    }
+    seeded = subprocess.run(
+        [str(target / ".venv/bin/python"), "-I", "-B", "-c", seed],
+        input=json.dumps(seed_payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+    )
+    assert seeded.returncode == 0, "installed checkpoint fixture failed"
+    partial_snapshot = seeded.stdout.strip()
+    assert partial_snapshot
+    run_selected("fixture-baseline", baseline, "rollback-result")
+    run_selected("fixture-candidate", target, None)
+    assert len(retained) == len(snapshots) == 3
+    verified = subprocess.run(
+        [str(target / ".venv/bin/python"), "-I", "-B", "-c", seed],
+        input=json.dumps({**seed_payload, "verify": True}),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+        check=False,
+    )
+    assert verified.returncode == 0, "retained scoped retry claim verification failed"
+    assert verified.stdout.strip() == "RETAINED_RETRY_CLAIM_VERIFIED"
+    assert current.resolve() == target
 
 
 @pytest.mark.skipif(

@@ -83,6 +83,26 @@ def test_stage_core_keeps_legacy_manifest_and_never_registers(
     assert darwin_service.manifest_path().stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("true", "true"), ("on", "true"), ("false", "false"), ("mistyped", "false")])
+def test_stage_core_preserves_only_normalized_metrics_switch(tmp_path, monkeypatch, raw, expected):
+    config, env, state = _fixture(tmp_path, monkeypatch)
+    env.write_text(env.read_text() + f"SERVERFS_OTEL_METRICS_ENABLED={raw}\n")
+    darwin_service.stage_core_service(config, env, 18766, "example.test")
+    snapshot = json.loads((state / darwin_service._HTTP_ORIGIN_ENV_SNAPSHOT).read_text())
+    assert snapshot["SERVERFS_OTEL_METRICS_ENABLED"] == expected
+    assert set(snapshot) == {"SERVERFS_HTTP_API_KEY", "SERVERFS_HTTP_ALLOWED_HOSTS", "SERVERFS_OTEL_METRICS_ENABLED"}
+    assert snapshot["SERVERFS_HTTP_API_KEY"] == "private-test-key"
+
+
+@pytest.mark.parametrize("key", ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_PYTHON_METER_PROVIDER", "SERVERFS_OTEL_EXPORTER"])
+def test_stage_core_does_not_open_exporter_configuration(tmp_path, monkeypatch, key):
+    config, env, state = _fixture(tmp_path, monkeypatch)
+    env.write_text(env.read_text() + f"{key}=synthetic\n")
+    with pytest.raises(darwin_service.DarwinServiceError, match="unsupported settings"):
+        darwin_service.stage_core_service(config, env, 18766, "example.test")
+    assert not (state / darwin_service._HTTP_ORIGIN_ENV_SNAPSHOT).exists()
+
+
 @pytest.mark.parametrize(
     "raw",
     [

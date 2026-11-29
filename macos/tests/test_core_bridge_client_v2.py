@@ -228,6 +228,51 @@ def test_task_list_is_signed_on_the_clients_bound_workdir(
         asyncio.run(client.call("task.list", {"workdir": "Other"}))
 
 
+def test_retry_key_is_signed_and_legacy_refusal_never_retries(
+    tmp_path: Path,
+) -> None:
+    from serverfs_mcp.agent_client import AgentBridgeRemoteError
+    from serverfs_mcp.darwin_shared_agent_adapter import DarwinSharedAgentAdapter
+
+    client = _client(tmp_path / "bridge.sock")
+    adapter = DarwinSharedAgentAdapter(client, "Repo")
+    sent = []
+    key = "v2.1999999999." + "a" * 32
+    params = {"workdir": "Repo", "runtime": "codex", "idempotency_key": key}
+
+    async def exchange(encoded):
+        request = json.loads(encoded)
+        signature = request.pop("signature")
+        assert signature == sign_core_request(request, bytes(range(32)))
+        sent.append(request)
+        response = {"request_id": request["request_id"]}
+        if len(sent) == 3:
+            response.update(
+                ok=False,
+                error={
+                    "code": "CORE_NOT_AUTHORIZED",
+                    "message": "Core capability is not authorized",
+                },
+            )
+        else:
+            response.update(ok=True, result={"task_id": "agt_original"})
+        return json.dumps(response).encode()
+
+    client._exchange = exchange  # type: ignore[method-assign]
+
+    async def run():
+        for _ in range(2):
+            assert await adapter.call("task.submit", params) == {"task_id": "agt_original"}
+        with pytest.raises(AgentBridgeRemoteError) as exc:
+            await adapter.call("task.submit", params)
+        assert exc.value.code == "CORE_NOT_AUTHORIZED"
+
+    asyncio.run(run())
+    assert len(sent) == 3
+    assert len({item["nonce"] for item in sent}) == 3
+    assert all(item["protocol_version"] == 2 and item["params"] == params for item in sent)
+
+
 @pytest.mark.parametrize("platform", ["darwin"])
 def test_v2_client_accepts_native_platform(
     platform: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

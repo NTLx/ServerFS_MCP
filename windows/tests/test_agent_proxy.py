@@ -206,6 +206,27 @@ class TestBridgeEnvironmentScrub:
         scrubbed = bridge_environment(dict(TUNNEL_MARKERS))
         assert scrubbed == {}
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "SERVERFS_HTTP_API_KEY",
+            "serverfs_http_api_key",
+            "SERVERFS_OAUTH_INTROSPECTION_SECRET",
+            "serverfs_oauth_introspection_secret",
+        ],
+    )
+    def test_core_ingress_namespace_is_not_inherited(self, name: str) -> None:
+        from serverfs_mcp.agent_lifecycle import bridge_child_environment
+
+        source = {
+            name: "synthetic-core-only-marker",
+            "SERVERFS_OTEL_METRICS_ENABLED": "true",
+            "PATH": "provider-path",
+        }
+        expected = {key: value for key, value in source.items() if key != name}
+        assert bridge_child_environment(None, source=source) == expected
+        assert build_runtime_environment(source, runtime="codex", use_proxy=False) == expected
+
     def test_agent_proxy_namespace_is_absent_from_the_bridge(self) -> None:
         config = parse_agent_proxy(
             _enabled(),

@@ -57,6 +57,9 @@ _PROXY_URL_SUFFIX_LOWER = PROXY_URL_SUFFIX.lower()
 FORWARD_FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "SERVERFS_AGENT_",
     "SERVERFS_PROXY_",
+    # Core HTTP/OAuth credentials belong to the ingress, not the Agent runtime.
+    "SERVERFS_HTTP_",
+    "SERVERFS_OAUTH_",
     "CONTROL_PLANE_",
     "TUNNEL_CLIENT_",
     "MCP_",
@@ -175,20 +178,14 @@ def scrub_process_proxy_environment(env: dict[str, str] | None = None) -> None:
 
 
 def process_environment_is_clean(env: Mapping[str, str] | None = None) -> bool:
-    """Whether this process's own environment carries no proxy variable and no Agent namespace.
+    """Whether this process carries no proxy variables or forbidden trust-domain names.
 
     A startup assertion rather than a hope: Phase 0F's rule is that the *Bridge* environment must be
     clean, because that is what the SDKs copy wholesale. Checking it here means a deployment that
     somehow acquired a proxy variable is caught at the point the policy is applied.
     """
     environ = os.environ if env is None else env
-    return not [
-        name
-        for name in environ
-        if _is_proxy_variable(name)
-        or name.upper().startswith("SERVERFS_AGENT_")
-        or name.upper().startswith("SERVERFS_PROXY_")
-    ]
+    return not [name for name in environ if _is_proxy_variable(name) or _is_forbidden_prefix(name)]
 
 
 def build_runtime_environment_overlay(

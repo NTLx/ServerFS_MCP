@@ -25,6 +25,7 @@ from .agent_client import (
     AgentBridgeClientError,
     AgentBridgeRemoteError,
     AgentBridgeUnavailable,
+    intersect_signed_v2_capabilities,
     validate_signed_v2_submission,
 )
 
@@ -132,6 +133,7 @@ class CoreGrantBridgeClient(AgentBridgeClient):
             names: set[str] = set()
             runtimes: list[dict[str, Any]] = []
             successful = False
+            catalogs: list[dict[str, Any]] = []
             for workdir in self._policy_revisions:
                 try:
                     catalog = await self._signed_call(method, {"workdir": workdir})
@@ -146,6 +148,7 @@ class CoreGrantBridgeClient(AgentBridgeClient):
                 ):
                     raise AgentBridgeClientError("Bridge v2 returned an invalid runtime catalog")
                 successful = True
+                catalogs.append(catalog)
                 for entry in entries:
                     name = entry["name"]
                     if name not in names:
@@ -153,7 +156,13 @@ class CoreGrantBridgeClient(AgentBridgeClient):
                         runtimes.append(entry)
             if not successful:
                 raise AgentBridgeClientError("Bridge v2 runtime discovery is not authorized")
-            return {"runtimes": runtimes}
+            result = {"runtimes": runtimes}
+            capabilities = intersect_signed_v2_capabilities(
+                catalogs, expected_count=len(self._policy_revisions)
+            )
+            if capabilities:
+                result["signed_v2_capabilities"] = capabilities
+            return result
         if "workdir" not in params and (method == "runtime.models" or method in _TASK_BY_ID):
             if method in _TASK_BY_ID and (
                 not isinstance(params.get("task_id"), str) or not params["task_id"]

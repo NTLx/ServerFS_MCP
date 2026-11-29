@@ -162,3 +162,31 @@ class TestOverlayAgreesWithTheEnvironmentItDiffs:
                 applied[key] = value
 
         assert applied == expected
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "SERVERFS_HTTP_API_KEY",
+        "serverfs_http_api_key",
+        "SERVERFS_OAUTH_INTROSPECTION_SECRET",
+        "serverfs_oauth_introspection_secret",
+    ],
+)
+def test_core_ingress_namespace_never_reaches_provider(name: str) -> None:
+    from serverfs_agent_bridge.runtime_proxy import process_environment_is_clean
+
+    base = {
+        name: "synthetic-core-only-marker",
+        "SERVERFS_OTEL_METRICS_ENABLED": "true",
+        "PATH": "provider-path",
+        "CODEX_HOME": "provider-home",
+    }
+    assert not process_environment_is_clean(base)
+    scrubbed = dict(base)
+    scrub_process_proxy_environment(scrubbed)
+    expected = {key: value for key, value in base.items() if key != name}
+    assert scrubbed == expected
+    assert process_environment_is_clean(scrubbed)
+    assert build_runtime_environment(base, runtime="codex", use_proxy=False) == expected
+    assert build_runtime_environment_overlay(base, runtime="qoder") == {name: None}

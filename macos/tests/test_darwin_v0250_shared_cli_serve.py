@@ -40,9 +40,19 @@ def _native_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         cli,
         "_load",
-        lambda _path: ([], SimpleNamespace(bridge_required=True, log_level="DEBUG")),
+        lambda _path: (
+            [],
+            SimpleNamespace(
+                bridge_required=True,
+                log_level="DEBUG",
+                agent_apps_enabled=True,
+                agent_elicitation_enabled=True,
+            ),
+        ),
     )
     monkeypatch.setenv("SERVERFS_HTTP_API_KEY", "test-key")
+    monkeypatch.delenv("SERVERFS_AGENT_APPS_ENABLED", raising=False)
+    monkeypatch.delenv("SERVERFS_AGENT_ELICITATION_ENABLED", raising=False)
 
 
 def test_parser_adds_opt_in_flag_and_keeps_it_unset_by_default() -> None:
@@ -174,6 +184,8 @@ def test_shared_success_uses_authenticated_adapter_and_skips_owned_v1_and_ingres
     assert isinstance(settings, Settings)
     assert settings.log_level == "DEBUG"
     assert settings.agent_bridge_enabled is True
+    assert settings.agent_apps_enabled is True
+    assert settings.agent_elicitation_enabled is True
     assert settings.agent_bridge_socket == str(socket_path)
     assert settings.agent_lock_dir == str(owner_lock_dir)
     assert settings.shared_mutation_lease is lease.hold

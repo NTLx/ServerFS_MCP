@@ -6,6 +6,8 @@
 >
 > Binding architecture: [Platform Independence ADR](../architecture/v0.27.0-platform-independence.md). Read it with [AGENTS.md](../../AGENTS.md), [invariants](../maintainers/invariants.md), [workflow](../maintainers/workflow.md), v0.26.0 [release notes](../releases/v0.26.0.md) and [evidence](../releases/v0.26.0-evidence.md). Older plans are historical; the approved target deltas below override only the explicitly identified baseline restrictions for v0.27.0 development.
 
+> **2026-11-29 scope amendment (maintainer-approved):** [Approved release disposition](../../contracts/v0.27.0/release-scope-review.md) supersedes the specific P0-02, P0-03, P0-04 and P1 delivery requirements below where they conflict. The original targets remain design history. Only the measured POSIX signed retry, measured checkpoint scope with disclosed Windows limitation, structured inventory fallback and default-off P1 prototypes are accepted for this release. Deferred positive capabilities must remain unavailable or unadvertised. No security, platform independence, final same-SHA CI, native/public ingress, versioned distribution or publication authorization gate is waived. The integration development commit is authorized; pushing, tagging, publication and deployment still require explicit authorization.
+
 ## 1. Scope and release gates
 
 | ID | Outcome | Release requirement |

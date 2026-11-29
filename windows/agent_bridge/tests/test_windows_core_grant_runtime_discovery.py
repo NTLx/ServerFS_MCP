@@ -46,7 +46,8 @@ def _server(methods: frozenset[str]):
         calls.append((method, params))
         return {"models": [], "status": "ok", "runtime": params.get("runtime", "")}
 
-    async def list_runtimes():
+    async def list_runtimes(*, allowed=None):
+        assert allowed == frozenset({"codex"})
         return {
             "runtimes": [
                 {"name": "codex", "available": True},

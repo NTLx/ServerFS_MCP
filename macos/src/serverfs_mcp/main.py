@@ -18,7 +18,7 @@ from . import logging as jsonlog
 from .agent_client import AgentBridgeClient
 from .config import Settings, settings_from_env
 from .file_ingress_client import FileIngressClient
-from .http_auth import StaticAPIKeyMiddleware
+from .http_auth import PrivateHTTPResponseMiddleware, StaticAPIKeyMiddleware
 from .oauth_resource import OAuthIntrospectionVerifier
 from .tools import READ_IMPL, register_tools
 from .workdirs import (
@@ -117,11 +117,19 @@ def create_server(
         verifier = None
         auth = None
 
+    extensions = []
+    if settings.agent_apps_enabled and settings.agent_bridge_enabled and any(
+        workdir.agent_mode != "disabled" for workdir in registry.all_workdirs()
+    ):
+        from .agent_apps import task_monitor_extension
+
+        extensions.append(task_monitor_extension())
     mcp = MCPServer(
         "ServerFS",
         instructions=INSTRUCTIONS,
         version=SERVER_VERSION,
         subscriptions=False,
+        extensions=extensions,
         auth=auth,
         token_verifier=verifier,
     )
@@ -208,13 +216,14 @@ def run_api_key_streamable_http(mcp: MCPServer, settings: Settings, registry) ->
 
 def create_streamable_http_app(mcp: MCPServer, settings: Settings, registry):
     """Construct the shared SDK HTTP app with ServerFS transport security."""
-    return mcp.streamable_http_app(
+    app = mcp.streamable_http_app(
         streamable_http_path=settings.http_path,
         stateless_http=False,
         max_request_body_size=streamable_http_max_request_body_size(registry),
         transport_security=streamable_http_transport_security(settings),
         host=settings.http_host,
     )
+    return PrivateHTTPResponseMiddleware(app)
 
 
 def run_streamable_http(mcp: MCPServer, settings: Settings, registry) -> None:

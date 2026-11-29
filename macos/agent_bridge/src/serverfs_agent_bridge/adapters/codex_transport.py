@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -133,6 +134,7 @@ class CodexConnection:
         params: dict[str, Any],
         *,
         request_id: str | None = None,
+        before_send: Callable[[], None] | None = None,
     ) -> Any:
         ws = self._require_connection()
         if request_id is None:
@@ -145,15 +147,16 @@ class CodexConnection:
         future: asyncio.Future[Any] = loop.create_future()
         self._pending[request_id] = future
         try:
-            await self._send(
-                ws,
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "method": method,
-                    "params": params,
-                },
-            )
+            payload = {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "method": method,
+                "params": params,
+            }
+            if before_send is None:
+                await self._send(ws, payload)
+            else:
+                await self._send(ws, payload, before_send=before_send)
             try:
                 return await asyncio.wait_for(future, timeout=self.request_timeout)
             except TimeoutError as exc:
@@ -277,7 +280,10 @@ class CodexConnection:
                 }
             )
 
-    async def _send(self, ws: ClientConnection, payload: dict[str, Any]) -> None:
+    async def _send(
+        self, ws: ClientConnection, payload: dict[str, Any], *,
+        before_send: Callable[[], None] | None = None,
+    ) -> None:
         try:
             encoded = json.dumps(
                 payload,
@@ -290,6 +296,8 @@ class CodexConnection:
         if len(encoded.encode("utf-8")) > self.max_message_bytes:
             raise BridgeError("AGENT_PROVIDER_ERROR", "Codex JSON-RPC payload is too large")
         async with self._send_lock:
+            if before_send is not None:
+                before_send()
             try:
                 await ws.send(encoded)
             except Exception as exc:

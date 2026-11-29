@@ -229,6 +229,21 @@ class TestBridgeEnvironmentScrub:
         assert bridge_environment({"SERVERFS_AGENT_ANYTHING": "x"}) == {}
         assert bridge_environment({"SERVERFS_PROXY_ANYTHING": "x"}) == {}
 
+    def test_http_oauth_namespaces_never_enter_bridge_process(self) -> None:
+        from serverfs_mcp.agent_lifecycle import bridge_child_environment
+
+        env = {
+            "SERVERFS_HTTP_API_KEY": "synthetic",
+            "serverfs_http_extra": "synthetic",
+            "SERVERFS_OAUTH_INTROSPECTION_SECRET": "synthetic",
+            "serverfs_oauth_extra": "synthetic",
+            "SERVERFS_OTEL_METRICS_ENABLED": "true",
+            "HOME": "/synthetic",
+        }
+        expected = {"SERVERFS_OTEL_METRICS_ENABLED": "true", "HOME": "/synthetic"}
+        assert bridge_environment(env) == expected
+        assert bridge_child_environment(None, source=env) == expected
+
     def test_provider_native_environment_is_preserved(self) -> None:
         """Removing the proxy trust domain must not break provider auth/config needs."""
         env = {

@@ -185,6 +185,19 @@ def test_shared_stage_creates_signed_candidate_without_provisioning_owner(candid
     assert c["calls"] == [("sign", IDENTITY.instance_id)]
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("true", "true"), ("on", "true"), ("false", "false"), ("mistyped", "false")])
+def test_shared_stage_metrics_switch_stays_in_core_snapshot(candidate, raw, expected):
+    c = candidate
+    binding = c["binding_file"].read_bytes()
+    c["env"].write_text(c["env"].read_text() + f"SERVERFS_OTEL_METRICS_ENABLED={raw}\n")
+    _stage(c)
+    snapshot = json.loads((c["root"] / "http-origin-environment.json").read_text())
+    assert snapshot["SERVERFS_OTEL_METRICS_ENABLED"] == expected
+    assert (c["root"] / "shared-bridge-binding.json").read_bytes() == binding
+    assert c["binding_file"].read_bytes() == binding
+    assert set(json.loads((c["root"] / "services.json").read_text())["services"]) == {"http-origin"}
+
+
 def test_shared_stage_accepts_two_agent_workdirs_with_explicit_v2_owner_grant(candidate) -> None:
     c = candidate
     second = c["workdir"].parent / "other-workspace"

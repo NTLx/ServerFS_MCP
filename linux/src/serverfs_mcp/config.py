@@ -55,6 +55,8 @@ class Settings:
     agent_runtimes: frozenset[str] = frozenset()
     max_edits_per_call: int = 50
     agent_bridge_enabled: bool = False
+    agent_apps_enabled: bool = False
+    agent_elicitation_enabled: bool = False
     agent_bridge_socket: str = "/run/serverfs-agent-bridge/bridge.sock"
     linux_v0250_bridge_binding_file: str = ""
     agent_bridge_timeout_seconds: float = 30.0
@@ -94,6 +96,16 @@ def _get_positive_float_strict(env: Mapping[str, str], key: str, default: float)
     if value <= 0:
         raise ValueError(f"invalid {key} value {env.get(key, '')!r}")
     return value
+
+
+def agent_elicitation_enabled_from_env(env: Mapping[str, str]) -> bool:
+    """Experimental protocol interaction, independently opt-in."""
+    return _get_strict_bool(env, "SERVERFS_AGENT_ELICITATION_ENABLED", False)
+
+
+def agent_apps_enabled_from_env(env: Mapping[str, str]) -> bool:
+    """Experimental UI is an explicit operator opt-in, never an authority grant."""
+    return _get_strict_bool(env, "SERVERFS_AGENT_APPS_ENABLED", False)
 
 
 def _get_bool(env: Mapping[str, str], key: str, default: bool) -> bool:
@@ -376,6 +388,8 @@ def settings_from_env(env: Mapping[str, str] | None = None) -> Settings:
         agent_runtimes=agent_runtimes,
         max_edits_per_call=_get_int(env, "SERVERFS_MAX_EDITS_PER_CALL", 50),
         agent_bridge_enabled=_get_bool(env, "SERVERFS_AGENT_BRIDGE_ENABLED", False),
+        agent_apps_enabled=agent_apps_enabled_from_env(env),
+        agent_elicitation_enabled=agent_elicitation_enabled_from_env(env),
         agent_bridge_socket=env.get(
             "SERVERFS_AGENT_BRIDGE_SOCKET", "/run/serverfs-agent-bridge/bridge.sock"
         ).strip()

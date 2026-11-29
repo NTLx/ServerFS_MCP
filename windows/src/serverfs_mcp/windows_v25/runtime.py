@@ -51,6 +51,7 @@ _HTTP_KEYS = frozenset(
         "SERVERFS_OAUTH_INTROSPECTION_URL",
         "SERVERFS_OAUTH_INTROSPECTION_SECRET",
         "SERVERFS_OAUTH_INTROSPECTION_TIMEOUT_SECONDS",
+        "SERVERFS_OTEL_METRICS_ENABLED",
     }
 )
 
@@ -129,6 +130,7 @@ def _private_input(path: Path, roots: list[Path], sid: str) -> Path:
 
 def _core_configuration(manifest: Manifest) -> tuple[Path, dict[str, str]]:
     from serverfs_mcp.config import settings_from_env
+    from serverfs_mcp.otel_metrics import METRICS_ENABLED_ENV
     from serverfs_mcp.windows_service import _read_env_file
 
     options = manifest.settings
@@ -153,6 +155,12 @@ def _core_configuration(manifest: Manifest) -> tuple[Path, dict[str, str]]:
             raise ValueError("exactly one HTTP authorization mode is required")
         if parsed.oauth_enabled and not parsed.oauth_introspection_secret:
             raise ValueError("OAuth introspection secret is absent")
+        if METRICS_ENABLED_ENV in values:
+            values[METRICS_ENABLED_ENV] = (
+                "true"
+                if values[METRICS_ENABLED_ENV].strip().lower() in {"1", "true", "yes", "on"}
+                else "false"
+            )
         return config, values
     except (OSError, ValueError, TypeError) as exc:
         raise RuntimeErrorV25("Core HTTP policy cannot be validated") from exc
@@ -176,9 +184,14 @@ def run_core(manifest: Manifest) -> int:
         from .isolation import assert_core_isolation
 
         assert_core_isolation(manifest, storage.core_inventory())
-    # Preserve only Windows identity/runtime keys, plus EXPLICIT validated
-    # HTTP credentials; no ambient provider, proxy or Tunnel variables.
+    # Preserve only Windows identity/runtime keys, explicit validated HTTP
+    # credentials, and the nonsecret Core metrics opt-in. Do not forward
+    # exporter configuration or ambient provider, proxy or Tunnel variables.
+    from serverfs_mcp.otel_metrics import METRICS_ENABLED_ENV, metrics_enabled
+
     base = {k: v for k, v in os.environ.items() if k.upper() in _ENV}
+    if metrics_enabled():
+        base[METRICS_ENABLED_ENV] = "true"
     base["LOCALAPPDATA"] = str(storage.root().parent.parent)
     if manifest.instance_id != DEFAULT_INSTANCE_ID:
         base["SERVERFS_DATA_HOME"] = str(storage.root(manifest.instance_id))

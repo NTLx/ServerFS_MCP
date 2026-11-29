@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -365,33 +366,134 @@ class BridgeProtocolServer:
                 "ok": True,
                 "result": {"status": "ok", "lease_verified": True},
             }
+        # Authenticate the envelope first, then verify the currently loaded
+        # policy for every operation, not only submissions or lease probes.
+        from .core_grants import core_workdir_policy_digest
+
+        try:
+            active_policy = self.service.policies.get(authorization.workdir)
+            if core_workdir_policy_digest(active_policy) != request["policy_revision"]:
+                raise ValueError("stale policy")
+        except (BridgeError, AttributeError, ValueError):
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized") from None
+        if method == "runtime.list":
+            _require_keys(params, {"workdir"})
+            _require_types(params, {"workdir": str})
+            revision = request["policy_revision"]
+            verifier = self.core_grant_verifier
+            result = await self.service.list_core_runtimes(
+                workdir=authorization.workdir,
+                policy_revision=revision,
+                may_submit=(
+                    verifier.durable_replay_protection
+                    and verifier.permits_method(authorization, revision, "task.submit")
+                ),
+            )
+            # Recheck policy and the exact authenticated key epoch after the
+            # asynchronous provider probe. Removed aliases must be indistinguishable.
+            try:
+                current_revision = core_workdir_policy_digest(
+                    self.service.policies.get(authorization.workdir)
+                )
+                if current_revision != revision or not verifier.permits_method(
+                    authorization, revision, "runtime.list"
+                ):
+                    raise ValueError("stale runtime discovery authorization")
+            except (BridgeError, AttributeError, ValueError):
+                raise BridgeError(
+                    "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
+                ) from None
+            if not verifier.permits_method(authorization, revision, "task.submit"):
+                result.pop("signed_v2_capabilities", None)
+            return {"request_id": request_id, "ok": True, "result": result}
+        if method == "runtime.models":
+            _require_keys(
+                params,
+                {"runtime", "workdir"},
+                optional={"task_prompt", "path", "profile"},
+            )
+            _require_types(
+                params,
+                {"runtime": str, "workdir": str},
+                optional={"task_prompt": str, "path": str, "profile": str},
+            )
+            if params["runtime"] not in active_policy.runtimes:
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+            # The signed scoping alias alone does not request model advice.
+            if "task_prompt" not in params:
+                if set(params) != {"runtime", "workdir"}:
+                    raise BridgeError("INVALID_REQUEST", "model advice requires task_prompt")
+                params.pop("workdir")
+            result = await self._dispatch(method, params)
+            revision = request["policy_revision"]
+            try:
+                current_policy = self.service.policies.get(authorization.workdir)
+                if core_workdir_policy_digest(current_policy) != revision or not (
+                    self.core_grant_verifier.permits_method(authorization, revision, method)
+                ):
+                    raise ValueError("stale model discovery authorization")
+            except (BridgeError, AttributeError, ValueError):
+                raise BridgeError(
+                    "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
+                ) from None
+            return {"request_id": request_id, "ok": True, "result": result}
         # The canonical Core envelope binds a workdir for every method. Legacy RPC
         # methods keep their existing parameter shape after that scope is checked.
         if method in _V2_TASK_METHODS:
             if not isinstance(params.get("task_id"), str):
                 raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
-            self.service.store.require_core_task_owner(
+            self.service.require_current_core_task_owner(
                 params["task_id"],
                 core_id=authorization.core_id,
                 workdir_alias=authorization.workdir,
             )
             params.pop("workdir")
-        elif method in {"bridge.ping", "runtime.list"}:
+        elif method == "bridge.ping":
             params.pop("workdir")
         elif method == "task.submit":
             if params.get("workdir") != authorization.workdir:
                 raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
         elif method == "task.list":
             params.pop("workdir")
+        def require_admission_grant() -> None:
+            # Admission may await provider probes, lease recovery or the cancel
+            # lock. Revalidate the exact key and policy before a durable outcome.
+            revision = request["policy_revision"]
+            try:
+                policy = self.service.policies.get(authorization.workdir)
+                if core_workdir_policy_digest(policy) != revision or not (
+                    self.core_grant_verifier.permits_method(authorization, revision, method)
+                ):
+                    raise ValueError("stale admission authorization")
+            except (BridgeError, AttributeError, ValueError):
+                raise BridgeError(
+                    "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
+                ) from None
+            if method in {"task.cancel", "task.message.send"}:
+                self.service.require_current_core_task_owner(
+                    params["task_id"],
+                    core_id=authorization.core_id,
+                    workdir_alias=authorization.workdir,
+                )
+
         result = await self._dispatch(
             method,
             params,
             owner_core_id=authorization.core_id if method == "task.submit" else None,
+            require_current_core_grant=(
+                require_admission_grant
+                if method
+                in {"task.submit", "task.cancel", "task.message.send", "repo.action", "repo.commit", "repo.push"}
+                else None
+            ),
+            owner_policy_revision=request["policy_revision"] if method == "task.submit" else None,
             task_list_core_id=authorization.core_id if method == "task.list" else None,
             task_list_workdir=authorization.workdir if method == "task.list" else None,
             policy_revision=request["policy_revision"] if method == "task.list" else None,
             task_list_grant_key_id=authorization.key_id if method == "task.list" else None,
         )
+        if method == "repo.inspect":
+            require_admission_grant()
         return {"request_id": request_id, "ok": True, "result": result}
 
     async def _dispatch(
@@ -400,6 +502,8 @@ class BridgeProtocolServer:
         params: dict[str, Any],
         *,
         owner_core_id: str | None = None,
+        owner_policy_revision: str | None = None,
+        require_current_core_grant: Callable[[], None] | None = None,
         task_list_core_id: str | None = None,
         task_list_workdir: str | None = None,
         policy_revision: str | None = None,
@@ -435,6 +539,11 @@ class BridgeProtocolServer:
                 view=params["view"],
                 paths=paths,
             )
+        repo_admission = (
+            {"require_current_core_grant": require_current_core_grant}
+            if require_current_core_grant is not None
+            else {}
+        )
         if method == "repo.action":
             _require_keys(params, {"workdir", "action"}, optional={"path", "release_tag"})
             _require_types(
@@ -450,6 +559,7 @@ class BridgeProtocolServer:
                 action=params["action"],
                 path=params.get("path"),
                 **release_params,
+                **repo_admission,
             )
         if method == "repo.commit":
             _require_keys(params, {"workdir", "paths", "message"})
@@ -460,11 +570,12 @@ class BridgeProtocolServer:
                 workdir=params["workdir"],
                 paths=params["paths"],
                 message=params["message"],
+                **repo_admission,
             )
         if method == "repo.push":
             _require_keys(params, {"workdir"})
             _require_types(params, {"workdir": str})
-            return await self.service.push_repo(workdir=params["workdir"])
+            return await self.service.push_repo(workdir=params["workdir"], **repo_admission)
         if method == "runtime.list":
             _require_keys(params, set())
             return await self.service.list_runtimes()
@@ -502,7 +613,12 @@ class BridgeProtocolServer:
                 },
             )
             if owner_core_id is not None:
-                return await self.service.submit_task(**params, owner_core_id=owner_core_id)
+                return await self.service.submit_task(
+                    **params,
+                    owner_core_id=owner_core_id,
+                    owner_policy_revision=owner_policy_revision,
+                    require_current_core_grant=require_current_core_grant,
+                )
             return await self.service.submit_task(**params)
         if method == "task.list":
             if task_list_core_id is None or policy_revision is None:
@@ -537,11 +653,13 @@ class BridgeProtocolServer:
             )
             return self.service.read_events(**params)
         if method == "task.result.read":
-            _require_keys(params, {"task_id"}, optional={"offset_bytes", "max_bytes"})
+            _require_keys(
+                params, {"task_id"}, optional={"offset_bytes", "max_bytes", "snapshot_id"}
+            )
             _require_types(
                 params,
                 {"task_id": str},
-                optional={"offset_bytes": int, "max_bytes": int},
+                optional={"offset_bytes": int, "max_bytes": int, "snapshot_id": str},
             )
             return self.service.read_result(**params)
         if method == "task.approval.respond":
@@ -567,10 +685,18 @@ class BridgeProtocolServer:
         if method == "task.message.send":
             _require_keys(params, {"task_id", "message"})
             _require_types(params, {"task_id": str, "message": str})
+            if require_current_core_grant is not None:
+                return await self.service.send_message(
+                    **params, require_current_core_grant=require_current_core_grant
+                )
             return await self.service.send_message(**params)
         if method == "task.cancel":
             _require_keys(params, {"task_id"})
             _require_types(params, {"task_id": str})
+            if require_current_core_grant is not None:
+                return await self.service.cancel_task(
+                    params["task_id"], require_current_core_grant=require_current_core_grant
+                )
             return await self.service.cancel_task(params["task_id"])
         raise BridgeError("METHOD_NOT_FOUND", f"unknown bridge method: {method}")
 

@@ -183,8 +183,9 @@ async def test_acp_stop_unknown_releases_writer_lease_but_keeps_recovery_guard(
             "fixture",
             sys.executable,
             (str(fixture), "normal"),
-            probe_timeout_seconds=0.5,
-            shutdown_timeout_seconds=0.5,
+            # Allow the actual fixture child to import the ACP SDK on cold hosts.
+            probe_timeout_seconds=10.0,
+            shutdown_timeout_seconds=2.0,
         )
     )
     service = BridgeService(
@@ -192,14 +193,16 @@ async def test_acp_stop_unknown_releases_writer_lease_but_keeps_recovery_guard(
         policies=PolicyRegistry([policy]),
         adapters={"acp-fixture": adapter},
         lease_manager=LeaseManager(tmp_path / "locks", lease_ids=[policy.lease_id]),
-        limits=BridgeLimits(task_timeout_seconds=3),
+        limits=BridgeLimits(task_timeout_seconds=30),
     )
 
     real_stop = acp_module.stop_acp_child
+    child_stopped = asyncio.Event()
 
     async def stop_unproven(child, timeout: float) -> bool:
         # Let the fixture process exit cleanly, then simulate the seam withholding proof.
-        await real_stop(child, timeout)
+        assert await real_stop(child, timeout), "fixture child did not actually stop"
+        child_stopped.set()
         return False
 
     monkeypatch.setattr(acp_module, "stop_acp_child", stop_unproven)
@@ -212,11 +215,22 @@ async def test_acp_stop_unknown_releases_writer_lease_but_keeps_recovery_guard(
             profile="workspace-write",
             prompt="complete deterministically",
         )
+        # Synchronize on actual child stop, not on Python/SDK startup time.
+        await asyncio.wait_for(child_stopped.wait(), timeout=20.0)
         task = await asyncio.wait_for(
             wait_for_status(service, submitted["task_id"], "failed", "interrupted"),
             timeout=2.0,
         )
         assert task["error_code"] == "AGENT_PROVIDER_STOP_UNKNOWN"
+        # An initialization failure used to reach the same stop-error assertion.
+        # Require the real session and message so that path cannot pass this test.
+        assert service.store.get_task(submitted["task_id"]).native_session_id == "fixture-session"
+        events = service.read_events(submitted["task_id"], limit=100)["events"]
+        assert any(
+            event["event_type"] == "agent.message"
+            and event["payload"].get("text") == "fixture response"
+            for event in events
+        )
         assert service.guard_manager.read(policy.lease_id) is not None
 
         async def wait_for_released_lease() -> None:

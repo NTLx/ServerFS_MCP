@@ -1,0 +1,181 @@
+{
+  "format_version": 1,
+  "status": "phase-2-target; partial platform implementation and acceptance tracked in evidence ledger",
+  "baseline": {
+    "path": "../v0.26.0/mcp-tools.json",
+    "sha256": "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
+  },
+  "registration_delta": {
+    "unchanged_tool_names": true,
+    "unchanged_variants": true,
+    "unchanged_annotations": true,
+    "unchanged_input_properties_and_types": true,
+    "unchanged_output_schema": true,
+    "description_changes": [
+      "submit_agent_task",
+      "submit_agent_task.idempotency_key"
+    ],
+    "tool": "submit_agent_task",
+    "definition_index": 0,
+    "description": "Submit one narrow authorized Agent objective and return a task handle.\n\n        Keep the task atomic: provide only the context required for the objective,\n        explicitly bound allowed mutations and stop conditions, and prefer existing\n        structured project workflows over embedding unrelated shell/network/security\n        implementation detail. This guidance reduces ambiguity and accidental scope\n        expansion; it does not weaken or bypass provider safety checks.\n\n        The call never waits for provider completion. Poll get_agent_task or\n        read_agent_task_events. On signed-v2 Core endpoints, omit continue_from_task_id.\n        Use a retry key only for a runtime advertising signed_v2_idempotency; generate it\n        before first submission and reuse it unchanged with identical arguments before\n        expiry. Its UTC expiration must be within 24 hours and the Bridge retention limit.\n        Never retry via v1 or without the key after an uncertain keyed submission. Use\n        list_agent_tasks on the authorized workdir to rediscover an existing task after\n        an uncertain submission or client restart. Submit a new atomic task for distinct\n        work; native session continuation is available only on supported v1 endpoints.\n        ",
+    "property_descriptions": {
+      "idempotency_key": "Optional retry key for one logical submission on supported v1 endpoints. For signed-v2, use only if the runtime advertises signed_v2_idempotency: v2.<expires_unix_seconds>.<32 lowercase hexadecimal characters>."
+    }
+  },
+  "public_runtime_fields": {
+    "signed_v2_idempotency": {
+      "type": "boolean",
+      "optional": true,
+      "absent_means_unsupported": true
+    },
+    "signed_v2_continuation": {
+      "type": "boolean",
+      "optional": true,
+      "absent_means_unsupported": true
+    }
+  },
+  "retry_key": {
+    "format": "v2.<expires_unix_seconds>.<32 lowercase hexadecimal characters>",
+    "regex": "^v2\\.[1-9][0-9]{0,11}\\.[0-9a-f]{32}$",
+    "maximum_new_window_seconds": 86400,
+    "also_bounded_by_configured_retention": true,
+    "fresh_nonce_each_submission": true,
+    "identical_key_and_arguments_on_retry": true,
+    "never_retry_via_v1_or_unkeyed": true
+  },
+  "vectors": [
+    {
+      "id": "P02-01",
+      "scenario": "accepted current signed attachment, authorized task.submit, verified provider and root",
+      "expected": "runtime entry signed_v2_idempotency=true"
+    },
+    {
+      "id": "P02-02",
+      "scenario": "v1 or either peer predates keyed negotiation",
+      "expected": "signed_v2_idempotency absent or false; no unsupported claim"
+    },
+    {
+      "id": "P02-03",
+      "scenario": "no task.submit grant, revoked/stale grant or changed root/policy, unproven provider",
+      "expected": "no positive advertisement; invalid current authorization denied"
+    },
+    {
+      "id": "P02-04",
+      "scenario": "multiple attached workdirs exposing the same runtime, all support",
+      "expected": "positive runtime flag"
+    },
+    {
+      "id": "P02-05",
+      "scenario": "a relevant attachment has absent/false/malformed metadata, is unavailable, or discovery denied",
+      "expected": "no positive aggregated flag"
+    },
+    {
+      "id": "P02-06",
+      "scenario": "same scope/key/fingerprint, fresh nonce, retained unexpired claim",
+      "expected": "original task ID and status; no additional native Turn"
+    },
+    {
+      "id": "P02-07",
+      "scenario": "same scope/key, different fingerprint",
+      "expected_error": "AGENT_IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "id": "P02-08",
+      "scenario": "expired key including after task GC or clock rollback",
+      "expected_error": "AGENT_IDEMPOTENCY_EXPIRED"
+    },
+    {
+      "id": "P02-09",
+      "scenario": "malformed key or new expiration beyond retention/window",
+      "expected_error": "INVALID_REQUEST"
+    },
+    {
+      "id": "P02-10",
+      "scenario": "matching unexpired claim, Core and Bridge recreated",
+      "expected": "original task ID; no extra execution"
+    },
+    {
+      "id": "P02-11",
+      "scenario": "old signed nonce replay, tampered signature or revoked current grant",
+      "expected_error": "CORE_NOT_AUTHORIZED"
+    },
+    {
+      "id": "P02-12",
+      "scenario": "foreign Core/alias or unowned historical predecessor",
+      "expected_error": "CORE_TASK_NOT_FOUND"
+    },
+    {
+      "id": "P02-13",
+      "scenario": "unproven native exclusion or predecessor compatibility",
+      "expected_error": "AGENT_SESSION_NOT_RESUMABLE"
+    },
+    {
+      "id": "P02-14",
+      "scenario": "legacy v1 key format and submission semantics",
+      "expected": "unchanged v0.26.0 behavior"
+    },
+    {
+      "id": "P02-15",
+      "scenario": "older Bridge refuses keyed submission",
+      "expected": "single signed refusal; no downgrade, unkeyed retry or automatic resubmission"
+    },
+    {
+      "id": "P02-16",
+      "scenario": "during asynchronous signed runtime capability discovery, authenticated key is rotated under same key_id or revoked/re-added, or workdir policy is removed",
+      "expected_error": "CORE_NOT_AUTHORIZED",
+      "applies_to": "platforms implementing asynchronous signed-v2 capability discovery; unchanged key refresh remains valid and submit-only revocation suppresses capability"
+    },
+    {
+      "id": "P02-17",
+      "scenario": "authenticated signed submit waits for provider identity, probe or writer-guard recovery while its key rotates, grant is revoked/re-added or task.submit permission is removed",
+      "expected_error": "CORE_NOT_AUTHORIZED",
+      "expected": "no task creation or retained retry disclosure; nonce remains consumed; acquired lease released; unchanged authenticated grant refresh remains valid",
+      "status": "passed_three_platform_signed_dispatch_fixture"
+    },
+    {
+      "id": "P02-18",
+      "scenario": "signed runtime.list or runtime.models on an authorized alias, with unlisted runtimes or grant changes during asynchronous discovery",
+      "expected": "probe only allowlisted runtimes; plain model catalog is not advice; explicit advice retains workdir; current key epoch, method and policy must still authorize result disclosure; unchanged refresh stays valid",
+      "expected_error_on_revocation": "CORE_NOT_AUTHORIZED",
+      "status": "passed_three_platform_signed_dispatch_fixture"
+    },
+    {
+      "id": "P02-19",
+      "scenario": "authenticated signed task.cancel waits for the cancellation lock while its key rotates, grant is revoked/re-added, task.cancel permission is removed or policy disappears",
+      "expected_error": "CORE_NOT_AUTHORIZED",
+      "expected": "no cancellation or retained task-state disclosure; recheck current task ownership at admission; nonce remains consumed; unchanged refresh and a fresh authorized cancellation remain valid; already committed cancellation completes cleanup",
+      "status": "passed_three_platform_signed_dispatch_fixture"
+    },
+    {
+      "id": "P02-20",
+      "scenario": "candidate commits a scoped retry claim; historical installed v0.26.0 Bridge runs against the same state and receives a signed keyed submission; candidate is selected again",
+      "expected": "historical Bridge refuses keyed submission with CORE_NOT_AUTHORIZED; no extra task is created by the refused request; re-upgraded candidate store returns original retained claim only for matching Core, root identity and fingerprint; conflicting fingerprint rejected",
+      "status": "passed_three_platform_installed_process_fixture",
+      "limitations": "synthetic execution identity and retry claim seeded through installed candidate store while workers stopped; historical signed refusal measured through real IPC; post-upgrade lookup measured through candidate store, not a real provider replay or continuation. Do not downgrade or resubmit unkeyed after an uncertain submission."
+    },
+    {
+      "id": "P02-21",
+      "scenario": "authenticated signed Repo Ops inspection awaits its result, or repo.action/commit/push awaits writer-guard reconciliation, while key epoch, method grant or policy changes",
+      "expected_error": "CORE_NOT_AUTHORIZED",
+      "expected": "no stale inspection disclosure and no invocation of executable Repo Ops after invalidated admission; release acquired lease; consumed nonce remains unusable; unchanged grant refresh and fresh authorized request remain valid; operations already admitted retain existing execution and cleanup semantics",
+      "status": "passed_three_platform_signed_dispatch_fixture",
+      "limitations": "deterministic asynchronous barriers with actual signed dispatcher and synthetic Repo Ops executor; no real commit, push, provider invocation or post-admission cancellation guarantee"
+    },
+    {
+      "id": "P02-22",
+      "scenario": "authenticated signed task.message.send waits for Codex native Turn readiness or the WebSocket send lock while the key epoch, method grant or workdir policy changes",
+      "expected_error": "CORE_NOT_AUTHORIZED",
+      "expected": "no steer frame or user.message event after invalidated admission; consume nonce, release send lock and pending RPC; unchanged refresh and fresh authorized request remain valid; check current task owner and active turn at the actual send boundary; legacy v1 dispatch remains unchanged",
+      "status": "passed_three_platform_signed_dispatch_fixture",
+      "limitations": "actual signed dispatcher, service, Codex adapter and transport with deterministic synthetic final WebSocket I/O; no real native steer or guarantee of revocation after WebSocket handoff"
+    },
+    {
+      "id": "P02-23",
+      "scenario": "signed approval or question response supplies an owned task ID and an interaction ID belonging to a different task, including a foreign Core, another same-Core task, or an unowned historical task",
+      "expected_error": "REQUEST_NOT_FOUND",
+      "expected": "unknown and mismatched request IDs return identical redacted error code and message regardless of pending/resolved/stale state; no resolution, event or disclosure; foreign task ID still fails CORE_TASK_NOT_FOUND; valid same-task resolution and duplicate/stale errors unchanged; replay nonce consumed",
+      "status": "passed_three_platform_signed_dispatch_fixture",
+      "limitations": "actual signed dispatcher and persisted interaction rows, synthetic task and provider data; legacy mismatched ID combinations also tightened, legitimate legacy interaction semantics unchanged"
+    }
+  ]
+}

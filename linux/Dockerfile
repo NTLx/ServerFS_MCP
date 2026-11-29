@@ -11,9 +11,9 @@ COPY pyproject.toml uv.lock ./
 COPY src/ src/
 COPY README.md LICENSE ./
 
-# locked, no dev deps, into a plain venv we can copy
-RUN uv sync --frozen --no-dev --no-editable && \
-    uv pip install --python /app/.venv/bin/python .
+# Install the project and runtime dependencies exactly once from the lock.
+RUN uv sync --locked --no-dev --no-editable && \
+    uv pip check --python /app/.venv/bin/python
 
 # ---------- runtime stage ----------
 FROM python:3.12-slim

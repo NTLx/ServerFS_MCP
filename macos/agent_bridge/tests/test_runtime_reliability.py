@@ -65,6 +65,239 @@ class LargeEventResultAdapter(FakeAdapter):
         )
 
 
+class CheckpointAdapter(FakeAdapter):
+    def __init__(self, *, mode: str = "success") -> None:
+        super().__init__()
+        self.mode = mode
+        self.advance = asyncio.Event()
+        self.finish = asyncio.Event()
+        self.first = asyncio.Event()
+        self.second = asyncio.Event()
+
+    async def run_task(self, context: TaskContext) -> AdapterResult:
+        assert context.publish_checkpoint is not None
+        await context.record_native_ids("private-session-checkpoint", None)
+        # Existing event stream is not a checkpoint input channel.
+        await context.emit_event("agent.message", {"text": "ambiguous event"})
+        await context.publish_checkpoint(f"Read {context.workdir_root}/notes.txt")
+        self.first.set()
+        await self.advance.wait()
+        await context.publish_checkpoint("password = synthetic-private")
+        await context.publish_checkpoint("path /outside/private.txt")
+        await context.publish_checkpoint("private-session-checkpoint")
+        # Rejected candidates do not replace the first snapshot.
+        await context.publish_checkpoint("第二阶段")
+        self.second.set()
+        if self.mode == "failed":
+            raise BridgeError("AGENT_PROVIDER_ERROR", "synthetic failure")
+        await self.finish.wait()
+        return AdapterResult(final_response="complete:" + "界" * 1000)
+
+
+async def _submit_checkpoint_task(service: BridgeService) -> str:
+    submitted = await service.submit_task(
+        runtime="fake",
+        workdir="repo",
+        path="",
+        profile="review",
+        prompt="checkpoint",
+        correlation_id="checkpoint-run",
+    )
+    return submitted["task_id"]
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_public_projection_and_final_replacement(tmp_path: Path) -> None:
+    adapter = CheckpointAdapter()
+    service = make_service(
+        tmp_path,
+        adapter=adapter,
+        limits=BridgeLimits(max_final_response_bytes=128, result_preview_bytes=128),
+    )
+    await service.start()
+    try:
+        task_id = await _submit_checkpoint_task(service)
+        await asyncio.wait_for(adapter.first.wait(), timeout=5)
+        task = service.get_task(task_id)
+        result = task["result"]
+        assert task["status"] == "running" and task["final_response"] is None
+        assert result["completeness"] == "partial" and result["retrievable"] is True
+        first_id = result["snapshot_id"]
+        first = service.read_result(task_id, max_bytes=8)
+        assert first["snapshot_id"] == first_id
+        page = service.read_result(
+            task_id, offset_bytes=first["next_offset_bytes"], snapshot_id=first_id
+        )
+        text = first["text"] + page["text"]
+        assert text == "Read <workdir>/notes.txt" or text == "Read <outside-workdir>"
+        assert str(tmp_path) not in text
+        with pytest.raises(BridgeError) as exc:
+            service.read_result(task_id, offset_bytes=1)
+        assert exc.value.code == "AGENT_RESULT_SNAPSHOT_REQUIRED"
+
+        adapter.advance.set()
+        await asyncio.wait_for(adapter.second.wait(), timeout=5)
+        current = service.get_task(task_id)["result"]
+        assert current["checkpoint_seq"] == 2
+        assert current["snapshot_id"] != first_id
+        with pytest.raises(BridgeError) as exc:
+            service.read_result(task_id, snapshot_id=first_id)
+        assert exc.value.code == "AGENT_RESULT_SNAPSHOT_STALE"
+        protocol = BridgeProtocolServer(
+            service=service, socket_path=tmp_path / "run" / "unused.sock"
+        )
+        chunk = await protocol._dispatch(
+            "task.result.read", {"task_id": task_id, "snapshot_id": current["snapshot_id"]}
+        )
+        assert chunk["text"] == "第二阶段" and chunk["completeness"] == "partial"
+        assert chunk["correlation_id"] == "checkpoint-run"
+        events = [
+            event["payload"]
+            for event in service.read_events(task_id)["events"]
+            if event["event_type"] == "task.result_checkpoint"
+        ]
+        assert len(events) == 2
+        assert all("text" not in event for event in events)
+
+        adapter.finish.set()
+        done = await wait_for_status(service, task_id, "succeeded")
+        final = done["result"]
+        assert final["completeness"] == "complete"
+        assert final["storage"] == "spool"
+        assert final["snapshot_id"] != current["snapshot_id"]
+        with pytest.raises(BridgeError) as exc:
+            service.read_result(task_id, snapshot_id=current["snapshot_id"])
+        assert exc.value.code == "AGENT_RESULT_SNAPSHOT_STALE"
+        bound = service.read_result(task_id, snapshot_id=final["snapshot_id"], max_bytes=15)
+        legacy = service.read_result(task_id, max_bytes=15)
+        assert bound == legacy and bound["completeness"] == "complete"
+        assert bound["snapshot_id"] == final["snapshot_id"]
+        # Same-size tampering must never be returned under a committed identity.
+        path = service.result_spool.results_dir / f"{task_id}.txt"
+        data = path.read_bytes()
+        path.write_bytes(b"x" + data[1:])
+        with pytest.raises(BridgeError) as exc:
+            service.read_result(task_id, snapshot_id=final["snapshot_id"])
+        assert exc.value.code == "AGENT_RESULT_STORAGE_ERROR"
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["timeout", "failed", "cancel"])
+async def test_checkpoint_retained_after_terminal_and_reopen(tmp_path: Path, mode: str) -> None:
+    adapter = CheckpointAdapter(mode=mode)
+    service = make_service(
+        tmp_path,
+        adapter=adapter,
+        limits=BridgeLimits(task_timeout_seconds=2 if mode == "timeout" else 60),
+    )
+    await service.start()
+    try:
+        task_id = await _submit_checkpoint_task(service)
+        await asyncio.wait_for(adapter.first.wait(), timeout=5)
+        adapter.advance.set()
+        await asyncio.wait_for(adapter.second.wait(), timeout=5)
+        snapshot = service.get_task(task_id)["result"]["snapshot_id"]
+        if mode == "cancel":
+            await service.cancel_task(task_id)
+        state = await wait_for_status(
+            service,
+            task_id,
+            {"timeout": "interrupted", "failed": "failed", "cancel": "cancelled"}[mode],
+        )
+        assert state["result"]["completeness"] == "partial"
+        assert state["final_response"] is None
+        if mode == "timeout":
+            assert state["error_code"] == "AGENT_TASK_TIMED_OUT"
+        assert service.read_result(task_id, snapshot_id=snapshot)["text"] == "第二阶段"
+    finally:
+        await service.close()
+    reopened = make_service(tmp_path)
+    await reopened.start()
+    try:
+        assert reopened.get_task(task_id)["result"]["snapshot_id"] == snapshot
+        assert reopened.read_result(task_id, snapshot_id=snapshot)["text"] == "第二阶段"
+    finally:
+        await reopened.close()
+
+
+@pytest.mark.asyncio
+async def test_signed_snapshot_read_requires_owned_task_and_current_grant(tmp_path: Path) -> None:
+    import time
+
+    from serverfs_agent_bridge.core_grants import (
+        CoreGrant,
+        CoreGrantVerifier,
+        core_workdir_policy_digest,
+        sign_core_request,
+    )
+
+    service = make_service(tmp_path)
+    policy = service.policies.get("repo")
+    digest = core_workdir_policy_digest(policy)
+    secret_a, secret_b = bytes(range(32)), bytes(range(32, 64))
+    methods = frozenset({"task.get", "task.result.read"})
+    verifier = CoreGrantVerifier(
+        "bridge-test",
+        (
+            CoreGrant("alpha", "key-a", secret_a, (("repo", digest),), methods),
+            CoreGrant("beta", "key-b", secret_b, (("repo", digest),), methods),
+        ),
+        nonce_claim=service.store.claim_core_nonce,
+    )
+    server = BridgeProtocolServer(
+        service=service,
+        socket_path=tmp_path / "unused.sock",
+        v2_only=True,
+        core_grant_verifier=verifier,
+    )
+    task_id = "agt_owned_checkpoint"
+    service.store.create_task(
+        task_id=task_id, runtime="fake", workdir_alias="repo",
+        workdir_slot=1, relative_cwd="", profile="review",
+        continue_from_task_id=None, owner_core_id="alpha",
+    )
+    service.store.transition_task(task_id, TaskStatus.STARTING)
+    service.store.transition_task(task_id, TaskStatus.RUNNING)
+    snapshot = service.store.save_result_checkpoint(task_id, "owned checkpoint", max_bytes=100)
+    assert snapshot is not None
+
+    async def call(nonce: int, *, owner: bool, target: str = task_id,
+                   snapshot_id: str = snapshot.snapshot_id,
+                   revision: str = digest, method: str = "task.result.read"):
+        params = {"workdir": "repo", "task_id": target}
+        if method == "task.result.read":
+            params["snapshot_id"] = snapshot_id
+        unsigned = {
+            "protocol_version": 2, "bridge_id": "bridge-test",
+            "core_id": "alpha" if owner else "beta",
+            "key_id": "key-a" if owner else "key-b",
+            "request_id": f"request-{nonce}", "method": method, "params": params,
+            "policy_revision": revision, "issued_at": int(time.time()),
+            "nonce": f"{nonce:032x}",
+        }
+        request = {**unsigned, "signature": sign_core_request(
+            unsigned, secret_a if owner else secret_b)}
+        return await server._dispatch_raw(json.dumps(request).encode() + b"\n")
+
+    try:
+        allowed = await call(1, owner=True)
+        assert allowed["ok"] is True
+        assert allowed["result"]["text"] == "owned checkpoint"
+        assert allowed["result"]["snapshot_id"] == snapshot.snapshot_id
+        denied = await call(2, owner=False)
+        unknown = await call(3, owner=False, target="agt_unknown")
+        assert denied["error"] == unknown["error"]
+        assert denied["error"]["code"] == "CORE_TASK_NOT_FOUND"
+        assert (await call(4, owner=False, method="task.get"))["error"] == denied["error"]
+        assert (await call(5, owner=True, revision="0" * 64))["error"]["code"] == "CORE_NOT_AUTHORIZED"
+        assert (await call(6, owner=True, snapshot_id="res_stale"))["error"]["code"] == "AGENT_RESULT_SNAPSHOT_STALE"
+        assert (await call(1, owner=True))["error"]["code"] == "CORE_NOT_AUTHORIZED"
+    finally:
+        await service.close()
+
+
 class UnknownRecoveryAdapter(FakeAdapter):
     async def run_task(self, context: TaskContext) -> AdapterResult:
         await asyncio.Event().wait()
@@ -232,7 +465,10 @@ async def test_large_result_spool_exact_utf8_retrieval_and_protocol_dispatch(
         "size_bytes": len(expected),
         "sha256": hashlib.sha256(expected).hexdigest(),
         "retrievable": True,
+        "completeness": "complete",
+        "snapshot_id": task["result"]["snapshot_id"],
     }
+    assert task["result"]["snapshot_id"].startswith("res_final_")
     assert len(task["final_response"].encode("utf-8")) <= service.limits.result_preview_bytes
 
     reconstructed = bytearray()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -14,6 +15,7 @@ from ..errors import BridgeError
 from ..models import AgentProfile, ReconciliationStatus, RuntimeInfo, TaskRecord, TaskStatus
 from ..runtime_proxy import build_runtime_environment
 from .base import AdapterResult, AgentAdapter, ReconcileResult, TaskContext
+from .codex_identity import observe_codex_context, observe_codex_session
 from .codex_transport import (
     CONTROL_SOCKET_UNAVAILABLE_MESSAGE,
     LISTENER_UNAVAILABLE_MESSAGE,
@@ -144,6 +146,80 @@ class CodexAdapter(AgentAdapter):
         version = text.removeprefix("codex-cli ").strip() or None
         return self._runtime_info(available=True, version=version)
 
+    @property
+    def signed_v2_retry_supported(self) -> bool:
+        # Only the existing managed POSIX daemon has live acceptance.
+        return self.settings.enabled and not self._closed and self._linux_runtime is None
+
+    def _existing_identity_connection(self) -> CodexConnection | None:
+        if not self.settings.enabled or self._closed:
+            return None
+        if self._linux_runtime is not None:
+            return None
+        return self._new_unix_connection()
+
+    async def observe_submission_context(
+        self, *, cwd: Path, binding_key: bytes, required: bool
+    ) -> str | None:
+        # Existing unkeyed tasks retain their current path. Never start a
+        # provider solely to obtain identity at synchronous admission time.
+        if not required:
+            return None
+        connection = self._existing_identity_connection()
+        if connection is None:
+            return None
+        try:
+            async with asyncio.timeout(10):
+                await connection.connect()
+                return await observe_codex_context(
+                    connection, cwd=cwd, expected_home=self.settings.codex_home,
+                    use_proxy=self.settings.use_proxy, binding_key=binding_key,
+                )
+        except Exception:
+            return None
+        finally:
+            await connection.close()
+
+    async def _verify_bound_context(
+        self, connection: CodexConnection, context: TaskContext
+    ) -> None:
+        if context.verify_core_context is None:
+            return
+        if context.core_binding_key is None:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core provider identity is unavailable")
+        observed = await observe_codex_context(
+            connection, cwd=context.cwd, expected_home=self.settings.codex_home,
+            use_proxy=self.settings.use_proxy, binding_key=context.core_binding_key,
+        )
+        context.verify_core_context(observed)
+
+    async def verify_native_quiescence(self, task: TaskRecord, context: TaskContext) -> bool:
+        # The exact terminal turn can be safe for retention GC even though
+        # a future resume is not authorized (external exclusion is unproven).
+        if (
+            not task.native_session_id or not task.native_turn_id
+            or context.verify_core_context is None
+        ):
+            return False
+        connection = self._existing_identity_connection()
+        if connection is None:
+            return False
+        try:
+            async with asyncio.timeout(10):
+                await connection.connect()
+                await self._verify_bound_context(connection, context)
+                if not await observe_codex_session(
+                    connection, native_session_id=task.native_session_id,
+                    native_turn_id=task.native_turn_id, cwd=context.cwd,
+                ):
+                    return False
+                await self._verify_bound_context(connection, context)
+                return True
+        except Exception:
+            return False
+        finally:
+            await connection.close()
+
     async def list_models(self) -> dict[str, Any]:
         connection = await self._acquire_connection()
         try:
@@ -197,20 +273,47 @@ class CodexAdapter(AgentAdapter):
         return "running" if active is not None else None
 
     async def send_message(self, task_id: str, message: str) -> None:
+        await self._send_message(task_id, message)
+
+    async def send_message_authorized(
+        self, task_id: str, message: str, *, require_current_grant: Callable[[], None]
+    ) -> None:
+        await self._send_message(task_id, message, require_current_grant=require_current_grant)
+
+    async def _send_message(
+        self, task_id: str, message: str, *, require_current_grant: Callable[[], None] | None = None
+    ) -> None:
         active = self._active.get(task_id)
         if active is None:
             raise BridgeError("AGENT_TASK_NOT_ACTIVE", "Codex task is not active")
         await active.turn_ready.wait()
         if not active.turn_id:
             raise BridgeError("AGENT_TASK_NOT_ACTIVE", "Codex turn is no longer steerable")
-        await active.connection.request(
-            "turn/steer",
-            {
-                "threadId": active.thread_id,
-                "input": [{"type": "text", "text": message}],
-                "expectedTurnId": active.turn_id,
-            },
-        )
+        connection = active.connection
+        params = {
+            "threadId": active.thread_id,
+            "input": [{"type": "text", "text": message}],
+            "expectedTurnId": active.turn_id,
+        }
+        if require_current_grant is None:
+            await connection.request("turn/steer", params)
+            return
+
+        def admit_send() -> None:
+            require_current_grant()
+            if (
+                self._active.get(task_id) is not active
+                or task_id in self._cancel_requested
+                or active.turn_id != params["expectedTurnId"]
+                or active.thread_id != params["threadId"]
+                or active.connection is not connection
+            ):
+                raise BridgeError("AGENT_TASK_NOT_ACTIVE", "Codex turn is no longer steerable")
+
+        # The transport can await its send lock. Check again inside that lock,
+        # immediately before handing the frame to the WebSocket implementation.
+        admit_send()
+        await connection.request("turn/steer", params, before_send=admit_send)
 
     async def cancel(self, task_id: str) -> None:
         active = self._active.get(task_id)
@@ -283,35 +386,47 @@ class CodexAdapter(AgentAdapter):
                 detail="Codex returned a different or invalid thread",
             )
 
+        # Current app-server schema is a tagged object, while older peers
+        # may return the legacy string. Unknown shapes must never clear a guard.
         thread_status = thread.get("status")
+        if isinstance(thread_status, dict):
+            thread_status = thread_status.get("type")
         turns = thread.get("turns")
-        target_turn = None
-        if isinstance(turns, list) and task.native_turn_id:
-            for turn in turns:
-                if isinstance(turn, dict) and turn.get("id") == task.native_turn_id:
-                    target_turn = turn
-                    break
-
-        if thread_status == "active":
-            if isinstance(target_turn, dict) and target_turn.get("status") == "inProgress":
-                return ReconcileResult(
-                    status=ReconciliationStatus.UNKNOWN,
-                    provider_active=True,
-                    detail=(
-                        "exact Codex turn is still active; Bridge cannot safely resume "
-                        "event consumption"
-                    ),
-                )
+        if thread_status == "active" or (
+            isinstance(turns, list)
+            and any(isinstance(turn, dict) and turn.get("status") == "inProgress" for turn in turns)
+        ):
             return ReconcileResult(
                 status=ReconciliationStatus.UNKNOWN,
                 provider_active=True,
-                detail="Codex thread is active but exact turn ownership is not recoverable",
+                detail="Codex reports an active thread or turn; stop is not proven",
+            )
+
+        terminal_turns = ("completed", "failed", "interrupted")
+        if (
+            thread_status not in ("idle", "notLoaded")
+            or not isinstance(turns, list)
+            or any(
+                not isinstance(turn, dict)
+                or not isinstance(turn.get("id"), str)
+                or not turn["id"]
+                or turn.get("status") not in terminal_turns
+                for turn in turns
+            )
+            or (task.native_turn_id is not None and sum(
+                turn["id"] == task.native_turn_id for turn in turns
+            ) != 1)
+        ):
+            return ReconcileResult(
+                status=ReconciliationStatus.UNKNOWN,
+                provider_active=None,
+                detail="Codex thread or turn state is not proven quiescent",
             )
 
         return ReconcileResult(
             status=ReconciliationStatus.SESSION_RESUMABLE,
             provider_active=False,
-            detail="Codex thread is no longer active and remains resumable",
+            detail="Codex reports an idle or unloaded thread with terminal turns",
         )
 
     async def close(self) -> None:
@@ -365,11 +480,17 @@ class CodexAdapter(AgentAdapter):
             connection = await self._connect_with_optional_start()
             active.connection = connection
 
+            await self._verify_bound_context(connection, context)
+            # Strict real-provider continuation remains unavailable until
+            # external session exclusion is demonstrated.
+            if resume and context.verify_core_context is not None:
+                raise BridgeError("AGENT_SESSION_NOT_RESUMABLE", "native session exclusion is unproven")
             if resume:
                 active.thread_id = await self._resume_thread(connection, context)
             else:
                 active.thread_id = await self._start_thread(connection, context)
             await context.record_native_ids(active.thread_id, None)
+            await self._verify_bound_context(connection, context)
             active.turn_id = await self._start_turn(connection, context, active.thread_id)
             await context.record_native_ids(active.thread_id, active.turn_id)
             active.turn_ready.set()
@@ -499,6 +620,14 @@ class CodexAdapter(AgentAdapter):
                 continue
             if method == "item/completed":
                 self._capture_final_message(active, params)
+                item = params.get("item")
+                if (
+                    isinstance(item, dict)
+                    and item.get("type") == "agentMessage"
+                    and isinstance(item.get("text"), str)
+                    and active.context.publish_checkpoint is not None
+                ):
+                    await active.context.publish_checkpoint(item["text"])
                 await self._emit_item_event(active, "item.completed", params)
                 continue
             if method == "error":

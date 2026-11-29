@@ -364,6 +364,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                 "WORKDIR_01_AGENT_RUNTIMES": "codex",
                 "WORKDIR_01_REPO_OPS_ENABLED": "true",
             }
+            env["SERVERFS_OTEL_METRICS_ENABLED"] = "true" if alias == "Alpha" else "false"
             for slot in range(2, 17):
                 env[f"WORKDIR_{slot:02d}_PATH"] = str(disabled)
             for slot, (name, target, agent, repo) in extra_workdirs.items():
@@ -459,6 +460,27 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
             )
             pytest.fail("HTTP readiness failed: " + (logs.stdout + logs.stderr)[-3000:])
 
+        async def assert_metrics(core):
+            container = (await compose(core, "ps", "-q", "serverfs-mcp")).stdout.strip()
+            assert container
+            await asyncio.to_thread(
+                run,
+                core,
+                [
+                    *daemon,
+                    "exec",
+                    container,
+                    "python",
+                    "-I",
+                    "-B",
+                    "-c",
+                    "import sys; from pathlib import Path; "
+                    "entries=Path('/proc/1/environ').read_bytes().split(b'\\0'); "
+                    "assert ('SERVERFS_OTEL_METRICS_ENABLED='+sys.argv[1]).encode() in entries",
+                    core["env"]["SERVERFS_OTEL_METRICS_ENABLED"],
+                ],
+            )
+
         async def core_identity(core):
             container = (await compose(core, "ps", "-q", "serverfs-mcp")).stdout.strip()
             assert container
@@ -552,6 +574,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                         f"127.0.0.1:{core['port']}"
                     ), ("Docker did not publish the requested loopback endpoint", published.stderr)
                     await ready(core)
+                    await assert_metrics(core)
                     assert await asyncio.to_thread(_http_status, core["port"], "invalid") == 401
                     assert {"submit_agent_task", "inspect_repo"} <= await call(core, "tools/list")
                     await read(core)
@@ -759,6 +782,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                 before = (socket_dir / "bridge.sock").stat()
                 await compose(first, "restart", "--timeout", "3", "serverfs-mcp")
                 await ready(first)
+                await assert_metrics(first)
                 after = (socket_dir / "bridge.sock").stat()
                 assert (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino)
                 await lookup(first, task_ids[0])
@@ -766,6 +790,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                     await lookup(first, extra_task)
                 if core_count == 2:
                     assert await core_identity(cores[1]) == other_identity
+                    await assert_metrics(cores[1])
                     await lookup(cores[1], task_ids[1])
 
                 # Stop the Bridge listener; files work, Agent and Repo Ops fail closed.
@@ -783,6 +808,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                 # Core can also restart while the Bridge is absent, retaining the v2 grant.
                 await compose(first, "restart", "--timeout", "3", "serverfs-mcp")
                 await ready(first)
+                await assert_metrics(first)
                 await read(first)
                 assert (await call(first, "get_agent_task", {"task_id": task_ids[0]})).is_error
                 identities[0] = await core_identity(first)
@@ -792,6 +818,7 @@ def test_docker_core_with_host_v2_bridge(core_count: int, repo_full: bool, monke
                 for core, task_id, identity in zip(cores, task_ids, identities, strict=True):
                     await lookup(core, task_id)
                     assert await core_identity(core) == identity
+                    await assert_metrics(core)
                 if extra_task is not None:
                     await lookup(first, extra_task)
             finally:

@@ -102,6 +102,23 @@ def _stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return identity, home, config, env, default, workspace, root, result
 
 
+@pytest.mark.parametrize("raw,expected", [("true", "true"), ("mistyped", "false")])
+def test_owned_core_stages_metrics_opt_in_without_bridge_env(tmp_path, monkeypatch, raw, expected):
+    if not BRIDGE_PYTHON.is_file():
+        pytest.skip("Bridge Python environment is unavailable")
+    identity, home, config, env, default, _workspace = _inputs(tmp_path, monkeypatch)
+    env.write_text(env.read_text() + f"SERVERFS_OTEL_METRICS_ENABLED={raw}\n")
+    darwin_instance_owned_runtime.stage_owned_core_bridge(
+        identity, config, env, PORT, "synthetic.test", tmp_path / "fake-template",
+        BRIDGE_PYTHON, home=home, default_bridge_config=default,
+    )
+    root = instance_service_home(identity, home=home)
+    snapshot = json.loads((root / "http-origin-environment.json").read_text())
+    assert snapshot["SERVERFS_OTEL_METRICS_ENABLED"] == expected
+    doc = json.loads((root / "services.json").read_text())
+    assert doc["services"]["agent-bridge"]["environment_file"] is None
+
+
 def test_owned_staging_is_private_and_unregistered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

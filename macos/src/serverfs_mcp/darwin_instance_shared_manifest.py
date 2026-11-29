@@ -36,6 +36,7 @@ _HTTP_AUTH_KEYS = frozenset(
         "SERVERFS_OAUTH_INTROSPECTION_URL",
         "SERVERFS_OAUTH_INTROSPECTION_SECRET",
         "SERVERFS_OAUTH_INTROSPECTION_TIMEOUT_SECONDS",
+        "SERVERFS_OTEL_METRICS_ENABLED",
     }
 )
 
@@ -245,6 +246,7 @@ def _resolve_manifest(
         set(snapshot)
         - (_HTTP_AUTH_KEYS | {INSTANCE_ENV, "SERVERFS_DATA_HOME", "SERVERFS_FILE_INGRESS_ENABLED"})
         or any(not isinstance(value, str) for value in snapshot.values())
+        or snapshot.get("SERVERFS_OTEL_METRICS_ENABLED", "false") not in {"true", "false"}
         or snapshot.get(INSTANCE_ENV) != identity.instance_id
         or snapshot.get("SERVERFS_DATA_HOME") != str(root / "data")
         or snapshot.get("SERVERFS_FILE_INGRESS_ENABLED") != "false"

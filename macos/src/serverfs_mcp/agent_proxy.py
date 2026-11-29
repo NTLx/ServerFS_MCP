@@ -76,6 +76,8 @@ SCRUBBED_ENV_PREFIXES: tuple[str, ...] = (
     "OPENAI_",
     "SERVERFS_PROXY_",
     "SERVERFS_AGENT_",
+    "SERVERFS_HTTP_",
+    "SERVERFS_OAUTH_",
 )
 
 #: The subset that must additionally be absent from a *provider child*. The full scrubbed set is
@@ -84,6 +86,8 @@ SCRUBBED_ENV_PREFIXES: tuple[str, ...] = (
 CHILD_SCRUBBED_PREFIXES: tuple[str, ...] = (
     "SERVERFS_PROXY_",
     "SERVERFS_AGENT_",
+    "SERVERFS_HTTP_",
+    "SERVERFS_OAUTH_",
 )
 
 #: Accepted schemes. SOCKS5 is out of scope by §7.1, and an https:// endpoint is accepted because a

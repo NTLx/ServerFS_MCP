@@ -60,6 +60,7 @@ _HTTP_ORIGIN_ENV_KEYS = frozenset(
         "SERVERFS_OAUTH_INTROSPECTION_URL",
         "SERVERFS_OAUTH_INTROSPECTION_SECRET",
         "SERVERFS_OAUTH_INTROSPECTION_TIMEOUT_SECONDS",
+        "SERVERFS_OTEL_METRICS_ENABLED",
     }
 )
 _HTTP_ORIGIN_ENV_SNAPSHOT = "http-origin-environment.json"
@@ -1257,7 +1258,16 @@ def _validated_http_origin_environment(env: dict[str, str], hostname: str) -> di
         raise DarwinServiceError("OAuth requires SERVERFS_OAUTH_INTROSPECTION_SECRET")
     if "SERVERFS_HTTP_API_KEY" in env and oauth:
         raise DarwinServiceError("HTTP API Key and OAuth cannot be combined")
-    return dict(env)
+    snapshot = dict(env)
+    if "SERVERFS_OTEL_METRICS_ENABLED" in snapshot:
+        if not isinstance(snapshot["SERVERFS_OTEL_METRICS_ENABLED"], str):
+            raise DarwinServiceError("HTTP origin metrics configuration is invalid")
+        snapshot["SERVERFS_OTEL_METRICS_ENABLED"] = (
+            "true"
+            if snapshot["SERVERFS_OTEL_METRICS_ENABLED"].strip().lower() in {"1", "true", "yes", "on"}
+            else "false"
+        )
+    return snapshot
 
 
 def _loopback_port_available(port: int) -> bool:

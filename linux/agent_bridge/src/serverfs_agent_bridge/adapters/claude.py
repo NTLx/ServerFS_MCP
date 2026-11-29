@@ -481,6 +481,18 @@ class ClaudeAdapter(AgentAdapter):
         active: _ActiveClaudeTask,
         message: AssistantMessage,
     ) -> None:
+        if (
+            getattr(message, "parent_tool_use_id", False) is None
+            and getattr(message, "error", None) is None
+            and active.context.publish_checkpoint is not None
+        ):
+            # Only a complete top-level assistant message. Do not persist
+            # stream fragments, reasoning blocks, tool inputs, or subagents.
+            text = "\n".join(
+                block.text for block in message.content if isinstance(block, TextBlock)
+            )
+            if text:
+                await active.context.publish_checkpoint(text)
         for block in message.content:
             if isinstance(block, TextBlock):
                 active.latest_text = block.text

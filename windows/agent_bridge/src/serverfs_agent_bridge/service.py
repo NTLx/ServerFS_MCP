@@ -5,15 +5,21 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
+import sqlite3
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .adapters.base import AgentAdapter, ReconcileResult, TaskContext
-from .approval_scope import outside_workdir_write
+from .approval_scope import (
+    TASK_READONLY_DECISIONS,
+    outside_workdir_write,
+    strip_unverified_readonly_consent,
+)
 from .diagnostics import DiagnosticOperation, DiagnosticRecorder
 from .errors import BridgeError
 from .lease_identity import NO_LEGACY_SLOT
@@ -27,6 +33,7 @@ from .models import (
     ReconciliationStatus,
     RequestKind,
     RequestStatus,
+    TaskRecord,
     TaskStatus,
 )
 from .observability import BridgeObservationMetrics, normalize_runtime_family
@@ -34,12 +41,24 @@ from .policy import PolicyRegistry, redact_host_path
 from .preflight import TaskPreflight
 from .recovery import ActiveGuardManager
 from .repo_ops import RepoCleanupUnproven, RepoOpsRunner
-from .result_spool import ResultSpool, utf8_prefix
+from .result_spool import ResultMetadata, ResultSpool, utf8_prefix
 from .store import TaskStore
+from .submission_identity import (
+    CoreExecutionIdentity,
+    CoreRetryKey,
+    measure_execution_identity,
+    measure_root_identity,
+)
 from .util import is_expired, new_id, seconds_until, utc_after, utc_before
 
 _PROVIDER_CANCEL_TIMEOUT_SECONDS = 10.0
 _MAX_MODEL_ID_BYTES = 512
+_CHECKPOINT_PRIVATE_RE = re.compile(
+    r"(?i)\b(?:authorization|cookie|api[_-]?key|token|password|passwd|secret|credential|"
+    r"private[_-]?key)\b[\"']?\s*[:=]|\bBearer\s+\S|"
+    r"--?(?:api[-_]?key|token|password|passwd|secret)\s+|-----BEGIN [^-]*PRIVATE KEY-----"
+)
+_CHECKPOINT_PATH_RE = re.compile(r"(?<![\w:/\\])(?:/[^\s/]|[A-Za-z]:[\\/]|\\\\)")
 
 
 @dataclass(frozen=True)
@@ -315,6 +334,7 @@ class BridgeService:
         action: str,
         path: str | None,
         release_tag: str | None = None,
+        require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         if self._closed:
             raise BridgeError("BRIDGE_CLOSED", "bridge is closed")
@@ -325,7 +345,9 @@ class BridgeService:
         # Every executable action takes the exclusive writer lease, even when the operator
         # declares it logically read-only. This closes the integrity-check/exec TOCTOU window
         # against concurrent ServerFS or Agent writers and preserves read-only workdir semantics.
-        async with self._repo_write_lease(policy):
+        async with self._repo_write_lease(
+            policy, require_current_core_grant=require_current_core_grant
+        ):
             if release_tag is not None:
                 return await self.repo_ops.run_action(
                     policy, action_name=action, path=path, release_tag=release_tag
@@ -338,22 +360,31 @@ class BridgeService:
         workdir: str,
         paths: list[str],
         message: str,
+        require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         if self._closed:
             raise BridgeError("BRIDGE_CLOSED", "bridge is closed")
         policy = self.policies.get(workdir)
-        async with self._repo_write_lease(policy):
+        async with self._repo_write_lease(
+            policy, require_current_core_grant=require_current_core_grant
+        ):
             return await self.repo_ops.commit(policy, paths=paths, message=message)
 
-    async def push_repo(self, *, workdir: str) -> dict[str, Any]:
+    async def push_repo(
+        self, *, workdir: str, require_current_core_grant: Callable[[], None] | None = None
+    ) -> dict[str, Any]:
         if self._closed:
             raise BridgeError("BRIDGE_CLOSED", "bridge is closed")
         policy = self.policies.get(workdir)
-        async with self._repo_write_lease(policy):
+        async with self._repo_write_lease(
+            policy, require_current_core_grant=require_current_core_grant
+        ):
             return await self.repo_ops.push(policy)
 
     @asynccontextmanager
-    async def _repo_write_lease(self, policy) -> AsyncIterator[None]:
+    async def _repo_write_lease(
+        self, policy, *, require_current_core_grant: Callable[[], None] | None = None
+    ) -> AsyncIterator[None]:
         if not policy.repo_ops_enabled:
             raise BridgeError("REPO_OPS_DISABLED", "Repo Ops is disabled for this workdir")
         if policy.read_only:
@@ -372,6 +403,10 @@ class BridgeService:
         await self._reconcile_guard(policy.lease_id)
         lease = self.lease_manager.acquire_exclusive(policy.lease_id)
         try:
+            # Recovery can await a provider. Recheck signed admission before
+            # handing the exclusive lease to an executable Repo Ops action.
+            if require_current_core_grant is not None:
+                require_current_core_grant()
             yield
         except RepoCleanupUnproven:
             self._repo_cleanup_leases.append(lease)
@@ -382,9 +417,11 @@ class BridgeService:
         else:
             lease.release()
 
-    async def list_runtimes(self) -> dict[str, Any]:
+    async def list_runtimes(self, *, allowed: frozenset[str] | None = None) -> dict[str, Any]:
         runtimes = []
         for name in sorted(self.adapters):
+            if allowed is not None and name not in allowed:
+                continue
             try:
                 info = await self.adapters[name].probe()
             except Exception:
@@ -497,6 +534,72 @@ class BridgeService:
             result["model_advice"] = {"status": "unavailable", "automatic": False}
         return result
 
+    async def _verify_core_continuation(
+        self, adapter: AgentAdapter, task: TaskRecord, *, cwd: Path
+    ) -> bool:
+        try:
+            async with asyncio.timeout(_PROVIDER_CANCEL_TIMEOUT_SECONDS):
+                return await adapter.verify_native_continuation(task, cwd=cwd) is True
+        except Exception:
+            return False
+
+    async def _verify_core_quiescence(
+        self, adapter: AgentAdapter, task: TaskRecord, context: TaskContext
+    ) -> bool:
+        try:
+            async with asyncio.timeout(_PROVIDER_CANCEL_TIMEOUT_SECONDS):
+                return await adapter.verify_native_quiescence(task, context) is True
+        except Exception:
+            return False
+
+    async def _observe_provider_context(
+        self, adapter: AgentAdapter, *, cwd: Path, required: bool
+    ) -> str | None:
+        try:
+            async with asyncio.timeout(10):
+                return await adapter.observe_submission_context(
+                    cwd=cwd, binding_key=self.store.provider_binding_key(), required=required
+                )
+        except Exception as exc:
+            raise BridgeError(
+                "CORE_NOT_AUTHORIZED", "Core provider identity is unavailable"
+            ) from exc
+
+    def _measure_core_execution(
+        self,
+        *,
+        runtime: str,
+        workdir: str,
+        profile: str,
+        path: str,
+        adapter: AgentAdapter,
+        expected_cwd: Path,
+        policy_revision: str,
+        digest: str | None,
+    ) -> CoreExecutionIdentity | None:
+        from .core_grants import core_workdir_policy_digest
+
+        policy, cwd = self.policies.authorize(
+            workdir=workdir, runtime=runtime, profile=profile, relative_cwd=path
+        )
+        if (
+            cwd != expected_cwd
+            or self.adapters.get(runtime) is not adapter
+            or core_workdir_policy_digest(policy) != policy_revision
+        ):
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        if digest is None:
+            return None
+        return measure_execution_identity(
+            policy=policy,
+            cwd=cwd,
+            relative_cwd=path,
+            runtime=runtime,
+            profile=profile,
+            provider_digest=digest,
+            policy_revision=policy_revision,
+        )
+
     async def submit_task(
         self,
         *,
@@ -510,6 +613,8 @@ class BridgeService:
         correlation_id: str | None = None,
         idempotency_key: str | None = None,
         owner_core_id: str | None = None,
+        owner_policy_revision: str | None = None,
+        require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         if self._closed:
             raise BridgeError("BRIDGE_CLOSED", "bridge is closed")
@@ -535,14 +640,19 @@ class BridgeService:
                 raise BridgeError(
                     "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
                 ) from exc
-        if owner_core_id is not None and (
-            continue_from_task_id is not None or idempotency_key is not None
+        if owner_policy_revision is not None and owner_core_id is None:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        if require_current_core_grant is not None and owner_core_id is None:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        core_retry_key = idempotency_key if owner_core_id is not None else None
+        if (
+            owner_core_id is not None
+            and (continue_from_task_id is not None or core_retry_key is not None)
+            and owner_policy_revision is None
         ):
-            raise BridgeError(
-                "CORE_NOT_AUTHORIZED",
-                "v2 task submission does not allow continuation or idempotency",
-            )
-        self._gc_retained()
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        if owner_core_id is None:
+            self._gc_retained()
         if len(prompt.encode("utf-8")) > self.limits.max_prompt_bytes:
             raise BridgeError("AGENT_PROMPT_TOO_LARGE", "agent prompt exceeds configured limit")
         try:
@@ -560,7 +670,7 @@ class BridgeService:
             continue_from_task_id=continue_from_task_id,
             correlation_id=correlation_id,
         )
-        if idempotency_key is not None:
+        if owner_core_id is None and idempotency_key is not None:
             existing = self.store.get_task_by_idempotency_key(idempotency_key)
             if existing is not None:
                 return _idempotent_submission_result(existing, request_fingerprint)
@@ -573,7 +683,7 @@ class BridgeService:
         )
 
         continue_native_session_id = None
-        if continue_from_task_id is not None:
+        if owner_core_id is None and continue_from_task_id is not None:
             prior = self.store.get_task(continue_from_task_id)
             if prior.runtime != runtime or prior.workdir_alias != workdir:
                 raise BridgeError(
@@ -595,7 +705,11 @@ class BridgeService:
                 )
             continue_native_session_id = prior.native_session_id
 
-        if continue_from_task_id is not None and TaskStatus(prior.status) not in TERMINAL_STATUSES:
+        if (
+            owner_core_id is None
+            and continue_from_task_id is not None
+            and TaskStatus(prior.status) not in TERMINAL_STATUSES
+        ):
             raise BridgeError(
                 "AGENT_SESSION_NOT_RESUMABLE",
                 "continuation requires a completed prior task",
@@ -604,6 +718,98 @@ class BridgeService:
         adapter = self.adapters.get(runtime)
         if adapter is None:
             raise BridgeError("AGENT_RUNTIME_UNAVAILABLE", f"runtime is unavailable: {runtime}")
+        core_execution = None
+        core_resume: TaskRecord | None = None
+
+        observed_digest: str | None = None
+        evidence_required = core_retry_key is not None or continue_from_task_id is not None
+
+        def measure_current() -> CoreExecutionIdentity | None:
+            if owner_core_id is None or owner_policy_revision is None:
+                return None
+            return self._measure_core_execution(
+                runtime=runtime,
+                workdir=workdir,
+                profile=requested_profile.value,
+                path=normalized_path,
+                adapter=adapter,
+                expected_cwd=cwd,
+                policy_revision=owner_policy_revision,
+                digest=observed_digest,
+            )
+
+        def require_current() -> None:
+            # RPC-only process-local authorization, never a request parameter.
+            if require_current_core_grant is not None:
+                require_current_core_grant()
+
+        async def refresh_identity() -> CoreExecutionIdentity | None:
+            nonlocal observed_digest
+            if owner_core_id is not None and owner_policy_revision is not None:
+                observed_digest = await self._observe_provider_context(
+                    adapter, cwd=cwd, required=evidence_required
+                )
+            require_current()
+            return measure_current()
+
+        def revalidate() -> None:
+            require_current()
+            if owner_core_id is not None and measure_current() != core_execution:
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core execution identity changed")
+
+        async def refresh_and_revalidate() -> None:
+            if await refresh_identity() != core_execution:
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core execution identity changed")
+
+        def lookup_retry() -> dict[str, Any] | None:
+            if core_retry_key is None:
+                return None
+            if core_execution is None or owner_core_id is None:
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core provider identity is unavailable")
+            existing = self.store.get_core_retry(
+                core_id=owner_core_id,
+                workdir_alias=workdir,
+                identity=core_execution,
+                key=core_retry_key,
+                request_fingerprint=request_fingerprint,
+            )
+            if existing is None:
+                return None
+            result = _idempotent_submission_result(existing, request_fingerprint)
+            result["idempotency_key"] = core_retry_key
+            return result
+
+        if owner_core_id is not None:
+            core_execution = await refresh_identity()
+            if continue_from_task_id is not None and core_execution is None:
+                self.store.require_core_execution(
+                    continue_from_task_id,
+                    core_id=owner_core_id,
+                    workdir_alias=workdir,
+                    root_digest=measure_root_identity(policy.host_path),
+                )
+                raise BridgeError(
+                    "AGENT_SESSION_NOT_RESUMABLE", "native session provenance is unavailable"
+                )
+            existing_retry = lookup_retry()
+            if existing_retry is not None:
+                return existing_retry
+            if core_retry_key is not None:
+                retry_now = self.store.observe_core_retry_time()
+                CoreRetryKey.parse(core_retry_key, now=retry_now).validate_new(
+                    now=retry_now, retention_seconds=self.limits.retention_seconds
+                )
+            # Retry lookup precedes predecessor eligibility: a retained matching
+            # continuation claim must survive later changes to its old head.
+            if continue_from_task_id is not None:
+                core_resume = self.store.get_core_continuation(
+                    continue_from_task_id,
+                    core_id=owner_core_id,
+                    workdir_alias=workdir,
+                    identity=core_execution,
+                )
+                continue_native_session_id = core_resume.native_session_id
+            self._gc_retained()
         try:
             runtime_info = await adapter.probe()
         except Exception:
@@ -657,10 +863,27 @@ class BridgeService:
         )
 
         async with self._submit_lock:
-            if idempotency_key is not None:
+            await refresh_and_revalidate()
+            existing_retry = lookup_retry()
+            if existing_retry is not None:
+                return existing_retry
+            if owner_core_id is None and idempotency_key is not None:
                 existing = self.store.get_task_by_idempotency_key(idempotency_key)
                 if existing is not None:
                     return _idempotent_submission_result(existing, request_fingerprint)
+
+            if core_resume is not None:
+                if core_resume.task_id in self._background:
+                    raise BridgeError(
+                        "AGENT_SESSION_NOT_RESUMABLE", "native session is still active"
+                    )
+                proven = await self._verify_core_continuation(adapter, core_resume, cwd=cwd)
+                require_current()
+                if proven is not True or not self.store.mark_core_session_quiescent(core_resume):
+                    raise BridgeError(
+                        "AGENT_SESSION_NOT_RESUMABLE", "native session stop is unproven"
+                    )
+                await refresh_and_revalidate()
 
             staging = self._diagnostic_call("stage_submission")
 
@@ -701,6 +924,7 @@ class BridgeService:
 
             task_id = new_id("agt")
             try:
+                revalidate()
                 task = self.store.create_task(
                     task_id=task_id,
                     runtime=runtime,
@@ -712,12 +936,18 @@ class BridgeService:
                     deadline_at=deadline_at,
                     continue_from_task_id=continue_from_task_id,
                     correlation_id=correlation_id,
-                    idempotency_key=idempotency_key,
+                    idempotency_key=idempotency_key if owner_core_id is None else None,
                     request_fingerprint=request_fingerprint,
                     manifest_json=manifest_json,
                     manifest_sha256=manifest_sha256,
                     max_active_tasks=self.limits.max_active_tasks,
                     owner_core_id=owner_core_id,
+                    core_execution=core_execution,
+                    core_retry_key=core_retry_key,
+                    retry_retention_seconds=(
+                        self.limits.retention_seconds if core_retry_key is not None else None
+                    ),
+                    core_resume=core_resume,
                 )
                 self._diagnostic_queued_at[task_id] = time.perf_counter()
                 admitted = self._diagnostic_call(
@@ -755,10 +985,13 @@ class BridgeService:
                         prompt=prompt,
                         requested_model=requested_model,
                         continue_native_session_id=continue_native_session_id,
+                        core_execution=core_execution,
+                        owner_policy_revision=owner_policy_revision,
+                        core_resume=core_resume,
                     ),
                     name=f"serverfs-agent-{task_id}",
                 )
-            except Exception:
+            except Exception as exc:
                 self._leases.pop(task_id, None)
                 if guard_created:
                     self.guard_manager.remove(lease_id=policy.lease_id, task_id=task_id)
@@ -771,6 +1004,15 @@ class BridgeService:
                         error_code="BRIDGE_SCHEDULING_FAILED",
                         error_message="bridge could not schedule the task",
                     )
+                elif (
+                    core_retry_key is not None
+                    and isinstance(exc, BridgeError)
+                    and exc.code == "AGENT_IDEMPOTENCY_CONFLICT"
+                ):
+                    await refresh_and_revalidate()
+                    existing_retry = lookup_retry()
+                    if existing_retry is not None:
+                        return existing_retry
                 raise
             self._background[task_id] = background
             background.add_done_callback(
@@ -848,11 +1090,13 @@ class BridgeService:
                 continue
             if guard is not None and guard.payload.get("task_id") == task.task_id:
                 continue
-            if task.result_storage == "spool":
-                try:
-                    self.result_spool.delete(task.task_id)
-                except BridgeError:
-                    continue
+            # A final spool may have been published before a failed or
+            # interrupted terminal transaction. It belongs to this expired
+            # task even when the retained result is inline or partial.
+            try:
+                self.result_spool.delete(task.task_id)
+            except BridgeError:
+                continue
             deleted += self.store.delete_tasks([task.task_id])
         return deleted
 
@@ -1120,11 +1364,55 @@ class BridgeService:
             "size_bytes": size_bytes,
             "sha256": result_sha256,
             "retrievable": storage == "spool",
+            "completeness": "none",
+            "snapshot_id": None,
         }
+        final_id = _final_snapshot_id(task.task_id, size_bytes, result_sha256)
+        if task.status == TaskStatus.SUCCEEDED.value and final_id is not None:
+            result["result"].update(completeness="complete", snapshot_id=final_id)
+        elif task.status != TaskStatus.SUCCEEDED.value:
+            checkpoint = self.store.get_result_checkpoint(
+                task_id, max_bytes=self.limits.max_spooled_result_bytes
+            )
+            if checkpoint is not None:
+                result["result"] = {
+                    "storage": "inline",
+                    "size_bytes": checkpoint.size_bytes,
+                    "sha256": checkpoint.sha256,
+                    "retrievable": True,
+                    "completeness": "partial",
+                    "snapshot_id": checkpoint.snapshot_id,
+                    "checkpoint_seq": checkpoint.checkpoint_seq,
+                    "checkpoint_at": checkpoint.checkpoint_at,
+                    "checkpoint_truncated": checkpoint.truncated,
+                }
         pending_id = result.get("pending_request_id")
         if pending_id:
-            result["pending_request"] = self.store.get_request(pending_id).to_dict()
+            pending = self.store.get_request(pending_id).to_dict()
+            if pending["kind"] == RequestKind.APPROVAL.value:
+                pending["payload"] = strip_unverified_readonly_consent(pending["payload"])
+            result["pending_request"] = pending
         return result
+
+    def _current_core_root(self, workdir: str) -> str:
+        """A missing/unmeasurable root cannot match any new identity-bound task.
+
+        Historical owner-only tasks retain their original compatibility semantics.
+        """
+        try:
+            return measure_root_identity(self.policies.get(workdir).host_path)
+        except BridgeError:
+            return "unavailable"
+
+    def require_current_core_task_owner(
+        self, task_id: str, *, core_id: str, workdir_alias: str
+    ) -> None:
+        self.store.require_core_task_owner(
+            task_id,
+            core_id=core_id,
+            workdir_alias=workdir_alias,
+            root_digest=self._current_core_root(workdir_alias),
+        )
 
     def list_tasks(
         self,
@@ -1149,6 +1437,7 @@ class BridgeService:
             policy_revision=policy_revision,
             grant_key_id=grant_key_id,
             cursor=cursor,
+            root_digest=self._current_core_root(workdir),
         )
         return page
 
@@ -1180,25 +1469,52 @@ class BridgeService:
         *,
         offset_bytes: int = 0,
         max_bytes: int = 65_536,
+        snapshot_id: str | None = None,
     ) -> dict[str, object]:
         _require_identifier(task_id, "task_id")
+        if snapshot_id is not None:
+            _require_identifier(snapshot_id, "snapshot_id")
         task = self.store.get_task(task_id)
-        if task.result_storage != "spool":
+        if type(max_bytes) is not int or not 1 <= max_bytes <= self.limits.max_result_chunk_bytes:
+            raise BridgeError(
+                "INVALID_RESULT_LIMIT",
+                f"max_bytes must be between 1 and {self.limits.max_result_chunk_bytes}",
+            )
+        if task.status != TaskStatus.SUCCEEDED.value:
+            checkpoint = self.store.get_result_checkpoint(
+                task_id, max_bytes=self.limits.max_spooled_result_bytes
+            )
+            if checkpoint is not None:
+                chunk = checkpoint.read_chunk(
+                    offset_bytes=offset_bytes, max_bytes=max_bytes, snapshot_id=snapshot_id
+                )
+                chunk["correlation_id"] = task.correlation_id
+                return chunk
+        final_id = (
+            _final_snapshot_id(task_id, task.result_size_bytes, task.result_sha256)
+            if task.status == TaskStatus.SUCCEEDED.value
+            else None
+        )
+        if snapshot_id is not None and snapshot_id != final_id:
+            raise BridgeError("AGENT_RESULT_SNAPSHOT_STALE", "result snapshot changed")
+        if task.result_storage != "spool" or final_id is None:
             raise BridgeError(
                 "AGENT_RESULT_NOT_RETRIEVABLE",
                 "task result is not stored in the result spool",
             )
-        if max_bytes > self.limits.max_result_chunk_bytes:
-            raise BridgeError(
-                "INVALID_RESULT_LIMIT",
-                f"max_bytes must not exceed {self.limits.max_result_chunk_bytes}",
-            )
+        if not 0 <= task.result_size_bytes <= self.limits.max_spooled_result_bytes:
+            raise BridgeError("AGENT_RESULT_STORAGE_ERROR", "result spool exceeds configured limit")
         chunk = self.result_spool.read_chunk(
             task_id,
             offset_bytes=offset_bytes,
             max_bytes=max_bytes,
+            expected_metadata=ResultMetadata(task.result_size_bytes, task.result_sha256),
         )
-        chunk["correlation_id"] = task.correlation_id
+        chunk.update(
+            correlation_id=task.correlation_id,
+            snapshot_id=final_id,
+            completeness="complete",
+        )
         return chunk
 
     def read_events(
@@ -1277,7 +1593,22 @@ class BridgeService:
     ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         _require_identifier(request_id, "request_id")
-        request = self.store.get_request(request_id)
+        if isinstance(decision, str) and decision in TASK_READONLY_DECISIONS:
+            # No current native adapter has an accepted confined-read path.
+            # A reserved decision must never resolve an ordinary approval or
+            # be forwarded as an unbounded provider permission update.
+            self.store.get_task(task_id)
+            self.store.get_request_for_task(task_id, request_id)
+            if option_id is not None or granted_permission_ids is not None:
+                raise BridgeError(
+                    "INVALID_APPROVAL_DECISION", "read-only consent cannot select provider options"
+                )
+            if decision == "revoke_task_readonly":
+                raise BridgeError("REQUEST_NOT_FOUND", "read-only consent grant is not available")
+            raise BridgeError(
+                "INVALID_APPROVAL_DECISION", "bounded read-only consent is not offered"
+            )
+        request = self.store.get_request_for_task(task_id, request_id)
         if request.status != RequestStatus.PENDING.value:
             code = (
                 "REQUEST_ALREADY_RESOLVED"
@@ -1335,7 +1666,8 @@ class BridgeService:
                     "INVALID_APPROVAL_DECISION", "unsupported approval decision"
                 ) from exc
 
-            available = set(request.payload.get("available_decisions", []))
+            public_payload = strip_unverified_readonly_consent(request.payload)
+            available = set(public_payload.get("available_decisions", []))
             if available and normalized.value not in available:
                 raise BridgeError(
                     "INVALID_APPROVAL_DECISION",
@@ -1385,7 +1717,7 @@ class BridgeService:
     ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         _require_identifier(request_id, "request_id")
-        request = self.store.get_request(request_id)
+        request = self.store.get_request_for_task(task_id, request_id)
         if request.status != RequestStatus.PENDING.value:
             code = (
                 "REQUEST_ALREADY_RESOLVED"
@@ -1419,7 +1751,13 @@ class BridgeService:
             "correlation_id": task.correlation_id,
         }
 
-    async def send_message(self, *, task_id: str, message: str) -> dict[str, Any]:
+    async def send_message(
+        self,
+        *,
+        task_id: str,
+        message: str,
+        require_current_core_grant: Callable[[], None] | None = None,
+    ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         if not isinstance(message, str):
             raise BridgeError("INVALID_REQUEST", "message must be a string")
@@ -1436,7 +1774,25 @@ class BridgeService:
         adapter = self.adapters.get(task.runtime)
         if adapter is None:
             raise BridgeError("AGENT_RUNTIME_UNAVAILABLE", "runtime is unavailable")
-        await adapter.send_message(task_id, message)
+        if require_current_core_grant is None:
+            await adapter.send_message(task_id, message)
+        else:
+
+            def require_active_grant() -> None:
+                require_current_core_grant()
+                current = self.store.get_task(task_id)
+                if (
+                    TaskStatus(current.status) in TERMINAL_STATUSES
+                    or TaskStatus(current.status) is TaskStatus.QUEUED
+                    or current.runtime != task.runtime
+                    or self.adapters.get(current.runtime) is not adapter
+                ):
+                    raise BridgeError("AGENT_TASK_NOT_ACTIVE", "task is no longer steerable")
+
+            require_active_grant()
+            await adapter.send_message_authorized(
+                task_id, message, require_current_grant=require_active_grant
+            )
         self._try_append_event(
             task_id,
             "user.message",
@@ -1448,9 +1804,15 @@ class BridgeService:
             "correlation_id": task.correlation_id,
         }
 
-    async def cancel_task(self, task_id: str) -> dict[str, Any]:
+    async def cancel_task(
+        self, task_id: str, *, require_current_core_grant: Callable[[], None] | None = None
+    ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         async with self._cancel_lock:
+            # A signed request may have waited for another cancellation. Check
+            # admission again before returning retained state or committing cancellation.
+            if require_current_core_grant is not None:
+                require_current_core_grant()
             task = self.store.get_task(task_id)
             status = TaskStatus(task.status)
             if status in TERMINAL_STATUSES:
@@ -1498,6 +1860,9 @@ class BridgeService:
         prompt: str,
         requested_model: str | None,
         continue_native_session_id: str | None,
+        core_execution: CoreExecutionIdentity | None = None,
+        owner_policy_revision: str | None = None,
+        core_resume: TaskRecord | None = None,
     ) -> None:
         task = self.store.get_task(task_id)
         provider_task: asyncio.Task[Any] | None = None
@@ -1512,7 +1877,35 @@ class BridgeService:
             if queue_started is not None:
                 self._diagnostic_record(task_id, "agent.queue_wait", queue_started, run_started)
 
+            def verify_execution_context(observed: str | None) -> None:
+                if owner_policy_revision is None:
+                    raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+                measured = self._measure_core_execution(
+                    runtime=task.runtime,
+                    workdir=task.workdir_alias,
+                    profile=task.profile,
+                    path=task.relative_cwd,
+                    adapter=adapter,
+                    expected_cwd=cwd,
+                    policy_revision=owner_policy_revision,
+                    digest=observed,
+                )
+                if measured != core_execution:
+                    raise BridgeError("CORE_NOT_AUTHORIZED", "Core execution identity changed")
+
+            async def reobserve_execution() -> None:
+                observed = await self._observe_provider_context(
+                    adapter, cwd=cwd, required=core_execution is not None
+                )
+                verify_execution_context(observed)
+
             context = TaskContext(
+                core_binding_key=self.store.provider_binding_key()
+                if core_execution is not None
+                else None,
+                verify_core_context=verify_execution_context
+                if core_execution is not None
+                else None,
                 task_id=task_id,
                 workdir=task.workdir_alias,
                 workdir_root=self.policies.get(task.workdir_alias).host_path,
@@ -1538,17 +1931,29 @@ class BridgeService:
                     waiting_status=TaskStatus.WAITING_FOR_QUESTION,
                 ),
                 abandon_interaction=lambda: self._abandon_interaction(task_id),
+                publish_checkpoint=lambda text: self._publish_checkpoint(task_id, text),
                 record_native_ids=lambda session_id, turn_id: self._record_native_ids(
                     task_id,
                     session_id,
                     turn_id,
                 ),
             )
-            run = (
-                adapter.run_task(context)
-                if continue_native_session_id is None
-                else adapter.continue_task(context)
-            )
+
+            async def dispatch_provider() -> Any:
+                if owner_policy_revision is not None:
+                    await reobserve_execution()
+                if core_resume is not None:
+                    proven = await self._verify_core_continuation(adapter, core_resume, cwd=cwd)
+                    if proven is not True:
+                        raise BridgeError(
+                            "AGENT_SESSION_NOT_RESUMABLE", "native session stop is unproven"
+                        )
+                    await reobserve_execution()
+                if continue_native_session_id is None:
+                    return await adapter.run_task(context)
+                return await adapter.continue_task(context)
+
+            run = dispatch_provider()
             clear_guard = False
             provider_task = asyncio.create_task(
                 run,
@@ -1782,6 +2187,20 @@ class BridgeService:
                         else "stop_unproven"
                     )
                     self._observe_metric("observe_recovery", "guard", "unknown", reason)
+            if core_execution is not None and owner_policy_revision is not None:
+                try:
+                    current = self.store.get_task(task_id)
+                    if (
+                        current.native_session_id
+                        and TaskStatus(current.status) in TERMINAL_STATUSES
+                        and await self._verify_core_quiescence(adapter, current, context)
+                    ):
+                        await reobserve_execution()
+                        self.store.mark_core_session_quiescent(current)
+                except Exception:
+                    # Proof failure retains the durable head. Never infer stop
+                    # from completion, cancellation, or loss of the connection.
+                    pass
             self._release_lease(task_id, clear_guard=clear_guard)
             self._gc_retained()
             for request_id, waiter in list(self._pending_waiters.items()):
@@ -1793,6 +2212,63 @@ class BridgeService:
                     if req.task_id == task_id:
                         waiter.cancel()
                         self._pending_waiters.pop(request_id, None)
+
+    async def _publish_checkpoint(self, task_id: str, text: str) -> None:
+        """Accept a complete adapter-classified text snapshot, never stream fragments."""
+        if not isinstance(text, str) or not text:
+            return
+        task = self.store.get_task(task_id)
+        redacted = self._redact_text(task.workdir_alias, text)
+        # Whole-message result redaction handles the configured root. Conservatively
+        # withhold checkpoint candidates containing obvious credential material,
+        # other absolute path tokens, or known opaque provider IDs. This is not a
+        # general-purpose secret scanner or a substitute for provider confinement.
+        if _CHECKPOINT_PRIVATE_RE.search(redacted):
+            return
+        without_root = redacted.replace("<workdir>/", "").replace("<workdir>\\", "")
+        if _CHECKPOINT_PATH_RE.search(without_root):
+            return
+        if any(
+            value and value in redacted for value in (task.native_session_id, task.native_turn_id)
+        ):
+            return
+        try:
+            previous = self.store.get_result_checkpoint(
+                task_id, max_bytes=self.limits.max_spooled_result_bytes
+            )
+            checkpoint = self.store.save_result_checkpoint(
+                task_id, redacted, max_bytes=self.limits.max_spooled_result_bytes
+            )
+        except (BridgeError, OSError, sqlite3.Error):
+            # Do not destroy the last committed checkpoint or leak storage errors
+            # into the provider turn. Normal finalization remains independent.
+            try:
+                self._try_append_event(
+                    task_id,
+                    "task.result_checkpoint_failed",
+                    {"error_code": "AGENT_RESULT_STORAGE_ERROR"},
+                )
+            except (OSError, sqlite3.Error):
+                pass
+            return
+        if checkpoint is not None and (
+            previous is None or checkpoint.snapshot_id != previous.snapshot_id
+        ):
+            try:
+                self._try_append_event(
+                    task_id,
+                    "task.result_checkpoint",
+                    {
+                        "snapshot_id": checkpoint.snapshot_id,
+                        "checkpoint_seq": checkpoint.checkpoint_seq,
+                        "checkpoint_at": checkpoint.checkpoint_at,
+                        "size_bytes": checkpoint.size_bytes,
+                        "sha256": checkpoint.sha256,
+                        "checkpoint_truncated": checkpoint.truncated,
+                    },
+                )
+            except (OSError, sqlite3.Error):
+                pass
 
     async def _emit_event(self, task_id: str, event_type: str, payload: dict[str, Any]) -> None:
         self._append_event(task_id, event_type, payload)
@@ -1945,6 +2421,7 @@ class BridgeService:
         if not isinstance(normalized_payload, dict):
             raise BridgeError("AGENT_PROVIDER_ERROR", "provider request payload is invalid")
         if kind is RequestKind.APPROVAL:
+            normalized_payload = strip_unverified_readonly_consent(normalized_payload)
             task = self.store.get_task(task_id)
             if outside_workdir_write(
                 payload,
@@ -2185,6 +2662,16 @@ def _routing_advice_from_preflight(
         "matches_requested_runtime": choice == requested_runtime,
         "automatic": False,
     }
+
+
+def _final_snapshot_id(task_id: str, size: int | None, digest: str | None) -> str | None:
+    """Stable opaque identity for retained final results, including existing rows."""
+    if type(size) is not int or size < 0 or not isinstance(digest, str):
+        return None
+    if re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        return None
+    identity = hashlib.sha256(f"final:{task_id}:{size}:{digest}".encode()).hexdigest()
+    return "res_final_" + identity
 
 
 def _redact_embedded_workdir(root: Path, value: str) -> str:

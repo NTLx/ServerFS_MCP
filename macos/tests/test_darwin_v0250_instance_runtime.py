@@ -103,6 +103,21 @@ def test_stage_is_private_inactive_and_never_calls_service_manager(
     assert (root / darwin_instances.APP_NAME).is_dir()
 
 
+@pytest.mark.parametrize("raw,expected", [("true", "true"), ("mistyped", "false")])
+def test_named_file_core_stages_metrics_opt_in(tmp_path, monkeypatch, raw, expected):
+    _base, _workdir, config, env, template = _fixture(tmp_path, monkeypatch)
+    env.write_text(env.read_text() + f"SERVERFS_OTEL_METRICS_ENABLED={raw}\n")
+    identity = InstanceIdentity(instance_id="metrics")
+    result = darwin_instance_runtime.stage_file_only_instance(
+        identity, config, env, 18781, "example.test", template, home=tmp_path
+    )
+    assert result["state"] == "staged-not-registered"
+    root = darwin_instances.instance_service_home(identity, home=tmp_path)
+    snapshot = json.loads((root / "http-origin-environment.json").read_text())
+    assert snapshot["SERVERFS_OTEL_METRICS_ENABLED"] == expected
+    assert snapshot["SERVERFS_FILE_INGRESS_ENABLED"] == "false"
+
+
 def test_two_instances_have_distinct_state_and_labels(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

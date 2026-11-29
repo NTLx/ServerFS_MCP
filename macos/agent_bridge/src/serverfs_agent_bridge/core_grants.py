@@ -154,6 +154,8 @@ class CoreAuthorization:
     workdir: str
     method: str
     key_id: str
+    # Process-local key epoch, never serialized or displayed.
+    _key_epoch: object | None = field(default=None, repr=False, compare=False)
 
 
 def canonical_message(envelope: Mapping[str, Any]) -> bytes:
@@ -195,6 +197,7 @@ class CoreGrantVerifier:
             raise ValueError("Core nonce claim store must be callable")
         self._nonce_claim = nonce_claim
         self._grants: dict[tuple[str, str], CoreGrant] = {}
+        self._key_epochs: dict[tuple[str, str], object] = {}
         self.replace_grants(grants)
         self._nonces: dict[tuple[str, str, str], float] = {}
 
@@ -216,12 +219,37 @@ class CoreGrantVerifier:
             if identity in candidate:
                 raise ValueError("duplicate Core grant identity")
             candidate[identity] = grant
+        # A method-only update preserves the authenticated key identity; a
+        # rotated or removed/re-added key invalidates in-flight rechecks.
+        epochs = {
+            identity: self._key_epochs[identity]
+            if identity in self._grants
+            and hmac.compare_digest(self._grants[identity].secret, grant.secret)
+            else object()
+            for identity, grant in candidate.items()
+        }
         self._grants = candidate
+        self._key_epochs = epochs
 
     @property
     def durable_replay_protection(self) -> bool:
         """Required before a protocol-v2 IPC listener is allowed to start."""
         return self._nonce_claim is not None
+
+    def permits_method(
+        self, authorization: CoreAuthorization, policy_revision: str, method: str
+    ) -> bool:
+        """Check the current grant, not just the method in a prior verified request."""
+        grant = self._grants.get((authorization.core_id, authorization.key_id))
+        return (
+            authorization.bridge_id == self.bridge_id
+            and grant is not None
+            and authorization._key_epoch is not None
+            and authorization._key_epoch
+            is self._key_epochs.get((authorization.core_id, authorization.key_id))
+            and method in grant.methods
+            and grant.revision_for(authorization.workdir) == policy_revision
+        )
 
     def authorize(self, request: object, *, now: float | None = None) -> CoreAuthorization:
         try:
@@ -254,13 +282,8 @@ class CoreGrantVerifier:
         params = request["params"]
         if method not in _WORKDIR_METHODS or not isinstance(params, dict):
             raise _deny()
-        # v2 continuation and idempotency require a separate namespaced
-        # protocol/store contract. No Core can borrow a v1 or peer Core task.
-        if method == "task.submit" and (
-            params.get("continue_from_task_id") is not None
-            or params.get("idempotency_key") is not None
-        ):
-            raise _deny()
+        # Submission fields are authenticated as data. Only the service may
+        # authorize retry or continuation using durable scope and provider proof.
         workdir = params.get("workdir")
         if not isinstance(workdir, str):
             raise _deny()
@@ -284,7 +307,9 @@ class CoreGrantVerifier:
                 raise _deny() from exc
             if first_use is not True:
                 raise _deny()
-            return CoreAuthorization(core_id, bridge_id, workdir, method, key_id)
+            return CoreAuthorization(
+                core_id, bridge_id, workdir, method, key_id, self._key_epochs[(core_id, key_id)]
+            )
         # In-memory replay protection is for pure unit testing only.
         # BridgeProtocolServer.start refuses deployment without durable claims.
         for key, expires in tuple(self._nonces.items()):
@@ -294,4 +319,6 @@ class CoreGrantVerifier:
         if replay_key in self._nonces or len(self._nonces) >= self.max_replay_entries:
             raise _deny()
         self._nonces[replay_key] = issued + self.max_skew_seconds
-        return CoreAuthorization(core_id, bridge_id, workdir, method, key_id)
+        return CoreAuthorization(
+            core_id, bridge_id, workdir, method, key_id, self._key_epochs[(core_id, key_id)]
+        )

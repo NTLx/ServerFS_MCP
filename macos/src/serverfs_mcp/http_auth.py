@@ -71,6 +71,33 @@ async def _send_unauthorized(send: Send) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+class PrivateHTTPResponseMiddleware:
+    """Do not allow private MCP response data to be stored by HTTP caches."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                headers = [
+                    (name, value)
+                    for name, value in message.get("headers", [])
+                    if name.lower() != b"cache-control"
+                ]
+                # Retain no-transform for legacy SSE while prohibiting storage
+                # of both legacy streams and modern JSON responses.
+                headers.append((b"cache-control", b"private, no-store, no-transform"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self._app(scope, receive, private_send)
+
+
 class StaticAPIKeyMiddleware:
     """Require one configured API Key before dispatching an HTTP request."""
 

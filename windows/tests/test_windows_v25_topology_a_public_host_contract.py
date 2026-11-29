@@ -163,6 +163,27 @@ def test_v25_core_configuration_fails_closed_on_public_hostname_aliases(
     assert path == Path(core.settings["config"])
     assert parsed == values
 
+    flag = "SERVERFS_OTEL_METRICS_ENABLED"
+    for raw, expected in (
+        ("on", "true"),
+        (" YES ", "true"),
+        ("false", "false"),
+        ("invalid", "false"),
+    ):
+        values[flag] = raw
+        _, parsed = runtime._core_configuration(core)
+        assert parsed == {**values, flag: expected}
+    del values[flag]
+    for forbidden in (
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "OTEL_PYTHON_METER_PROVIDER",
+        "SERVERFS_OTEL_EXPORTER",
+    ):
+        values[forbidden] = "synthetic"
+        with pytest.raises(runtime.RuntimeErrorV25, match="Core HTTP policy cannot be validated"):
+            runtime._core_configuration(core)
+        del values[forbidden]
+
     for other in _EXTERNAL:
         values["SERVERFS_HTTP_ALLOWED_HOSTS"] = f"{_CANONICAL},127.0.0.1:{_PORT},{other}"
         with pytest.raises(runtime.RuntimeErrorV25, match="Core HTTP policy cannot be validated"):

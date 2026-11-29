@@ -17,7 +17,11 @@ import zipfile
 from pathlib import Path
 
 PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
-NEW_SOURCE = {"src/hatch_build.py", "agent_bridge/src/hatch_build.py"}
+NEW_SOURCE = {
+    "src/hatch_build.py", "agent_bridge/src/hatch_build.py",
+    "agent_bridge/tests/test_signed_message_admission.py",
+    "agent_bridge/tests/test_signed_interaction_scope.py",
+}
 
 
 def run(args: list[str], cwd: Path, env: dict[str, str]) -> None:
@@ -128,13 +132,60 @@ def main() -> None:
                 "assert Path(p.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())"
             )
             run([str(python), "-I", "-c", probe], project, env)
+            if component == "core":
+                # Check the actual installed dependency, not merely the source lock.
+                # The candidate's explicit patched pin is an acceptance requirement.
+                dependency_probe = (
+                    "from importlib.metadata import version; from pathlib import Path; "
+                    "import sys, tomllib; import opentelemetry.trace as trace; "
+                    "lock = tomllib.loads(Path('uv.lock').read_text(encoding='utf-8')); "
+                    "expected = next(p['version'] for p in lock['package'] "
+                    "if p['name'] == 'opentelemetry-api'); "
+                    "assert expected == '1.45.2'; "
+                    "assert version('opentelemetry-api') == expected; "
+                    "assert Path(trace.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()); "
+                    "assert version('mcp') == '2.3.0'; "
+                    "print('INSTALLED_PATCHED_API=' + expected)"
+                )
+                run([str(python), "-I", "-c", dependency_probe], project, env)
+                # Compare actual installed registration with the same immutable
+                # baseline and additive deltas as the source contract checker.
+                # Its main() deliberately accepts only a source-tree import.
+                installed_contract = (
+                    "import asyncio, runpy, sys; from pathlib import Path; "
+                    "import serverfs_mcp as p; "
+                    "assert Path(p.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()); "
+                    "repo = Path(sys.argv[1]); "
+                    "c = runpy.run_path(str(repo / 'deployment/native/check_mcp_contract.py')); "
+                    "platform = c['PLATFORMS'][sys.platform]; "
+                    "expected = c['load_expected'](repo, 'v0.27.0'); "
+                    "e = runpy.run_path(str(repo / 'docs/diagnostics/v0270-capture-v026-contract.py')); "
+                    "actual = asyncio.run(e['capture']()); "
+                    "c['compare_contract'](actual, expected, platform); "
+                    "asyncio.run(c['check_disabled_extensions']()); "
+                    "print('INSTALLED_CONTRACT_PASS', platform, len(actual['variants']), "
+                    "len(actual['definitions']), actual['mcp_sdk_version'])"
+                )
+                run([str(python), "-I", "-B", "-c", installed_contract, str(repo)], project, env)
+            run([uv, "pip", "check", "--python", str(python)], project, env)
             tests = (
                 ["tests/test_backends.py", "tests/test_mcp_protocol_compat.py",
-                 "tests/test_mcp_http_wire_compat.py"]
-                if component == "core" else ["tests/test_protocol.py", "tests/test_core_grants.py"]
+                 "tests/test_mcp_http_wire_compat.py", "tests/test_agent_apps.py",
+                 "tests/test_agent_elicitation.py", "tests/test_private_http_cache.py",
+                 "tests/test_otel_metrics.py"]
+                if component == "core" else [
+                    "tests/test_protocol.py", "tests/test_core_grants.py",
+                    "tests/test_core_retry_store.py", "tests/test_result_checkpoints.py",
+                    "tests/test_signed_discovery_scope.py", "tests/test_signed_cancel_admission.py",
+                    "tests/test_signed_repo_admission.py", "tests/test_signed_message_admission.py",
+                    "tests/test_signed_interaction_scope.py",
+                    "tests/test_runtime_proxy_overlay.py",
+                    "tests/test_otel_metrics.py",
+                ]
             )
             if component == "core" and os.name == "nt":
-                tests.append("tests/test_agent_client.py")
+                tests.extend(["tests/test_agent_client.py",
+                              "tests/test_windows_v25_core_bridge_runtime.py"])
             run([str(python), "-I", "-m", "pytest", "-q", "-o", "addopts=", *tests], project, env)
         print("PLATFORM_ISOLATION_PASS", flush=True)
 

@@ -1,0 +1,97 @@
+{
+  "format_version": 1,
+  "status": "phase-2 target; wire schema and fail-closed boundary implemented; reusable grants not yet supported by a verified provider",
+  "baseline": {
+    "path": "../v0.26.0/mcp-tools.json",
+    "sha256": "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
+  },
+  "registration_delta": {
+    "tool": "respond_agent_approval",
+    "definition_index": 0,
+    "description": "Resolve a pending approval or revoke a bounded read-only grant; no permanent grants.",
+    "decision_append": [
+      "approve_task_readonly",
+      "revoke_task_readonly"
+    ],
+    "property_descriptions": {
+      "decision": "Decision offered by a native runtime approval; bounded read-only consent requires an offered readonly_scope, revocation an existing grant"
+    },
+    "unchanged_tool_names": true,
+    "unchanged_variants": true,
+    "unchanged_annotations": true,
+    "unchanged_required": [
+      "task_id",
+      "request_id"
+    ],
+    "unchanged_output_schema": true
+  },
+  "supported_provider_acceptance": false,
+  "limits": {
+    "maximum_uses": 100,
+    "expires_no_later_than_task_deadline": true,
+    "persistent_provider_updates": false
+  },
+  "vectors": [
+    {
+      "id": "P04-01",
+      "scenario": "verified confined read; explicit grant then 20 eligible operations",
+      "expected": "at most one explicit approval; private bound grant and each use audited; requires real provider acceptance",
+      "status": "target_not_accepted"
+    },
+    {
+      "id": "P04-02",
+      "scenario": "unsupported or unproven native provider; arbitrary command, write or network",
+      "expected": "new choice absent and requested decision denied; ordinary HITL unchanged"
+    },
+    {
+      "id": "P04-03",
+      "scenario": "provider supplies readonly_scope or reserved choices without proof",
+      "expected": "metadata and reserved choices omitted; no grant created"
+    },
+    {
+      "id": "P04-04",
+      "scenario": "combine reserved decision and option_id or granted_permission_ids (even empty list)",
+      "expected_error": "INVALID_APPROVAL_DECISION"
+    },
+    {
+      "id": "P04-05",
+      "scenario": "foreign Core or alias",
+      "expected_error": "CORE_TASK_NOT_FOUND"
+    },
+    {
+      "id": "P04-06",
+      "scenario": "unknown grant revocation",
+      "expected_error": "REQUEST_NOT_FOUND"
+    },
+    {
+      "id": "P04-07",
+      "scenario": "same known grant revoked twice",
+      "expected": "idempotent no-op after first revocation",
+      "status": "target_not_accepted"
+    },
+    {
+      "id": "P04-08",
+      "scenario": "root, current policy, provider, context or scope changes; sensitive paths or network",
+      "expected": "never reuse consent; revoke on context changes",
+      "status": "target_not_accepted"
+    },
+    {
+      "id": "P04-09",
+      "scenario": "task terminal, Bridge restart or continuation",
+      "expected": "no active inherited grant; no automatic permission update",
+      "status": "target_not_accepted"
+    },
+    {
+      "id": "P04-10",
+      "scenario": "older peers or legacy native/ACP response",
+      "expected": "ordinary behavior unchanged, no downgrade of reserved decision to approve_once or approve_session"
+    },
+    {
+      "id": "P04-11",
+      "scenario": "controller reads 20 bounded authorized inventory records through existing Core file tools and submits only the necessary data to one native Agent analysis; no native reusable grant",
+      "expected": "Core policy independently applied on every read; sensitive, denied and outside-root inputs refused; no approval response, no provider tool execution; verify actual result independently; ordinary HITL remains available if needed",
+      "status": "fallback_measured_three_platforms_native_grant_not_accepted",
+      "evidence": "p0-04-structured-inventory-fallback.md"
+    }
+  ]
+}

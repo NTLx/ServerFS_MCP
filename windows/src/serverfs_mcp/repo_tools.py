@@ -394,6 +394,9 @@ def _audit_repo(
         record["error_code"] = error_code
     record.update(fields)
     jsonlog.info("tool_call", **record)
+    from .otel_metrics import observe_tool
+
+    observe_tool(tool, record["duration_ms"], success)
 
 
 def _tool_error_code(exc: ToolError) -> str:

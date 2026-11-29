@@ -282,12 +282,13 @@ func validateSharedEnvironmentGate(
         "SERVERFS_HTTP_API_KEY", "SERVERFS_HTTP_ALLOWED_HOSTS", "SERVERFS_OAUTH_ENABLED",
         "SERVERFS_OAUTH_RESOURCE_URL", "SERVERFS_OAUTH_ISSUER_URL", "SERVERFS_OAUTH_REQUIRED_SCOPES",
         "SERVERFS_OAUTH_INTROSPECTION_URL", "SERVERFS_OAUTH_INTROSPECTION_SECRET",
-        "SERVERFS_OAUTH_INTROSPECTION_TIMEOUT_SECONDS"
+        "SERVERFS_OAUTH_INTROSPECTION_TIMEOUT_SECONDS", "SERVERFS_OTEL_METRICS_ENABLED"
     ]
     let apiKey = values["SERVERFS_HTTP_API_KEY"] as? String
     let oauthEnabled = values["SERVERFS_OAUTH_ENABLED"] as? String == "true"
     guard Set(values.keys).isSubset(of: permitted),
           values.values.allSatisfy({ $0 is String }),
+          ["true", "false"].contains(values["SERVERFS_OTEL_METRICS_ENABLED"] as? String ?? "false"),
           ((apiKey?.isEmpty == false) != oauthEnabled),
           (!oauthEnabled || !(values["SERVERFS_OAUTH_INTROSPECTION_SECRET"] as? String ?? "").isEmpty),
           values["SERVERFS_MACOS_INSTANCE_ID"] as? String == instanceID,

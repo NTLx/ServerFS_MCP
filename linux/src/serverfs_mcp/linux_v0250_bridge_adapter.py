@@ -10,6 +10,7 @@ from .agent_client import (
     AgentBridgeClientError,
     AgentBridgeRemoteError,
     AgentBridgeUnavailable,
+    intersect_signed_v2_capabilities,
     validate_signed_v2_submission,
 )
 from .core_bridge_client_v2 import (
@@ -41,7 +42,9 @@ _PARAMS = {
     "task.list": frozenset({"workdir", "status", "limit", "cursor"}),
     "task.get": frozenset({"task_id", "workdir"}),
     "task.events": frozenset({"task_id", "after_event_id", "limit", "workdir"}),
-    "task.result.read": frozenset({"task_id", "offset_bytes", "max_bytes", "workdir"}),
+    "task.result.read": frozenset(
+        {"task_id", "offset_bytes", "max_bytes", "snapshot_id", "workdir"}
+    ),
     "task.cancel": frozenset({"task_id", "workdir"}),
     "task.message.send": frozenset({"task_id", "message", "workdir"}),
     "task.approval.respond": frozenset(
@@ -169,6 +172,7 @@ class LinuxV026MultiBridgeAdapter:
             runtimes: list[dict[str, Any]] = []
             names: set[str] = set()
             successes = 0
+            catalogs: list[dict[str, Any]] = []
             for adapter in self._adapters.values():
                 try:
                     response = await adapter.call(method, params)
@@ -183,13 +187,20 @@ class LinuxV026MultiBridgeAdapter:
                 ):
                     raise AgentBridgeClientError("Bridge v2 returned an invalid runtime catalog")
                 successes += 1
+                catalogs.append(response)
                 for entry in entries:
                     if entry["name"] not in names:
                         names.add(entry["name"])
                         runtimes.append(entry)
             if not successes:
                 raise AgentBridgeClientError("Core Bridge runtime discovery is not authorized")
-            return {"runtimes": runtimes}
+            result = {"runtimes": runtimes}
+            capabilities = intersect_signed_v2_capabilities(
+                catalogs, expected_count=len(self._adapters)
+            )
+            if capabilities:
+                result["signed_v2_capabilities"] = capabilities
+            return result
         if method == "runtime.models":
             for adapter in self._adapters.values():
                 try:

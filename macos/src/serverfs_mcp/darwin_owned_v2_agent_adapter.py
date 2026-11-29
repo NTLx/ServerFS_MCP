@@ -41,18 +41,8 @@ class DarwinOwnedV2AgentAdapter:
         return "DarwinOwnedV2AgentAdapter(<grant credentials hidden>)"
 
     async def call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
-        if (
-            method == "task.submit"
-            and isinstance(params, dict)
-            and (
-                "continue_from" in params
-                or "continue_from_task_id" in params
-                or "idempotency_key" in params
-            )
-        ):
-            raise AgentBridgeClientError(
-                "signed-v2 owned Agent does not support continue_from or idempotency_key"
-            )
+        if method == "task.submit" and isinstance(params, dict) and "continue_from" in params:
+            raise AgentBridgeClientError("signed-v2 owned Agent does not support continue_from")
         if isinstance(method, str) and method.startswith("repo."):
             alias = params.get("workdir") if isinstance(params, dict) else None
             if not isinstance(alias, str) or alias not in self._repo_adapters:

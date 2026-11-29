@@ -10,6 +10,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "mcp==2.3.0",
+    "opentelemetry-api==1.45.2",
     "pydantic>=2.7",
     "starlette>=0.48",
     "uvicorn>=0.30",

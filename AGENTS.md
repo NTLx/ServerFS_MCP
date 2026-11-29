@@ -20,7 +20,7 @@ Repository-wide maintainer entry point. Keep this file short; durable rules and 
 
 - Before any v0.27.0 design, code, test or release work, read the [accepted Platform Independence ADR](docs/architecture/v0.27.0-platform-independence.md) and [approved development plan](docs/plans/dev_plan_v0.27.0.md). These govern the target architecture and mandatory gates; the v0.26.0 release baseline above still governs current deployed behavior.
 - **One product, three independent implementations.** No cross-platform ServerFS runtime source dependency. First complete the behavior-preserving split and Gate A; then confine parallel platform work to `linux/`, `macos/` or `windows/`. Common contracts, documentation and release coordination require centralized review. Share public schemas and black-box acceptance, not runtime implementation.
-- P0 release blockers: platform independence, authorized signed-v2 continuation/idempotency, durable partial results, and bounded read-only inventory approval. NFS-specific work is deferred. Do not add features during the split or silently weaken security to achieve parity. Record actual acceptance per platform; never treat a target design as deployed behavior.
+- P0 release gates follow the plan as amended by the [maintainer-approved v0.27.0 scope disposition](contracts/v0.27.0/release-scope-review.md). Only measured signed-v2 retry/checkpoint/structured-inventory subsets are accepted; strict native continuation, Windows signed retry and provider-native reusable readonly consent are deferred. Apps/Elicitation remain default-off prototypes. NFS-specific work is deferred. Preserve all security and final release gates; never treat a target design as deployed behavior.
 
 ## Read the smallest relevant source set
 

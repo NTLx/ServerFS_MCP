@@ -1,0 +1,156 @@
+{
+  "format_version": 1,
+  "status": "phase-2-target; implementation acceptance pending",
+  "baseline": {
+    "path": "../v0.26.0/mcp-tools.json",
+    "sha256": "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
+  },
+  "registration_delta": {
+    "unchanged_tool_names": true,
+    "unchanged_variants": true,
+    "unchanged_annotations": true,
+    "unchanged_output_schema": true,
+    "tool": "read_agent_task_result",
+    "definition_index": 0,
+    "description": "Read UTF-8 result bytes; bind subsequent partial pages to their snapshot ID.",
+    "optional_property": {
+      "name": "snapshot_id",
+      "schema": {
+        "anyOf": [
+          {
+            "minLength": 1,
+            "maxLength": 128,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Snapshot ID from get_agent_task or first result page; required for subsequent partial pages",
+        "title": "Snapshot Id"
+      }
+    },
+    "unchanged_required": [
+      "task_id"
+    ],
+    "legacy_null_omitted_from_private_rpc": true
+  },
+  "result_states": [
+    {
+      "completeness": "none",
+      "snapshot_id": null,
+      "size_bytes": null,
+      "sha256": null,
+      "retrievable": false
+    },
+    {
+      "completeness": "partial",
+      "storage": "inline",
+      "snapshot_id": "opaque",
+      "retrievable": true,
+      "final_response": null,
+      "metadata": [
+        "checkpoint_seq",
+        "checkpoint_at",
+        "checkpoint_truncated"
+      ]
+    },
+    {
+      "completeness": "complete",
+      "storage": "inline",
+      "snapshot_id": "opaque",
+      "retrievable": false
+    },
+    {
+      "completeness": "complete",
+      "storage": "spool",
+      "snapshot_id": "opaque",
+      "retrievable": true
+    }
+  ],
+  "vectors": [
+    {
+      "id": "P03-01",
+      "scenario": "authorized task, no checkpoint",
+      "expected_error": "AGENT_RESULT_NOT_RETRIEVABLE"
+    },
+    {
+      "id": "P03-02",
+      "scenario": "partial, offset zero, no ID",
+      "expected": "latest committed snapshot, completeness partial"
+    },
+    {
+      "id": "P03-03",
+      "scenario": "partial, nonzero offset, no ID",
+      "expected_error": "AGENT_RESULT_SNAPSHOT_REQUIRED"
+    },
+    {
+      "id": "P03-04",
+      "scenario": "partial, matching ID, UTF-8 boundary",
+      "expected": "exact bytes from that snapshot"
+    },
+    {
+      "id": "P03-05",
+      "scenario": "partial, stale or foreign ID on an owned task",
+      "expected_error": "AGENT_RESULT_SNAPSHOT_STALE"
+    },
+    {
+      "id": "P03-06",
+      "scenario": "timeout, cancel, failure or interrupted restart",
+      "expected": "latest committed checkpoint retained; terminal status unchanged",
+      "status": "measured_real_provider_partial_acceptance",
+      "evidence": "Linux/macOS real Codex completed-message checkpoints: cancel, actual 40s deadline and isolated Bridge crash/restart passed; Windows real Claude SDK: cancel and post-disconnect pre-terminal-commit crash passed with known native hook residue, actual 50s deadline checkpoint/restart subgate passed but overall fixture incomplete (workdir_empty=false).",
+      "limitations": "test-only pause after committed provider message; does not prove crash/cancel during model computation or zero side effects; Windows native provider activity after crash unknown, no invented quiescence; complete release acceptance not claimed"
+    },
+    {
+      "id": "P03-07",
+      "scenario": "successful finalization",
+      "expected": "old partial ID stale; stable final ID; inline/spool legacy behavior preserved",
+      "status": "measured_real_provider_completion_three_platforms",
+      "evidence": "Linux/macOS real Codex and Windows real Claude completed-message fixtures observed live partial, successful complete spool superseding partial, stale ID refusal and exact paged digest after restart; Windows passed with native hook residue."
+    },
+    {
+      "id": "P03-08",
+      "scenario": "complete spool, omitted ID at nonzero offset",
+      "expected": "legacy UTF-8 pagination still works"
+    },
+    {
+      "id": "P03-09",
+      "scenario": "complete spool bytes changed under same digest identity",
+      "expected_error": "AGENT_RESULT_STORAGE_ERROR"
+    },
+    {
+      "id": "P03-10",
+      "scenario": "valid signed peer Core attempts task.get or task.result.read for owned foreign task",
+      "expected_error": "CORE_TASK_NOT_FOUND"
+    },
+    {
+      "id": "P03-11",
+      "scenario": "stale grant or replay",
+      "expected_error": "CORE_NOT_AUTHORIZED"
+    },
+    {
+      "id": "P03-12",
+      "scenario": "provider completed message replaces previous; ambiguous delta, subagent, error or hidden reasoning",
+      "expected": "only classified safe completed user-visible prose can become checkpoint"
+    },
+    {
+      "id": "P03-13",
+      "scenario": "failed checkpoint transaction or event publication",
+      "expected": "prior committed checkpoint remains valid; never advertise uncommitted bytes"
+    },
+    {
+      "id": "P03-14",
+      "scenario": "task retention GC",
+      "expected": "checkpoint row cascades; no result access after task deletion"
+    },
+    {
+      "id": "P03-15",
+      "scenario": "isolated historical v0.26.0 Bridge -> candidate -> historical Bridge accepting new work -> candidate, with retained completed inline/spooled results and one synthetic committed interrupted checkpoint",
+      "expected": "completed results and task ownership survive all generations; historical API cannot retrieve the new partial snapshot and must not mark it complete; re-upgraded candidate returns identical checkpoint bytes, SHA256 and snapshot ID with interrupted status; candidate final snapshot IDs remain stable; no capability-equivalence claim for downgraded runtime",
+      "status": "passed_three_platform_installed_process_fixture",
+      "limitations": "checkpoint seeded using installed candidate TaskStore while isolated workers are stopped; no live provider interruption or production service-manager migration; Windows and macOS peer denial measured, Linux fixture single Core"
+    }
+  ]
+}

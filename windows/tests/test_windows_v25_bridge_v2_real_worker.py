@@ -68,7 +68,13 @@ print(digest)
 """
 
 
-def _test_installation(tmp_path: Path, *, worker: Path = _WORKER, fake: bool = False):
+def _test_installation(
+    tmp_path: Path,
+    *,
+    worker: Path = _WORKER,
+    fake: bool = False,
+    result_threshold: int | None = None,
+):
     if not worker.is_file():
         if fake:
             pytest.fail("required installed Bridge worker is missing")
@@ -91,6 +97,11 @@ def _test_installation(tmp_path: Path, *, worker: Path = _WORKER, fake: bool = F
                 "lock_dir": str(home / "locks"),
                 "allowed_peer_sid": sid,
                 "enable_fake_runtime": fake,
+                **(
+                    {"limits": {"result_spool_threshold_bytes": result_threshold}}
+                    if result_threshold is not None
+                    else {}
+                ),
                 "workdirs": [
                     {
                         "alias": "Repo",
@@ -132,7 +143,7 @@ def _test_installation(tmp_path: Path, *, worker: Path = _WORKER, fake: bool = F
                 "key_id": "key-" + core_id[-1],
                 "secret_hex": key.hex(),
                 "methods": ["bridge.ping", "runtime.list"]
-                + (["task.submit", "task.get", "task.list"] if fake else []),
+                + (["task.submit", "task.get", "task.list", "task.result.read"] if fake else []),
                 "workdirs": [{"alias": "Repo", "policy_sha256": "0" * 64}],
             }
             for core_id, key in secrets_by_core.items()
@@ -278,8 +289,9 @@ def test_supervised_independent_v2_bridge_worker_job_and_two_core_signed_pipe(tm
     assert bridge is not None and bridge.poll() is not None
 
 
+@pytest.mark.parametrize("metrics_opt_in", [None, "true"], ids=["default", "metrics"])
 def test_v25_native_owner_entry_runs_real_v2_worker_and_releases_its_lease(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, metrics_opt_in
 ):
     """Exercise the actual v25 owner orchestration without Scheduler writes.
 
@@ -294,6 +306,13 @@ def test_v25_native_owner_entry_runs_real_v2_worker_and_releases_its_lease(
     from serverfs_mcp.windows_v25.spec import Manifest
     from serverfs_mcp.windows_v25.workdir_ownership import WorkdirClaim
 
+    # Only synthetic ingress markers; never inspect a live installed owner's environment.
+    monkeypatch.setenv("SERVERFS_HTTP_API_KEY", "fixture-http-marker")
+    monkeypatch.setenv("SERVERFS_OAUTH_INTROSPECTION_SECRET", "fixture-oauth-marker")
+    if metrics_opt_in is None:
+        monkeypatch.delenv("SERVERFS_OTEL_METRICS_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("SERVERFS_OTEL_METRICS_ENABLED", metrics_opt_in)
     plan, _credentials = _test_installation(tmp_path)
     sid = current_user_sid()
     manifest = Manifest.parse(
@@ -329,6 +348,9 @@ def test_v25_native_owner_entry_runs_real_v2_worker_and_releases_its_lease(
     monkeypatch.setattr(storage, "home", lambda component, instance_id: plan.state_dir.parent)
 
     def spawn(**kwargs):
+        env = kwargs["child_env"]
+        assert not any(k.upper().startswith(("SERVERFS_HTTP_", "SERVERFS_OAUTH_")) for k in env)
+        assert env.get("SERVERFS_OTEL_METRICS_ENABLED") == metrics_opt_in
         process = original_spawn(**kwargs)
         spawned.append(process)
         return process

@@ -557,6 +557,14 @@ def test_owned_v2_agent_adapter_keeps_alias_scope_and_refuses_unsupported_submit
             )
         )
     assert len(client.calls) == 1
+    retry = "v2.1999999999." + "a" * 32
+    result = asyncio.run(
+        adapter.call(
+            "task.submit", {"workdir": "Repo", "runtime": "codex", "idempotency_key": retry}
+        )
+    )
+    assert result["params"]["idempotency_key"] == retry
+    assert client.calls[-1] == ("task.submit", {"runtime": "codex", "idempotency_key": retry})
 
     repo = Client()
     mixed = DarwinOwnedV2AgentAdapter(

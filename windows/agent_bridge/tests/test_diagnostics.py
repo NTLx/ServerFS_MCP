@@ -328,7 +328,10 @@ def test_diagnostics_module_has_no_persistence_or_telemetry_dependency() -> None
     root_manifest = (bridge_root.parent / "pyproject.toml").read_text().lower()
     bridge_manifest = (bridge_root / "pyproject.toml").read_text().lower()
     assert "sqlite" not in source.lower()
-    assert "opentelemetry" not in root_manifest
+    assert "opentelemetry" not in source.lower()
+    # Core pins MCP's already-required API for security. The diagnostics
+    # recorder and Bridge still require neither an SDK nor an exporter.
+    assert "opentelemetry" not in root_manifest.replace('"opentelemetry-api==1.45.2"', "")
     assert "opentelemetry" not in bridge_manifest
 
 

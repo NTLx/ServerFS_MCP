@@ -66,6 +66,9 @@ def test_bridge_disabled_direct_and_internal_http(tmp_path: Path) -> None:
         "WORKDIR_01_PATH": str(workdir),
         "WORKDIR_01_READ_ONLY": "false",
     }
+    metrics_test = os.environ.get("SERVERFS_LINUX_DOCKER_TEST_METRICS") == "1"
+    if metrics_test:
+        env["SERVERFS_OTEL_METRICS_ENABLED"] = "true"
     for slot in range(2, 17):
         disabled = tmp_path / f"disabled-{slot}"
         disabled.mkdir()
@@ -123,6 +126,30 @@ def test_bridge_disabled_direct_and_internal_http(tmp_path: Path) -> None:
                 and "candidate-src" not in mount.get("Source", "")
                 for mount in json.loads(mount_result.stdout)
             )
+
+    def assert_metrics(container: str, expected: str) -> None:
+        if not metrics_test:
+            return
+        probe = subprocess.run(
+            [
+                *daemon,
+                "exec",
+                container,
+                "python",
+                "-I",
+                "-B",
+                "-c",
+                "import sys; from pathlib import Path; "
+                "entries=Path('/proc/1/environ').read_bytes().split(b'\\0'); "
+                "assert ('SERVERFS_OTEL_METRICS_ENABLED='+sys.argv[1]).encode() in entries",
+                expected,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        assert probe.returncode == 0, "actual Core PID 1 metrics configuration mismatch"
 
     def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         result = subprocess.run(
@@ -206,6 +233,7 @@ def test_bridge_disabled_direct_and_internal_http(tmp_path: Path) -> None:
         published_container = compose("ps", "-q", "serverfs-mcp").stdout.strip()
         assert published_container
         assert_no_source_overlay(core, published_container)
+        assert_metrics(published_container, "true")
         wait_for(401, "wrong-synthetic-key")
         assert {"read_text_file", "create_text_file"} <= call_tool("tools/list")
         read = call_tool("read_text_file", {"workdir": "fixture", "path": "fixture.txt"})
@@ -217,6 +245,8 @@ def test_bridge_disabled_direct_and_internal_http(tmp_path: Path) -> None:
         assert not written.is_error and (workdir / "written.txt").read_text() == "synthetic-write"
 
         compose("stop", "serverfs-mcp")
+        if metrics_test:
+            env["SERVERFS_OTEL_METRICS_ENABLED"] = "false"
         internal = compose_internal("config", "--format", "json")
         internal_config = json.loads(internal.stdout)
         internal_core = internal_config["services"]["serverfs-mcp"]
@@ -229,6 +259,7 @@ def test_bridge_disabled_direct_and_internal_http(tmp_path: Path) -> None:
         container = compose("ps", "-q", "serverfs-mcp").stdout.strip()
         assert container
         assert_no_source_overlay(internal_core, container)
+        assert_metrics(container, "false")
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             health = subprocess.run(

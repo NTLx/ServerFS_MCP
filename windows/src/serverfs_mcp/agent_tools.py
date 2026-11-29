@@ -18,6 +18,7 @@ from .agent_client import (
     AgentBridgeInvalidRequest,
     AgentBridgeRemoteError,
     AgentBridgeUnavailable,
+    project_signed_v2_capabilities,
 )
 from .backends import BackendError, get_backend
 from .config import Settings
@@ -111,7 +112,7 @@ def register_agent_tools(
                 if not isinstance(runtimes, list):
                     raise ToolError("AGENT_BRIDGE_PROTOCOL_ERROR: invalid runtime list")
                 filtered = [
-                    item
+                    project_signed_v2_capabilities(item, result)
                     for item in runtimes
                     if isinstance(item, dict)
                     and isinstance(item.get("name"), str)
@@ -277,7 +278,8 @@ def register_agent_tools(
                 default=None,
                 description=(
                     "Optional retry key for one logical submission on supported v1 endpoints. "
-                    "Omit on signed-v2 Core endpoints; discover tasks rather than retry blindly."
+                    "For signed-v2, use only if the runtime advertises signed_v2_idempotency: "
+                    "v2.<expires_unix_seconds>.<32 lowercase hexadecimal characters>."
                 ),
             ),
         ] = None,
@@ -291,11 +293,14 @@ def register_agent_tools(
         expansion; it does not weaken or bypass provider safety checks.
 
         The call never waits for provider completion. Poll get_agent_task or
-        read_agent_task_events. On signed-v2 Core endpoints, omit continue_from_task_id
-        and idempotency_key. Use list_agent_tasks on the authorized workdir to rediscover
-        an existing task after an uncertain submission or client restart. Submit a new
-        atomic task for distinct work; native session continuation is available only on
-        supported v1 endpoints.
+        read_agent_task_events. On signed-v2 Core endpoints, omit continue_from_task_id.
+        Use a retry key only for a runtime advertising signed_v2_idempotency; generate it
+        before first submission and reuse it unchanged with identical arguments before
+        expiry. Its UTC expiration must be within 24 hours and the Bridge retention limit.
+        Never retry via v1 or without the key after an uncertain keyed submission. Use
+        list_agent_tasks on the authorized workdir to rediscover an existing task after
+        an uncertain submission or client restart. Submit a new atomic task for distinct
+        work; native session continuation is available only on supported v1 endpoints.
         """
         t0 = time.monotonic()
         try:
@@ -349,7 +354,13 @@ def register_agent_tools(
         )
         return result
 
-    @mcp.tool(annotations=AGENT_READ_ANNOTATIONS)
+    monitor_meta = {}
+    if settings.agent_apps_enabled:
+        from .agent_apps import TASK_MONITOR_URI
+
+        monitor_meta = {"meta": {"ui": {"resourceUri": TASK_MONITOR_URI}}}
+
+    @mcp.tool(annotations=AGENT_READ_ANNOTATIONS, **monitor_meta)
     async def list_agent_tasks(
         workdir: Annotated[
             str,
@@ -428,8 +439,20 @@ def register_agent_tools(
             int,
             Field(default=65_536, ge=1, le=65_536, description="Maximum UTF-8 bytes to return"),
         ] = 65_536,
+        snapshot_id: Annotated[
+            str | None,
+            Field(
+                default=None,
+                min_length=1,
+                max_length=128,
+                description=(
+                    "Snapshot ID from get_agent_task or first result page; "
+                    "required for subsequent partial pages"
+                ),
+            ),
+        ] = None,
     ) -> dict[str, Any]:
-        """Read an exact byte-ranged UTF-8 chunk from a spooled Agent result."""
+        """Read UTF-8 result bytes; bind subsequent partial pages to their snapshot ID."""
         return await _simple_agent_call(
             client,
             "read_agent_task_result",
@@ -438,19 +461,33 @@ def register_agent_tools(
                 "task_id": task_id,
                 "offset_bytes": offset_bytes,
                 "max_bytes": max_bytes,
+                **({"snapshot_id": snapshot_id} if snapshot_id is not None else {}),
             },
             task_id=task_id,
             offset_bytes=offset_bytes,
             max_bytes=max_bytes,
         )
 
-    @mcp.tool(annotations=AGENT_APPROVAL_ANNOTATIONS)
     async def respond_agent_approval(
         task_id: Annotated[str, Field(description="ServerFS Agent task identifier")],
         request_id: Annotated[str, Field(description="Pending approval request identifier")],
         decision: Annotated[
-            Literal["approve_once", "approve_session", "deny", "cancel_task"] | None,
-            Field(default=None, description="Decision offered by a native runtime approval"),
+            Literal[
+                "approve_once",
+                "approve_session",
+                "deny",
+                "cancel_task",
+                "approve_task_readonly",
+                "revoke_task_readonly",
+            ]
+            | None,
+            Field(
+                default=None,
+                description=(
+                    "Decision offered by a native runtime approval; bounded read-only "
+                    "consent requires an offered readonly_scope, revocation an existing grant"
+                ),
+            ),
         ] = None,
         option_id: Annotated[
             str | None,
@@ -464,7 +501,13 @@ def register_agent_tools(
             ),
         ] = None,
     ) -> dict[str, Any]:
-        """Resolve one pending Agent approval; no permanent approvals are exposed."""
+        """Resolve a pending approval or revoke a bounded read-only grant; no permanent grants."""
+        if decision in ("approve_task_readonly", "revoke_task_readonly") and (
+            option_id is not None or granted_permission_ids is not None
+        ):
+            raise ToolError(
+                "INVALID_APPROVAL_DECISION: read-only consent cannot select provider options"
+            )
         params: dict[str, Any] = {"task_id": task_id, "request_id": request_id}
         if decision is not None:
             params["decision"] = decision
@@ -482,6 +525,18 @@ def register_agent_tools(
             **({"decision": decision} if decision is not None else {}),
             **({"option_id": option_id} if option_id is not None else {}),
         )
+
+    if settings.agent_elicitation_enabled:
+        from .agent_approval_elicitation import register_elicited_approval
+
+        register_elicited_approval(
+            mcp,
+            get_task=get_agent_task,
+            respond=respond_agent_approval,
+            annotations=AGENT_APPROVAL_ANNOTATIONS,
+        )
+    else:
+        mcp.tool(annotations=AGENT_APPROVAL_ANNOTATIONS)(respond_agent_approval)
 
     @mcp.tool(annotations=AGENT_QUESTION_ANNOTATIONS)
     async def answer_agent_question(
@@ -688,6 +743,9 @@ def _audit_agent(
         record["error_code"] = error_code
     record.update(fields)
     jsonlog.info("tool_call", **record)
+    from .otel_metrics import observe_tool
+
+    observe_tool(tool, record["duration_ms"], success)
 
 
 def _tool_error_code(exc: ToolError) -> str:

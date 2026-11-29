@@ -12,6 +12,31 @@ from typing import Any
 _FILE_TARGET_KEYS = ("path", "file_path", "notebook_path", "notebookPath", "grantRoot")
 _WRITE_SCOPE_KEYS = ("write", "writableRoots", "writable_roots", "writeRoots")
 
+# Reserved public decisions are Bridge-owned, not provider capabilities.
+# Until an adapter has proven per-operation confinement, no pending request
+# can create or revoke a reusable grant. Never trust provider payload labels.
+TASK_READONLY_DECISIONS = frozenset({"approve_task_readonly", "revoke_task_readonly"})
+
+
+def strip_unverified_readonly_consent(payload: dict[str, Any]) -> dict[str, Any]:
+    """Remove reserved grant metadata/choices from an unverified approval."""
+    result = dict(payload)
+    result.pop("readonly_scope", None)
+    result.pop("readonly_grant", None)
+    offered = result.get("available_decisions")
+    if isinstance(offered, list):
+        filtered = [
+            choice
+            for choice in offered
+            if not (isinstance(choice, str) and choice in TASK_READONLY_DECISIONS)
+        ]
+        # Empty legacy lists have historically meant "no explicit restriction".
+        # Removing every offered choice must not accidentally permit a grant.
+        if offered and not filtered:
+            filtered = ["deny", "cancel_task"]
+        result["available_decisions"] = filtered
+    return result
+
 
 def _inside_root(raw: object, root: Path, cwd: Path) -> bool:
     if not isinstance(raw, str) or not raw or "\x00" in raw:

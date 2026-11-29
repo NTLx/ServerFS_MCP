@@ -10,6 +10,11 @@
 
 [server]
 log_level = "INFO" # DEBUG / INFO / WARNING / ERROR; logs to stderr
+# Independent experimental Core features; no change to Bridge authorization.
+# Nonblank SERVERFS_AGENT_APPS_ENABLED / SERVERFS_AGENT_ELICITATION_ENABLED
+# environment values override TOML. Missing/blank values use these defaults.
+agent_apps_enabled = false
+agent_elicitation_enabled = false
 
 # Shared native filesystem defaults (not per-workdir overrides).
 # Native TOML supports only these keys in [defaults]. Unlike Linux env slots,

@@ -131,7 +131,7 @@ def test_unscoped_task_or_bridge_methods_never_authorized(method: str) -> None:
     _deny(CoreGrantVerifier("bridge-x", (grant,)), request)
 
 
-def test_task_submit_requires_explicit_core_grant_and_refuses_continuation() -> None:
+def test_task_submit_requires_explicit_grant_and_authenticates_submission_fields() -> None:
     grant = _grant()
     # No task permission can be inferred from a repo.inspect grant.
     _deny(CoreGrantVerifier("bridge-x", (grant,)), _request(grant, method="task.submit"))
@@ -148,14 +148,18 @@ def test_task_submit_requires_explicit_core_grant_and_refuses_continuation() -> 
         .method
         == "task.submit"
     )
-    # Re-signing a request with a valid Core key must not enable cross-Core
-    # session continuation or the legacy global idempotency namespace.
-    for key in ("continue_from_task_id", "idempotency_key"):
+    # Authentication does not establish task/session eligibility. Both fields
+    # must be covered by the MAC before the service sees them.
+    for field in ("continue_from_task_id", "idempotency_key"):
         req = _request(scoped, method="task.submit")
-        req["params"][key] = "existing"
+        req["params"][field] = "existing"
+        _deny(CoreGrantVerifier("bridge-x", (scoped,)), req)
         unsigned = {name: value for name, value in req.items() if name != "signature"}
         req["signature"] = sign_core_request(unsigned, scoped.secret)
-        _deny(CoreGrantVerifier("bridge-x", (scoped,)), req)
+        assert (
+            CoreGrantVerifier("bridge-x", (scoped,)).authorize(req, now=1_800_000_000).method
+            == "task.submit"
+        )
 
 
 def test_multiple_cores_are_independent_even_with_the_same_nonce() -> None:

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ServerFS Agent tasks</title>
+<style>
+:root{color-scheme:light dark;font:14px system-ui,sans-serif}
+body{margin:0;padding:12px;line-height:1.5}
+header,nav,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+h1{font-size:18px;margin:0;flex:1}h2{font-size:15px;margin:14px 0 6px}
+button{font:inherit;padding:6px 10px;border:1px solid GrayText;border-radius:6px;background:Canvas;color:CanvasText;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:2px solid Highlight}
+#tasks{display:grid;gap:6px;margin-top:8px}
+#tasks button{text-align:left;overflow-wrap:anywhere}
+pre{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;padding:8px;border:1px solid GrayText;border-radius:6px}
+small,#notice{color:GrayText}label{display:block;margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Agent tasks</h1><button id="refresh" disabled>Refresh</button><button id="next" disabled>Next page</button></header>
+<small id="scope">Waiting for tool input and result.</small>
+<p id="notice" role="status" aria-live="polite">Connecting to MCP host…</p>
+<div id="tasks"></div>
+<section id="detail" hidden>
+<h2 id="title"></h2>
+<div id="state"></div>
+<nav><button id="reload" disabled>Refresh task</button><button id="events" disabled>Recent events</button><button id="result" disabled>Read result</button><button id="more" disabled>Next result page</button></nav>
+<pre id="output" hidden></pre>
+<section id="interaction" hidden>
+<h2>Pending interaction</h2><pre id="request"></pre>
+<p id="fallback"></p>
+<div id="approval" hidden>
+<label><input id="confirm" type="checkbox"> I reviewed this exact pending request and choose one decision below.</label>
+<div class="actions"><button id="allow" disabled>Approve once</button><button id="deny" disabled>Deny</button></div>
+</div>
+</section>
+</section>
+<script>
+"use strict";
+(() => {
+  const parent = window.parent;
+  const $ = id => document.getElementById(id);
+  const allowlist = new Set(["list_agent_tasks","get_agent_task","read_agent_task_events","read_agent_task_result","respond_agent_approval"]);
+  let ready = false, closed = false, hostOrigin = null, canCall = false, seq = 1;
+  let scope = null, cursor = null, rows = new Map(), selected = null, task = null, page = null;
+  let busy = false, generation = 0;
+  const pending = new Map();
+  const notice = message => { $("notice").textContent = message; };
+  const obj = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const ident = value => typeof value === "string" && value.length > 0 && value.length <= 256;
+  function send(message) {
+    parent.postMessage({jsonrpc:"2.0", ...message}, hostOrigin && hostOrigin !== "null" ? hostOrigin : "*");
+  }
+  function call(name, args) {
+    if (!ready || closed || !canCall || !allowlist.has(name) || pending.size >= 1) {
+      return Promise.reject(new Error("Host tool call unavailable"));
+    }
+    const id = ++seq;
+    return new Promise((resolve,reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("No response; refresh before retrying"));
+      }, 30000);
+      pending.set(id,{resolve,reject,timer});
+      send({id,method:"tools/call",params:{name,arguments:args}});
+    });
+  }
+  function dataOf(result) {
+    if (!obj(result) || result.isError === true) throw new Error("Server refused the request");
+    if (obj(result.structuredContent)) return result.structuredContent;
+    if (Array.isArray(result.content) && result.content.length === 1 &&
+        result.content[0]?.type === "text" && typeof result.content[0].text === "string") {
+      const value = JSON.parse(result.content[0].text);
+      if (obj(value)) return value;
+    }
+    throw new Error("Unexpected tool result");
+  }
+  function input(value) {
+    if (!obj(value) || typeof value.workdir !== "string" ||
+        !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(value.workdir)) return;
+    const status = value.status ?? "active", limit = value.limit ?? 20;
+    if (!["active","terminal","all"].includes(status) || !Number.isInteger(limit) || limit < 1 || limit > 100) return;
+    scope = {workdir:value.workdir,status,limit};
+    $("scope").textContent = scope.workdir + " · " + scope.status + " · up to " + scope.limit + " tasks";
+    cursor = null; rows.clear(); clearDetail(); $("tasks").replaceChildren();
+    generation++;
+    controls();
+  }
+  function showRows(value) {
+    if (!scope || !Array.isArray(value.tasks) || value.tasks.length > scope.limit) throw new Error("Invalid task list");
+    const next = new Map();
+    for (const row of value.tasks) {
+      if (!obj(row) || row.workdir !== scope.workdir || !ident(row.task_id) ||
+          typeof row.status !== "string" || typeof row.runtime !== "string") throw new Error("Task scope mismatch");
+      next.set(row.task_id,row);
+    }
+    rows = next;
+    cursor = typeof value.next_cursor === "string" && value.next_cursor.length <= 2048 ? value.next_cursor : null;
+    clearDetail();
+    $("tasks").replaceChildren();
+    for (const row of rows.values()) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = row.runtime + " · " + row.status + " · " + row.task_id;
+      button.addEventListener("click", event => {
+        if (!event.isTrusted || busy) return;
+        perform(async () => {
+          selected = row.task_id;
+          await loadTask();
+        });
+      });
+      $("tasks").append(button);
+    }
+    notice(rows.size ? rows.size + " task(s) in this page." : "No tasks in this page.");
+    controls();
+  }
+  function clearDetail() {
+    selected = null; task = null; page = null;
+    $("detail").hidden = true;
+    $("output").hidden = true;
+    $("output").textContent = "";
+    clearInteraction();
+  }
+  function clearInteraction() {
+    $("interaction").hidden = true;
+    $("approval").hidden = true;
+    $("confirm").checked = false;
+    $("request").textContent = "";
+    $("fallback").textContent = "";
+  }
+  function plainApproval(value) {
+    const request = value?.pending_request, payload = request?.payload;
+    if (value?.status !== "waiting_for_approval" || request?.status !== "pending" ||
+        request?.kind !== "approval" || request.task_id !== value.task_id ||
+        !ident(request.request_id) || !obj(payload) ||
+        !Array.isArray(payload.available_decisions) ||
+        payload.response_options != null || payload.requested_permissions != null ||
+        payload.readonly_scope != null || payload.readonly_grant != null) return null;
+    return request;
+  }
+  function controls() {
+    const enabled = ready && canCall && !closed && !busy;
+    $("refresh").disabled = !enabled || !scope;
+    $("next").disabled = !enabled || !scope || !cursor;
+    $("reload").disabled = !enabled || !selected;
+    $("events").disabled = !enabled || !task;
+    $("result").disabled = !enabled || task?.result?.retrievable !== true;
+    $("more").disabled = !enabled || !page || page.eof !== false;
+    for (const button of $("tasks").querySelectorAll("button")) button.disabled = !enabled;
+    const req = plainApproval(task);
+    for (const [id,decision] of [["allow","approve_once"],["deny","deny"]]) {
+      $(id).disabled = !enabled || !$("confirm").checked || !req?.payload.available_decisions.includes(decision);
+    }
+    $("confirm").disabled = !enabled;
+  }
+  function showTask(value) {
+    if (!scope || !selected || !rows.has(selected) || value.task_id !== selected ||
+        value.workdir_alias !== scope.workdir) throw new Error("Task scope mismatch");
+    task = value;
+    page = null;
+    clearInteraction();
+    $("detail").hidden = false;
+    $("title").textContent = value.task_id;
+    $("state").textContent = String(value.status ?? "unknown") + " · result: " + String(value.result?.completeness ?? "unknown");
+    $("output").hidden = typeof value.final_response !== "string";
+    $("output").textContent = typeof value.final_response === "string" ? value.final_response : "";
+    if (obj(value.pending_request) && obj(value.pending_request.payload)) {
+      $("interaction").hidden = false;
+      $("request").textContent = JSON.stringify(value.pending_request.payload,null,2);
+      const req = plainApproval(value);
+      if (req) {
+        $("approval").hidden = false;
+        $("fallback").textContent = "Only single approval or denial is available here. Other choices use the original tools.";
+      } else {
+        $("fallback").textContent = "Use the original approval or question tool for this interaction.";
+      }
+    }
+    controls();
+  }
+  async function perform(fn) {
+    if (busy || closed || !ready || !canCall) return;
+    busy = true; controls();
+    const start = generation;
+    try { await fn(start); }
+    catch (_) {
+      clearDetail();
+      notice("Request failed or became stale. Refresh; no action was retried.");
+    } finally { busy = false; controls(); }
+  }
+  async function refresh(next) {
+    if (!scope) return;
+    const args = {...scope};
+    if (next && cursor) args.cursor = cursor;
+    const start = generation;
+    const result = dataOf(await call("list_agent_tasks",args));
+    if (start === generation) showRows(result);
+  }
+  async function loadTask() {
+    if (!selected || !rows.has(selected)) return;
+    const start = generation, id = selected;
+    const result = dataOf(await call("get_agent_task",{task_id:id}));
+    if (start === generation && selected === id) showTask(result);
+  }
+  async function events() {
+    if (!task) return;
+    const start = generation, id = task.task_id;
+    const value = dataOf(await call("read_agent_task_events",{task_id:id,after_event_id:0,limit:50}));
+    if (start !== generation || selected !== id) return;
+    if (!Array.isArray(value.events)) throw new Error("Invalid event page");
+    $("output").textContent = JSON.stringify(value.events,null,2);
+    $("output").hidden = false; page = null;
+  }
+  async function result(next) {
+    if (task?.result?.retrievable !== true || (next && !page)) return;
+    const start = generation, id = task.task_id;
+    const expected = next ? page.snapshot_id : task.result.snapshot_id;
+    const offset = next ? page.next_offset_bytes : 0;
+    if (!ident(expected) || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Snapshot unavailable");
+    const value = dataOf(await call("read_agent_task_result",{task_id:id,offset_bytes:offset,max_bytes:16384,snapshot_id:expected}));
+    if (start !== generation || selected !== id) return;
+    if (value.snapshot_id !== expected || typeof value.text !== "string" || typeof value.eof !== "boolean" ||
+        !Number.isSafeInteger(value.next_offset_bytes) || value.next_offset_bytes < offset ||
+        (!value.eof && value.next_offset_bytes === offset)) throw new Error("Invalid snapshot page");
+    page = value;
+    $("output").textContent = value.text;
+    $("output").hidden = false;
+    notice("Result page at byte " + offset + (value.eof ? " · end" : " · more available"));
+  }
+  async function decide(decision) {
+    const req = plainApproval(task);
+    if (!req || !$("confirm").checked || !["approve_once","deny"].includes(decision) ||
+        !req.payload.available_decisions.includes(decision)) return;
+    const start = generation, id = task.task_id, request = req.request_id;
+    // Re-read before sending consent. Never convert a changed or stale request.
+    const observed = dataOf(await call("get_agent_task",{task_id:id}));
+    if (start !== generation || selected !== id || observed.task_id !== id || observed.workdir_alias !== scope?.workdir) throw new Error("Changed task");
+    const current = plainApproval(observed);
+    if (!current || current.request_id !== request || JSON.stringify(current.payload) !== JSON.stringify(req.payload)) {
+      showTask(observed);
+      notice("Request changed; review it again.");
+      return;
+    }
+    $("confirm").checked = false;
+    const value = dataOf(await call("respond_agent_approval",{task_id:id,request_id:request,decision}));
+    if (start !== generation || selected !== id) return;
+    if (value.resolved !== true || value.task_id !== id || value.request_id !== request) throw new Error("Unconfirmed decision");
+    clearDetail();
+    notice("Decision resolved. Refresh to see current task state.");
+  }
+  for (const [id,fn] of [["refresh",()=>refresh(false)],["next",()=>refresh(true)],["reload",loadTask],
+       ["events",events],["result",()=>result(false)],["more",()=>result(true)],
+       ["allow",()=>decide("approve_once")],["deny",()=>decide("deny")]]) {
+    $(id).addEventListener("click", event => {
+      if (event.isTrusted && !$(id).disabled) perform(fn);
+    });
+  }
+  $("confirm").addEventListener("change", controls);
+  window.addEventListener("message", event => {
+    if (closed || event.source !== parent || !obj(event.data) || event.data.jsonrpc !== "2.0") return;
+    const msg = event.data;
+    if (!ready) {
+      if (msg.id !== 1 || msg.result?.protocolVersion !== "2026-01-26") return;
+      hostOrigin = event.origin;
+      ready = true;
+      canCall = obj(msg.result.hostCapabilities?.serverTools);
+      send({method:"ui/notifications/initialized"});
+      notice(canCall ? "Waiting for task list." : "Host does not expose server tool calls; read-only display.");
+      controls();
+      return;
+    }
+    if (event.origin !== hostOrigin) return;
+    if (msg.method === "ui/resource-teardown" && (ident(msg.id) || Number.isSafeInteger(msg.id))) {
+      closed = true; generation++; clearDetail(); rows.clear(); $("tasks").replaceChildren();
+      for (const request of pending.values()) { clearTimeout(request.timer); request.reject(new Error("View closed")); }
+      pending.clear(); controls();
+      send({id:msg.id,result:{}});
+      return;
+    }
+    if (Object.hasOwn(msg,"id") && pending.has(msg.id)) {
+      const request = pending.get(msg.id); pending.delete(msg.id); clearTimeout(request.timer);
+      if (msg.error || !obj(msg.result)) request.reject(new Error("Host refused the call"));
+      else request.resolve(msg.result);
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-input" && !busy) input(msg.params?.arguments);
+    if (msg.method === "ui/notifications/tool-result" && !busy) {
+      try { showRows(dataOf(msg.params)); }
+      catch (_) { rows.clear(); clearDetail(); $("tasks").replaceChildren(); notice("No authorized task list available."); controls(); }
+    }
+  });
+  if (parent !== window) send({id:1,method:"ui/initialize",params:{
+    appInfo:{name:"ServerFS Agent tasks",version:"0.27.0"},appCapabilities:{},protocolVersion:"2026-01-26"
+  }});
+  else notice("Open this resource through an MCP Apps host.");
+})();
+</script>
+</body>
+</html>

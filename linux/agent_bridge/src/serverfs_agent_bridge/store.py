@@ -10,7 +10,9 @@ import math
 import re
 import secrets
 import sqlite3
+import time
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from .models import (
     TaskStatus,
 )
 from .state import validate_transition
+from .submission_identity import CoreExecutionIdentity, CoreRetryKey, require_submission_digest
 from .util import utc_now
 
 
@@ -33,6 +36,87 @@ class _Unset:
 
 
 _UNSET = _Unset()
+
+
+@dataclass(frozen=True)
+class ResultCheckpoint:
+    """Private, immutable view of one committed user-visible prose snapshot."""
+
+    snapshot_id: str
+    checkpoint_seq: int
+    checkpoint_at: str
+    size_bytes: int
+    sha256: str
+    truncated: bool
+    content: bytes = field(repr=False)
+
+    def read_chunk(
+        self, *, offset_bytes: int, max_bytes: int, snapshot_id: str | None = None
+    ) -> dict[str, object]:
+        if snapshot_id is not None and snapshot_id != self.snapshot_id:
+            raise BridgeError("AGENT_RESULT_SNAPSHOT_STALE", "result snapshot changed")
+        if type(offset_bytes) is not int or not 0 <= offset_bytes <= self.size_bytes:
+            raise BridgeError("INVALID_RESULT_OFFSET", "offset_bytes exceeds result bounds")
+        if offset_bytes and snapshot_id is None:
+            raise BridgeError(
+                "AGENT_RESULT_SNAPSHOT_REQUIRED", "restart at offset zero with a snapshot ID"
+            )
+        if type(max_bytes) is not int or not 1 <= max_bytes <= 65_536:
+            raise BridgeError("INVALID_RESULT_LIMIT", "max_bytes must be between 1 and 65536")
+        data = self.content[offset_bytes : offset_bytes + max_bytes]
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            if exc.reason != "unexpected end of data" or exc.end != len(data):
+                raise BridgeError(
+                    "INVALID_RESULT_OFFSET", "offset_bytes is not on a UTF-8 character boundary"
+                ) from exc
+            data = data[: exc.start]
+            if not data:
+                raise BridgeError(
+                    "INVALID_RESULT_LIMIT", "max_bytes is too small for the next UTF-8 character"
+                ) from exc
+            text = data.decode("utf-8")
+        next_offset = offset_bytes + len(data)
+        return {
+            "text": text,
+            "offset_bytes": offset_bytes,
+            "next_offset_bytes": next_offset,
+            "eof": next_offset == self.size_bytes,
+            "snapshot_id": self.snapshot_id,
+            "completeness": "partial",
+        }
+
+
+def _checkpoint_from_row(row: sqlite3.Row, max_bytes: int) -> ResultCheckpoint:
+    content = row["content"]
+    size = row["size_bytes"]
+    if (
+        not isinstance(content, bytes)
+        or type(size) is not int
+        or not 0 < size <= max_bytes
+        or len(content) != size
+        or hashlib.sha256(content).hexdigest() != row["sha256"]
+        or not isinstance(row["snapshot_id"], str)
+        or not re.fullmatch(r"res_[0-9a-f]{32}", row["snapshot_id"])
+        or type(row["checkpoint_seq"]) is not int
+        or row["checkpoint_seq"] < 1
+        or row["truncated"] not in (0, 1)
+    ):
+        raise BridgeError("AGENT_RESULT_STORAGE_ERROR", "result checkpoint is invalid")
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise BridgeError("AGENT_RESULT_STORAGE_ERROR", "result checkpoint is invalid") from exc
+    return ResultCheckpoint(
+        snapshot_id=row["snapshot_id"],
+        checkpoint_seq=row["checkpoint_seq"],
+        checkpoint_at=row["checkpoint_at"],
+        size_bytes=size,
+        sha256=row["sha256"],
+        truncated=bool(row["truncated"]),
+        content=content,
+    )
 
 
 class TaskStore:
@@ -124,6 +208,18 @@ class TaskStore:
                     event_count INTEGER NOT NULL DEFAULT 0
                 );
 
+                CREATE TABLE IF NOT EXISTS result_checkpoints (
+                    task_id TEXT PRIMARY KEY REFERENCES tasks(task_id) ON DELETE CASCADE,
+                    snapshot_id TEXT NOT NULL,
+                    checkpoint_seq INTEGER NOT NULL CHECK(checkpoint_seq > 0),
+                    checkpoint_at TEXT NOT NULL,
+                    content BLOB NOT NULL,
+                    size_bytes INTEGER NOT NULL CHECK(size_bytes > 0),
+                    sha256 TEXT NOT NULL,
+                    truncated INTEGER NOT NULL CHECK(truncated IN (0, 1)),
+                    CHECK(length(content) = size_bytes)
+                );
+
                 CREATE TABLE IF NOT EXISTS events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
@@ -146,6 +242,37 @@ class TaskStore:
                 );
                 CREATE INDEX IF NOT EXISTS core_task_owners_by_core
                 ON core_task_owners(core_id, task_id);
+
+                -- Immutable private identity and optional retry claim for new v2 tasks.
+                -- Historical owner-only rows deliberately have no execution identity.
+                CREATE TABLE IF NOT EXISTS core_task_execution (
+                    task_id TEXT PRIMARY KEY REFERENCES core_task_owners(task_id) ON DELETE CASCADE,
+                    core_id TEXT NOT NULL,
+                    workdir_alias TEXT NOT NULL,
+                    root_digest TEXT NOT NULL,
+                    execution_digest TEXT NOT NULL,
+                    retry_key TEXT,
+                    retry_expires_at INTEGER,
+                    request_fingerprint TEXT NOT NULL,
+                    CHECK ((retry_key IS NULL) = (retry_expires_at IS NULL)),
+                    UNIQUE (core_id, workdir_alias, root_digest, retry_key)
+                );
+
+                -- One private head per native session; only that exact head may resume.
+                -- Unsettled heads survive retention GC, including interrupted dispatch.
+                CREATE TABLE IF NOT EXISTS core_session_heads (
+                    session_digest TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL UNIQUE
+                        REFERENCES core_task_execution(task_id) ON DELETE CASCADE,
+                    quiescent INTEGER NOT NULL DEFAULT 0 CHECK(quiescent IN (0, 1))
+                );
+
+                -- A single durable high-water mark prevents retry expiry resurrection
+                -- after clock rollback, including after the corresponding task is GC'd.
+                CREATE TABLE IF NOT EXISTS core_retry_clock (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+                    observed_at INTEGER NOT NULL CHECK(observed_at >= 0)
+                );
 
                 -- Signed v2 mutating requests must not replay after Bridge restart.
                 CREATE TABLE IF NOT EXISTS core_nonce_claims (
@@ -265,6 +392,12 @@ class TaskStore:
                 raise BridgeError("PRIVATE_AUDIT_UNAVAILABLE", "private approval audit is invalid")
             self._approval_audit_key = audit_key["secret"]
 
+    def provider_binding_key(self) -> bytes:
+        """Derive a stable private key, separate from audit/cursor HMAC domains."""
+        return hmac.new(
+            self._approval_audit_key, b"serverfs-provider-binding-v1", hashlib.sha256
+        ).digest()
+
     def private_approval_fingerprint(self, task_id: str, original: dict[str, Any]) -> str:
         """HMAC original provider attributes, never exposing host path strings.
 
@@ -298,6 +431,7 @@ class TaskStore:
         policy_revision: str,
         grant_key_id: str = "",
         cursor: str | None = None,
+        root_digest: str | None = None,
     ) -> dict[str, Any]:
         """Return a bounded, redacted keyset page for one signed Core scope."""
         from .core_grants import _id
@@ -316,6 +450,16 @@ class TaskStore:
         ):
             raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
 
+        # Cursor binds the root without disclosing its private identity.
+        root_scope = (
+            hmac.new(
+                self._approval_audit_key,
+                b"task-list-root\\0" + root_digest.encode("ascii"),
+                hashlib.sha256,
+            ).hexdigest()
+            if root_digest is not None
+            else None
+        )
         after: tuple[str, str] | None = None
         if cursor is not None:
             after = self._decode_task_cursor(
@@ -325,6 +469,7 @@ class TaskStore:
                 status=status,
                 policy_revision=policy_revision,
                 grant_key_id=grant_key_id,
+                root_scope=root_scope,
             )
 
         active = tuple(
@@ -347,6 +492,9 @@ class TaskStore:
         )
         clauses = ["owner.core_id = ?", "tasks.workdir_alias = ?"]
         values: list[Any] = [core_id, workdir_alias]
+        if root_digest is not None:
+            clauses.append("(execution.task_id IS NULL OR execution.root_digest = ?)")
+            values.append(root_digest)
         clauses.append("tasks.status IN (" + ",".join("?" for _ in selected) + ")")
         values.extend(selected)
         if after is not None:
@@ -366,6 +514,7 @@ class TaskStore:
                                  pending_requests.request_id DESC LIMIT 1) AS pending_kind
                 FROM tasks INDEXED BY tasks_alias_cursor_projection
                 JOIN core_task_owners AS owner ON owner.task_id = tasks.task_id
+                LEFT JOIN core_task_execution AS execution ON execution.task_id = tasks.task_id
                 WHERE """
                 + " AND ".join(clauses)
                 + "\n"
@@ -401,6 +550,7 @@ class TaskStore:
                     "status": status,
                     "policy_revision": policy_revision,
                     "grant_key_id": grant_key_id,
+                    **({"root_scope": root_scope} if root_scope is not None else {}),
                     "created_at": last["created_at"],
                     "task_id": last["task_id"],
                 }
@@ -423,6 +573,7 @@ class TaskStore:
         status: str,
         policy_revision: str,
         grant_key_id: str = "",
+        root_scope: str | None = None,
     ) -> tuple[str, str]:
         try:
             if not isinstance(cursor, str) or not 1 <= len(cursor) <= 2048:
@@ -449,7 +600,11 @@ class TaskStore:
                 "created_at",
                 "task_id",
             }
+            if root_scope is not None:
+                expected_fields.add("root_scope")
             if not isinstance(payload, dict) or set(payload) != expected_fields:
+                raise ValueError
+            if root_scope is not None and payload.get("root_scope") != root_scope:
                 raise ValueError
             if (
                 payload["core_id"],
@@ -528,14 +683,102 @@ class TaskStore:
         manifest_sha256: str | None = None,
         max_active_tasks: int | None = None,
         owner_core_id: str | None = None,
+        core_execution: CoreExecutionIdentity | None = None,
+        core_retry_key: str | None = None,
+        retry_retention_seconds: int | None = None,
+        core_resume: TaskRecord | None = None,
     ) -> TaskRecord:
         if owner_core_id is not None:
             from .core_grants import _id
 
             _id(owner_core_id)
+        if core_execution is not None:
+            if (
+                owner_core_id is None
+                or not isinstance(core_execution, CoreExecutionIdentity)
+                or idempotency_key is not None
+            ):
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+            require_submission_digest(request_fingerprint)
+        elif core_retry_key is not None or retry_retention_seconds is not None:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        if (core_retry_key is None) != (retry_retention_seconds is None):
+            raise BridgeError("INVALID_REQUEST", "invalid retry retention duration")
+        if owner_core_id is not None and continue_from_task_id is not None:
+            if (
+                core_execution is None
+                or core_resume is None
+                or core_resume.task_id != continue_from_task_id
+            ):
+                raise BridgeError(
+                    "AGENT_SESSION_NOT_RESUMABLE", "native session cannot be resumed safely"
+                )
+        elif core_resume is not None:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        retry_observed_at = self.observe_core_retry_time() if core_retry_key is not None else None
         now = utc_now()
         with self._connect() as con:
+            if core_execution is not None:
+                con.execute("PRAGMA synchronous = FULL")
             con.execute("BEGIN IMMEDIATE")
+            retry = None
+            if core_retry_key is not None:
+                retry_now = max(
+                    retry_observed_at,
+                    int(
+                        con.execute(
+                            "SELECT observed_at FROM core_retry_clock WHERE singleton = 1"
+                        ).fetchone()[0]
+                    ),
+                )
+                retry = CoreRetryKey.parse(core_retry_key, now=retry_now)
+                retry.validate_new(now=retry_now, retention_seconds=retry_retention_seconds)
+                if (
+                    con.execute(
+                        """
+                    SELECT 1 FROM core_task_execution
+                    WHERE core_id = ? AND workdir_alias = ? AND root_digest = ? AND retry_key = ?
+                    """,
+                        (owner_core_id, workdir_alias, core_execution.root_digest, retry.value),
+                    ).fetchone()
+                    is not None
+                ):
+                    # Never return an existing row from create_task: its caller would
+                    # schedule it again. The admission layer must relookup on conflict.
+                    raise BridgeError(
+                        "AGENT_IDEMPOTENCY_CONFLICT",
+                        "idempotency key already belongs to another task",
+                    )
+            resume_digest = None
+            if core_resume is not None:
+                predecessor = self._core_continuation_candidate(
+                    con,
+                    core_resume.task_id,
+                    core_id=owner_core_id,
+                    workdir_alias=workdir_alias,
+                    identity=core_execution,
+                )
+                if (
+                    predecessor.native_session_id != core_resume.native_session_id
+                    or predecessor.native_turn_id != core_resume.native_turn_id
+                    or predecessor.status != core_resume.status
+                    or predecessor.runtime != runtime
+                    or predecessor.relative_cwd != relative_cwd
+                    or predecessor.profile != profile
+                ):
+                    raise BridgeError("AGENT_SESSION_NOT_RESUMABLE", "native session changed")
+                resume_digest = self._session_digest(runtime, predecessor.native_session_id)
+                # The trusted service has obtained provider proof for this exact
+                # predecessor; the claim and child creation share one transaction.
+                head = con.execute(
+                    "SELECT quiescent FROM core_session_heads "
+                    "WHERE session_digest = ? AND task_id = ?",
+                    (resume_digest, predecessor.task_id),
+                ).fetchone()
+                if head is None or head["quiescent"] != 1:
+                    raise BridgeError(
+                        "AGENT_SESSION_NOT_RESUMABLE", "native session stop is unproven"
+                    )
             if max_active_tasks is not None:
                 terminal = tuple(status.value for status in TERMINAL_STATUSES)
                 placeholders = ",".join("?" for _ in terminal)
@@ -581,6 +824,41 @@ class TaskStore:
                         "INSERT INTO core_task_owners(task_id, core_id) VALUES (?, ?)",
                         (task_id, owner_core_id),
                     )
+                if core_execution is not None:
+                    con.execute(
+                        """
+                        INSERT INTO core_task_execution (
+                            task_id, core_id, workdir_alias, root_digest, execution_digest,
+                            retry_key, retry_expires_at, request_fingerprint
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            task_id,
+                            owner_core_id,
+                            workdir_alias,
+                            core_execution.root_digest,
+                            core_execution.execution_digest,
+                            retry.value if retry else None,
+                            retry.expires_at if retry else None,
+                            request_fingerprint,
+                        ),
+                    )
+                if resume_digest is not None:
+                    con.execute(
+                        "UPDATE tasks SET native_session_id = ? WHERE task_id = ?",
+                        (core_resume.native_session_id, task_id),
+                    )
+                    moved = con.execute(
+                        """
+                        UPDATE core_session_heads SET task_id = ?, quiescent = 0
+                        WHERE session_digest = ? AND task_id = ? AND quiescent = 1
+                        """,
+                        (task_id, resume_digest, core_resume.task_id),
+                    )
+                    if moved.rowcount != 1:
+                        raise BridgeError(
+                            "AGENT_SESSION_NOT_RESUMABLE", "native session already claimed"
+                        )
             except sqlite3.IntegrityError as exc:
                 if idempotency_key is not None:
                     existing = con.execute(
@@ -594,6 +872,198 @@ class TaskStore:
                         ) from exc
                 raise BridgeError("AGENT_TASK_EXISTS", f"task already exists: {task_id}") from exc
         return self.get_task(task_id)
+
+    @staticmethod
+    def _session_digest(runtime: str, native_session_id: str) -> str:
+        return hashlib.sha256(
+            json.dumps(
+                [runtime, native_session_id], separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+        ).hexdigest()
+
+    @staticmethod
+    def _core_continuation_candidate(
+        con: sqlite3.Connection,
+        task_id: str,
+        *,
+        core_id: str,
+        workdir_alias: str,
+        identity: CoreExecutionIdentity,
+    ) -> TaskRecord:
+        row = con.execute(
+            """
+            SELECT tasks.*, execution.execution_digest AS bound_execution
+            FROM tasks JOIN core_task_execution AS execution USING(task_id)
+            JOIN core_task_owners AS owner USING(task_id)
+            WHERE tasks.task_id = ? AND owner.core_id = ? AND execution.core_id = owner.core_id
+              AND tasks.workdir_alias = ? AND execution.workdir_alias = tasks.workdir_alias
+              AND execution.root_digest = ?
+            """,
+            (task_id, core_id, workdir_alias, identity.root_digest),
+        ).fetchone()
+        if row is None:
+            raise BridgeError("CORE_TASK_NOT_FOUND", "Core task is not available")
+        if (
+            row["bound_execution"] != identity.execution_digest
+            or TaskStatus(row["status"]) not in TERMINAL_STATUSES
+            or not row["native_session_id"]
+        ):
+            raise BridgeError(
+                "AGENT_SESSION_NOT_RESUMABLE", "native session cannot be resumed safely"
+            )
+        digest = TaskStore._session_digest(row["runtime"], row["native_session_id"])
+        head = con.execute(
+            "SELECT task_id FROM core_session_heads WHERE session_digest = ?", (digest,)
+        ).fetchone()
+        if head is None or head["task_id"] != task_id:
+            raise BridgeError(
+                "AGENT_SESSION_NOT_RESUMABLE", "native session is not the current head"
+            )
+        return _task_from_row(row)
+
+    def get_core_continuation(
+        self, task_id: str, *, core_id: str, workdir_alias: str, identity: CoreExecutionIdentity
+    ) -> TaskRecord:
+        """Check provenance and current head before asking a provider for stop proof."""
+        with self._connect() as con:
+            return self._core_continuation_candidate(
+                con, task_id, core_id=core_id, workdir_alias=workdir_alias, identity=identity
+            )
+
+    def mark_core_session_quiescent(self, task: TaskRecord) -> bool:
+        """A trusted caller has just proven the exact terminal head is quiescent.
+
+        CAS against native identity and current head; a stale proof cannot release
+        a successor. The service must obtain explicit provider proof first.
+        """
+        if not task.native_session_id or TaskStatus(task.status) not in TERMINAL_STATUSES:
+            return False
+        digest = self._session_digest(task.runtime, task.native_session_id)
+        with self._connect() as con:
+            con.execute("PRAGMA synchronous = FULL")
+            con.execute("BEGIN IMMEDIATE")
+            changed = con.execute(
+                """
+                UPDATE core_session_heads SET quiescent = 1
+                WHERE session_digest = ? AND task_id = ? AND EXISTS (
+                    SELECT 1 FROM tasks WHERE task_id = ? AND status = ?
+                    AND native_session_id = ? AND native_turn_id IS ?
+                )
+                """,
+                (
+                    digest,
+                    task.task_id,
+                    task.task_id,
+                    task.status,
+                    task.native_session_id,
+                    task.native_turn_id,
+                ),
+            )
+            return changed.rowcount == 1
+
+    def observe_core_retry_time(self, *, only_if_initialized: bool = False) -> int:
+        """Durably advance the retry clock floor before deciding expiry.
+
+        A backward wall-clock adjustment cannot revive an expired/collected key.
+        Commit the observation separately from an admission that may be refused.
+        The legacy-only GC path does not initialize retry state.
+        """
+        wall = time.time()
+        if type(wall) not in (int, float) or not math.isfinite(wall) or not 0 <= wall < 10**12:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core retry clock is unavailable")
+        now = math.floor(wall)
+        with self._connect() as con:
+            con.execute("PRAGMA synchronous = FULL")
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(
+                "SELECT observed_at FROM core_retry_clock WHERE singleton = 1"
+            ).fetchone()
+            if row is None and only_if_initialized:
+                return now
+            if row is not None and row["observed_at"] >= now:
+                return int(row["observed_at"])
+            con.execute(
+                """
+                INSERT INTO core_retry_clock(singleton, observed_at) VALUES (1, ?)
+                ON CONFLICT(singleton) DO UPDATE SET observed_at = excluded.observed_at
+                """,
+                (now,),
+            )
+        return now
+
+    def get_core_retry(
+        self,
+        *,
+        core_id: str,
+        workdir_alias: str,
+        identity: CoreExecutionIdentity,
+        key: str,
+        request_fingerprint: str,
+    ) -> TaskRecord | None:
+        """Lookup only within the verified identity; never consult the legacy v1 key index."""
+        from .core_grants import _id
+
+        _id(core_id)
+        retry = CoreRetryKey.parse(key, now=self.observe_core_retry_time())
+        require_submission_digest(request_fingerprint)
+        with self._connect() as con:
+            row = con.execute(
+                """
+                SELECT tasks.*, execution.execution_digest AS retry_execution_digest,
+                       execution.request_fingerprint AS retry_request_fingerprint,
+                       execution.retry_expires_at AS retry_expiration
+                FROM core_task_execution AS execution
+                JOIN core_task_owners AS owner ON owner.task_id = execution.task_id
+                JOIN tasks ON tasks.task_id = execution.task_id
+                WHERE execution.core_id = ? AND owner.core_id = execution.core_id
+                  AND execution.workdir_alias = ? AND tasks.workdir_alias = execution.workdir_alias
+                  AND execution.root_digest = ? AND execution.retry_key = ?
+                """,
+                (core_id, workdir_alias, identity.root_digest, retry.value),
+            ).fetchone()
+        # Validate again after the read; an expired request must not return a retained task.
+        CoreRetryKey.parse(key, now=self.observe_core_retry_time())
+        if row is None:
+            return None
+        if (
+            row["retry_expiration"] != retry.expires_at
+            or row["retry_execution_digest"] != identity.execution_digest
+            or row["retry_request_fingerprint"] != request_fingerprint
+        ):
+            raise BridgeError(
+                "AGENT_IDEMPOTENCY_CONFLICT",
+                "idempotency key was already used for a different submission",
+            )
+        return _task_from_row(row)
+
+    def require_core_execution(
+        self,
+        task_id: str,
+        *,
+        core_id: str,
+        workdir_alias: str,
+        root_digest: str,
+    ) -> CoreExecutionIdentity:
+        """Require persisted root provenance; never backfill historical owner-only rows."""
+        from .core_grants import _id
+
+        _id(core_id)
+        with self._connect() as con:
+            row = con.execute(
+                """
+                SELECT execution.root_digest, execution.execution_digest
+                FROM core_task_execution AS execution
+                JOIN core_task_owners AS owner ON owner.task_id = execution.task_id
+                JOIN tasks ON tasks.task_id = execution.task_id
+                WHERE execution.task_id = ? AND execution.core_id = ?
+                  AND owner.core_id = execution.core_id AND execution.workdir_alias = ?
+                  AND tasks.workdir_alias = execution.workdir_alias AND execution.root_digest = ?
+                """,
+                (task_id, core_id, workdir_alias, root_digest),
+            ).fetchone()
+        if row is None:
+            raise BridgeError("CORE_TASK_NOT_FOUND", "Core task is not available")
+        return CoreExecutionIdentity(row["root_digest"], row["execution_digest"])
 
     def get_task_by_idempotency_key(self, idempotency_key: str) -> TaskRecord | None:
         with self._connect() as con:
@@ -653,7 +1123,14 @@ class TaskStore:
             )
             return inserted.rowcount == 1
 
-    def require_core_task_owner(self, task_id: str, *, core_id: str, workdir_alias: str) -> None:
+    def require_core_task_owner(
+        self,
+        task_id: str,
+        *,
+        core_id: str,
+        workdir_alias: str,
+        root_digest: str | None = None,
+    ) -> None:
         """Atomically check a v2 task's immutable Core + workdir binding.
 
         Historical v1 rows have no owner entry and are *never* accessible
@@ -668,10 +1145,12 @@ class TaskStore:
                 """
                 SELECT 1 FROM core_task_owners AS owner
                 JOIN tasks ON tasks.task_id = owner.task_id
+                LEFT JOIN core_task_execution AS execution ON execution.task_id = tasks.task_id
                 WHERE owner.task_id = ? AND owner.core_id = ?
                   AND tasks.workdir_alias = ?
+                  AND (? IS NULL OR execution.task_id IS NULL OR execution.root_digest = ?)
                 """,
-                (task_id, core_id, workdir_alias),
+                (task_id, core_id, workdir_alias, root_digest, root_digest),
             ).fetchone()
         if exists is None:
             raise BridgeError("CORE_TASK_NOT_FOUND", "Core task is not available")
@@ -743,7 +1222,85 @@ class TaskStore:
                 f"UPDATE tasks SET {assignments} WHERE task_id = ?",
                 (*values.values(), task_id),
             )
+            if target_status is TaskStatus.SUCCEEDED:
+                con.execute("DELETE FROM result_checkpoints WHERE task_id = ?", (task_id,))
         return self.get_task(task_id)
+
+    def save_result_checkpoint(
+        self, task_id: str, text: str, *, max_bytes: int
+    ) -> ResultCheckpoint | None:
+        """Publish one already-normalized and redacted snapshot, never raw provider events."""
+        if type(max_bytes) is not int or max_bytes < 1 or not isinstance(text, str):
+            raise BridgeError("INVALID_REQUEST", "invalid result checkpoint input")
+        try:
+            encoded = text.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise BridgeError("INVALID_REQUEST", "invalid result checkpoint text") from exc
+        truncated = len(encoded) > max_bytes
+        content = encoded[:max_bytes].decode("utf-8", errors="ignore").encode("utf-8")
+        if not content:
+            return None
+        digest = hashlib.sha256(content).hexdigest()
+        with self._connect() as con:
+            # A committed checkpoint must survive the owner process being interrupted.
+            con.execute("PRAGMA synchronous = FULL")
+            con.execute("BEGIN IMMEDIATE")
+            task = con.execute("SELECT status FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            if task is None:
+                raise BridgeError("AGENT_TASK_NOT_FOUND", "task is not available")
+            if TaskStatus(task["status"]) not in {
+                TaskStatus.RUNNING,
+                TaskStatus.WAITING_FOR_APPROVAL,
+                TaskStatus.WAITING_FOR_QUESTION,
+            }:
+                return None
+            previous = con.execute(
+                "SELECT * FROM result_checkpoints WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if previous is not None:
+                # A lowered configured ceiling must not silently expose an older
+                # over-limit snapshot.
+                prior = _checkpoint_from_row(previous, max_bytes)
+                if prior.content == content and prior.truncated == truncated:
+                    return prior
+            seq = 1 if previous is None else previous["checkpoint_seq"] + 1
+            con.execute(
+                """
+                INSERT INTO result_checkpoints (
+                    task_id, snapshot_id, checkpoint_seq, checkpoint_at,
+                    content, size_bytes, sha256, truncated
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    snapshot_id=excluded.snapshot_id, checkpoint_seq=excluded.checkpoint_seq,
+                    checkpoint_at=excluded.checkpoint_at, content=excluded.content,
+                    size_bytes=excluded.size_bytes, sha256=excluded.sha256,
+                    truncated=excluded.truncated
+                """,
+                (
+                    task_id,
+                    "res_" + secrets.token_hex(16),
+                    seq,
+                    utc_now(),
+                    content,
+                    len(content),
+                    digest,
+                    int(truncated),
+                ),
+            )
+            row = con.execute(
+                "SELECT * FROM result_checkpoints WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            return _checkpoint_from_row(row, max_bytes)
+
+    def get_result_checkpoint(self, task_id: str, *, max_bytes: int) -> ResultCheckpoint | None:
+        """Read one immutable checkpoint; task authorization belongs to the caller."""
+        if type(max_bytes) is not int or max_bytes < 1:
+            raise BridgeError("INVALID_REQUEST", "invalid result checkpoint limit")
+        with self._connect() as con:
+            row = con.execute(
+                "SELECT * FROM result_checkpoints WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            return None if row is None else _checkpoint_from_row(row, max_bytes)
 
     def set_native_ids(
         self,
@@ -754,9 +1311,67 @@ class TaskStore:
     ) -> TaskRecord:
         now = utc_now()
         with self._connect() as con:
-            row = con.execute("SELECT task_id FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            con.execute("PRAGMA synchronous = FULL")
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
             if row is None:
                 raise BridgeError("AGENT_TASK_NOT_FOUND", f"unknown task: {task_id}")
+            tracked = con.execute(
+                "SELECT 1 FROM core_task_execution WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if tracked is not None and (
+                native_session_id is not None or native_turn_id is not None
+            ):
+                # Both callbacks belong to the same immutable, owned native turn.
+                session_id = (
+                    native_session_id if native_session_id is not None else row["native_session_id"]
+                )
+                if (
+                    not isinstance(session_id, str)
+                    or not session_id
+                    or row["native_session_id"] not in (None, session_id)
+                    or TaskStatus(row["status"]) in TERMINAL_STATUSES
+                    or (
+                        native_turn_id is not None
+                        and (
+                            not isinstance(native_turn_id, str)
+                            or not native_turn_id
+                            or row["native_turn_id"] not in (None, native_turn_id)
+                        )
+                    )
+                ):
+                    raise BridgeError(
+                        "AGENT_SESSION_NOT_RESUMABLE", "native session or turn identity changed"
+                    )
+                digest = self._session_digest(row["runtime"], session_id)
+                head = con.execute(
+                    "SELECT task_id FROM core_session_heads WHERE session_digest = ?", (digest,)
+                ).fetchone()
+                if head is None:
+                    # New initial task only. Never reconstruct a missing head for
+                    # an old or continued session, even if the raw ID is known.
+                    prior = con.execute(
+                        "SELECT 1 FROM tasks WHERE runtime = ? "
+                        "AND native_session_id = ? AND task_id != ?",
+                        (row["runtime"], session_id, task_id),
+                    ).fetchone()
+                    if (
+                        row["continue_from_task_id"] is not None
+                        or row["native_session_id"] is not None
+                        or prior
+                    ):
+                        raise BridgeError(
+                            "AGENT_SESSION_NOT_RESUMABLE",
+                            "native session provenance is unavailable",
+                        )
+                    con.execute(
+                        "INSERT INTO core_session_heads(session_digest, task_id) VALUES (?, ?)",
+                        (digest, task_id),
+                    )
+                elif head["task_id"] != task_id:
+                    raise BridgeError(
+                        "AGENT_SESSION_NOT_RESUMABLE", "native session is already claimed"
+                    )
             con.execute(
                 """
                 UPDATE tasks
@@ -935,6 +1550,17 @@ class TaskStore:
             raise BridgeError("REQUEST_NOT_FOUND", f"unknown request: {request_id}")
         return _request_from_row(row)
 
+    def get_request_for_task(self, task_id: str, request_id: str) -> PendingRequest:
+        """Resolve interaction identity before disclosing its state or payload."""
+        with self._connect() as con:
+            row = con.execute(
+                "SELECT * FROM pending_requests WHERE request_id = ? AND task_id = ?",
+                (request_id, task_id),
+            ).fetchone()
+        if row is None:
+            raise BridgeError("REQUEST_NOT_FOUND", "interaction request is not available")
+        return _request_from_row(row)
+
     def resolve_request(self, request_id: str, resolution: dict[str, Any]) -> PendingRequest:
         now = utc_now()
         encoded = json.dumps(resolution, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
@@ -1016,6 +1642,7 @@ class TaskStore:
         return [_task_from_row(row) for row in rows]
 
     def list_terminal_before(self, cutoff: str) -> list[TaskRecord]:
+        retry_now = self.observe_core_retry_time(only_if_initialized=True)
         terminal = tuple(status.value for status in TERMINAL_STATUSES)
         placeholders = ",".join("?" for _ in terminal)
         with self._connect() as con:
@@ -1025,21 +1652,40 @@ class TaskStore:
                 WHERE status IN ({placeholders})
                   AND completed_at IS NOT NULL
                   AND completed_at < ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM core_task_execution AS execution
+                      WHERE execution.task_id = tasks.task_id AND execution.retry_expires_at > ?
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM core_session_heads AS head
+                      WHERE head.task_id = tasks.task_id AND head.quiescent = 0
+                  )
                 ORDER BY completed_at ASC
                 """,
-                (*terminal, cutoff),
+                (*terminal, cutoff, retry_now),
             ).fetchall()
         return [_task_from_row(row) for row in rows]
 
     def delete_tasks(self, task_ids: list[str]) -> int:
         if not task_ids:
             return 0
+        retry_now = self.observe_core_retry_time(only_if_initialized=True)
         placeholders = ",".join("?" for _ in task_ids)
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             deleted = con.execute(
-                f"DELETE FROM tasks WHERE task_id IN ({placeholders})",
-                tuple(task_ids),
+                f"""
+                DELETE FROM tasks WHERE task_id IN ({placeholders})
+                  AND NOT EXISTS (
+                      SELECT 1 FROM core_task_execution AS execution
+                      WHERE execution.task_id = tasks.task_id AND execution.retry_expires_at > ?
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM core_session_heads AS head
+                      WHERE head.task_id = tasks.task_id AND head.quiescent = 0
+                  )
+                """,
+                (*task_ids, retry_now),
             )
         return int(deleted.rowcount)
 

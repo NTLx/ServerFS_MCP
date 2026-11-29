@@ -154,9 +154,49 @@ def test_task_submission_rejects_unsupported_options_before_transport(key, value
         pytest.fail("unsupported submission must not reach transport")
 
     instance._exchange = unexpected_exchange
-    with pytest.raises(AgentBridgeInvalidRequest, match="omit both") as caught:
+    with pytest.raises(AgentBridgeInvalidRequest, match="list_agent_tasks") as caught:
         asyncio.run(instance.call("task.submit", {"workdir": "Repo", key: value}))
     assert "private-value" not in str(caught.value)
+
+
+def test_signed_retry_key_preserved_in_fresh_v2_envelopes() -> None:
+    instance = client()
+    sent = []
+
+    from serverfs_mcp.agent_client import AgentBridgeRemoteError
+
+    async def exchange(raw, request_id):
+        sent.append(json.loads(raw))
+        if len(sent) == 3:
+            raise AgentBridgeRemoteError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        return {"task_id": "agt_original"}
+
+    instance._exchange = exchange
+    params = {
+        "workdir": "Repo",
+        "runtime": "codex",
+        "idempotency_key": "v2.1999999999.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    }
+
+    async def run():
+        assert await instance.call("task.submit", params) == {"task_id": "agt_original"}
+        assert await instance.call("task.submit", params) == {"task_id": "agt_original"}
+        with pytest.raises(AgentBridgeRemoteError) as exc:
+            await instance.call("task.submit", params)
+        assert exc.value.code == "CORE_NOT_AUTHORIZED"
+
+    asyncio.run(run())
+    assert len(sent) == 3
+    assert all(item["protocol_version"] == 2 and item["params"] == params for item in sent)
+    assert len({item["nonce"] for item in sent}) == 3
+    for envelope in sent:
+        signature = envelope.pop("signature")
+        canonical = json.dumps(
+            envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        ).encode("utf-8")
+        assert hmac.compare_digest(
+            signature, hmac.new(_SECRET, canonical, hashlib.sha256).hexdigest()
+        )
 
 
 def test_task_submission_accepts_null_optional_fields() -> None:

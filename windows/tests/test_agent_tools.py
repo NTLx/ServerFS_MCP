@@ -188,7 +188,7 @@ def test_agent_tool_schemas_and_annotations_are_frozen(tmp_path: Path) -> None:
         "get_agent_task": {"task_id"},
         "list_agent_tasks": {"workdir", "status", "limit", "cursor"},
         "read_agent_task_events": {"task_id", "after_event_id", "limit"},
-        "read_agent_task_result": {"task_id", "offset_bytes", "max_bytes"},
+        "read_agent_task_result": {"task_id", "offset_bytes", "max_bytes", "snapshot_id"},
         "respond_agent_approval": {
             "task_id",
             "request_id",
@@ -253,10 +253,13 @@ def test_submit_agent_task_guides_atomic_authorized_delegation(tmp_path: Path) -
     assert tool.description is not None
     assert "Keep the task atomic" in tool.description
     assert "does not weaken or bypass provider safety checks" in tool.description
-    for field in ("continue_from_task_id", "idempotency_key"):
-        description = tool.input_schema["properties"][field]["description"]
-        assert "supported v1" in description
-        assert "Omit on signed-v2 Core endpoints" in description
+    continuation = tool.input_schema["properties"]["continue_from_task_id"]["description"]
+    assert "supported v1" in continuation
+    assert "Omit on signed-v2 Core endpoints" in continuation
+    retry = tool.input_schema["properties"]["idempotency_key"]["description"]
+    assert "supported v1" in retry and "signed_v2_idempotency" in retry
+    assert "expires_unix_seconds" in retry
+    assert "Never retry via v1" in tool.description
     assert "list_agent_tasks" in tool.description
     assert "uncertain submission" in tool.description
 
@@ -725,6 +728,31 @@ def test_agent_starting_path_rejects_host_and_traversal_forms(tmp_path: Path, pa
     assert client.calls == []
 
 
+def test_result_snapshot_id_forwarded_only_when_present(tmp_path: Path) -> None:
+    client = FakeAgentClient()
+    server = server_with_client(tmp_path, client)
+    call_success(server, "read_agent_task_result", {"task_id": "agt_test"})
+    call_success(server, "read_agent_task_result", {"task_id": "agt_test", "snapshot_id": None})
+    call_success(
+        server,
+        "read_agent_task_result",
+        {"task_id": "agt_test", "snapshot_id": "res_opaque", "offset_bytes": 4},
+    )
+    assert client.calls == [
+        ("task.result.read", {"task_id": "agt_test", "offset_bytes": 0, "max_bytes": 65536}),
+        ("task.result.read", {"task_id": "agt_test", "offset_bytes": 0, "max_bytes": 65536}),
+        (
+            "task.result.read",
+            {
+                "task_id": "agt_test",
+                "offset_bytes": 4,
+                "max_bytes": 65536,
+                "snapshot_id": "res_opaque",
+            },
+        ),
+    ]
+
+
 def test_read_and_interaction_tools_map_to_expected_rpc_methods(tmp_path: Path) -> None:
     client = FakeAgentClient()
     server = server_with_client(tmp_path, client)
@@ -821,10 +849,14 @@ def test_signed_v2_unsupported_option_returns_actionable_tool_error(
     args = {"runtime": "codex", "workdir": "repo", "prompt": "test", key: "private-value"}
     message = call_error(server, "submit_agent_task", args)
     assert error_code(message) == "INVALID_REQUEST"
-    assert "omit both" in message and "list_agent_tasks" in message
+    assert "list_agent_tasks" in message
     assert "private-value" not in message
     assert client.calls == []
     assert call_success(server, "submit_agent_task", {**args, key: None})["status"] == "queued"
+    if key == "idempotency_key":
+        valid = "v2.1999999999.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        assert call_success(server, "submit_agent_task", {**args, key: valid})["status"] == "queued"
+        assert client.calls[-1][1]["idempotency_key"] == valid
 
 
 def test_bridge_remote_error_is_preserved_as_coded_tool_error(tmp_path: Path) -> None:

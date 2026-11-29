@@ -11,7 +11,11 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from .agent_client import AgentBridgeClientError, AgentBridgeRemoteError
+from .agent_client import (
+    AgentBridgeClientError,
+    AgentBridgeRemoteError,
+    intersect_signed_v2_capabilities,
+)
 from .darwin_shared_agent_adapter import DarwinSharedAgentAdapter
 
 _ALIAS = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}\Z")
@@ -85,6 +89,7 @@ class DarwinSharedMultiAgentAdapter:
             discovered: list[dict[str, Any]] = []
             names: set[str] = set()
             successes = 0
+            catalogs: list[dict[str, Any]] = []
             for adapter in self._adapters.values():
                 try:
                     response = await adapter.call(method, params)
@@ -99,13 +104,20 @@ class DarwinSharedMultiAgentAdapter:
                 ):
                     raise AgentBridgeClientError("invalid Bridge runtime catalog")
                 successes += 1
+                catalogs.append(response)
                 for item in entries:
                     if item["name"] not in names:
                         names.add(item["name"])
                         discovered.append(item)
             if not successes:
                 raise AgentBridgeClientError("Shared Core runtime discovery is not authorized")
-            return {"runtimes": discovered}
+            result = {"runtimes": discovered}
+            capabilities = intersect_signed_v2_capabilities(
+                catalogs, expected_count=len(self._adapters)
+            )
+            if capabilities:
+                result["signed_v2_capabilities"] = capabilities
+            return result
         if method == "runtime.models":
             for adapter in self._adapters.values():
                 try:

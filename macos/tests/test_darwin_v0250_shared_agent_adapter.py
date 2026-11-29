@@ -117,7 +117,7 @@ def test_remote_error_message_is_bounded_and_secret_reflection_is_hidden() -> No
 def test_unsupported_signed_submission_never_reaches_bridge(key: str) -> None:
     client = MockV2Client()
     adapter = DarwinSharedAgentAdapter(client, "Project")
-    with pytest.raises(AgentBridgeInvalidRequest, match="omit both") as caught:
+    with pytest.raises(AgentBridgeInvalidRequest, match="list_agent_tasks") as caught:
         asyncio.run(adapter.call("task.submit", {"workdir": "Project", key: "private-value"}))
     assert client.calls == []
     assert "private-value" not in str(caught.value)
@@ -125,6 +125,21 @@ def test_unsupported_signed_submission_never_reaches_bridge(key: str) -> None:
         "ok": True
     }
     assert client.calls == [("task.submit", {key: None})]
+
+
+def test_signed_retry_key_forwarded_without_rewrite_or_fallback() -> None:
+    client = MockV2Client()
+    adapter = DarwinSharedAgentAdapter(client, "Project")
+    key = "v2.1999999999.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    params = {"workdir": "Project", "runtime": "codex", "idempotency_key": key}
+
+    async def run():
+        assert await adapter.call("task.submit", params) == {"ok": True}
+        assert await adapter.call("task.submit", params) == {"ok": True}
+
+    asyncio.run(run())
+    assert client.calls == [("task.submit", {"runtime": "codex", "idempotency_key": key})] * 2
+    assert params["idempotency_key"] == key
 
 
 def test_legacy_v1_client_contract_remains_available() -> None:
