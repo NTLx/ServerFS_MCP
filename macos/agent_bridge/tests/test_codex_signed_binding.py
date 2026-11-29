@@ -24,7 +24,13 @@ from test_runtime_reliability import make_service, wait_for_status
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case",
-    ["stable", "changed-before-thread", "changed-before-turn", "later-turn", "changed-at-quiescence"],
+    [
+        "stable",
+        "changed-before-thread",
+        "changed-before-turn",
+        "later-turn",
+        "changed-at-quiescence",
+    ],
 )
 async def test_signed_codex_dispatch_revalidates_actual_connection(
     tmp_path: Path, monkeypatch, case
@@ -64,11 +70,16 @@ async def test_signed_codex_dispatch_revalidates_actual_connection(
                     turns.append({"id": "external-turn", "status": "completed"})
                 if case == "changed-at-quiescence":
                     self.account["userId"] = "changed-private-user"
-                return {"thread": {
-                    "id": "thread-test", "cwd": str(policy.host_path),
-                    "ephemeral": False, "modelProvider": "openai",
-                    "status": {"type": "idle"}, "turns": turns,
-                }}
+                return {
+                    "thread": {
+                        "id": "thread-test",
+                        "cwd": str(policy.host_path),
+                        "ephemeral": False,
+                        "modelProvider": "openai",
+                        "status": {"type": "idle"},
+                        "turns": turns,
+                    }
+                }
             return await super().request(method, params)
 
     def new_wire(*args, **kwargs):
@@ -132,13 +143,19 @@ async def test_signed_codex_dispatch_revalidates_actual_connection(
             # Observation of an idle latest turn is not provider exclusion.
             # Neither a fresh request nor a replay may resume a shared thread.
             denied = await dispatch(
-                request(3, runtime="codex", profile="workspace-write",
-                        continue_from_task_id=task_id)
+                request(
+                    3, runtime="codex", profile="workspace-write", continue_from_task_id=task_id
+                )
             )
             assert denied["error"]["code"] == "AGENT_SESSION_NOT_RESUMABLE"
             foreign = await dispatch(
-                request(4, core="beta", runtime="codex", profile="workspace-write",
-                        continue_from_task_id=task_id)
+                request(
+                    4,
+                    core="beta",
+                    runtime="codex",
+                    profile="workspace-write",
+                    continue_from_task_id=task_id,
+                )
             )
             assert foreign["error"]["code"] == "CORE_TASK_NOT_FOUND"
             conflict = await dispatch(request(5, prompt="different", **params))
@@ -162,16 +179,17 @@ async def test_signed_codex_dispatch_revalidates_actual_connection(
             assert restored["ok"] and restored["result"]["task_id"] == task_id
             assert restored["result"]["status"] == "succeeded"
             denied = await dispatch(
-                request(7, runtime="codex", profile="workspace-write",
-                        continue_from_task_id=task_id)
+                request(
+                    7, runtime="codex", profile="workspace-write", continue_from_task_id=task_id
+                )
             )
             assert denied["error"]["code"] == "AGENT_SESSION_NOT_RESUMABLE"
             with service.store._connect() as con:
                 assert con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
                 assert con.execute("SELECT COUNT(*) FROM core_task_execution").fetchone()[0] == 1
-                assert con.execute(
-                    "SELECT task_id FROM core_session_heads"
-                ).fetchone()[0] == task_id
+                assert (
+                    con.execute("SELECT task_id FROM core_session_heads").fetchone()[0] == task_id
+                )
         assert len(mutations) == (
             0 if case == "changed-before-thread" else 1 if case == "changed-before-turn" else 2
         )

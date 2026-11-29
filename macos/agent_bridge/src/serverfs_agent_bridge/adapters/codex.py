@@ -172,8 +172,11 @@ class CodexAdapter(AgentAdapter):
             async with asyncio.timeout(10):
                 await connection.connect()
                 return await observe_codex_context(
-                    connection, cwd=cwd, expected_home=self.settings.codex_home,
-                    use_proxy=self.settings.use_proxy, binding_key=binding_key,
+                    connection,
+                    cwd=cwd,
+                    expected_home=self.settings.codex_home,
+                    use_proxy=self.settings.use_proxy,
+                    binding_key=binding_key,
                 )
         except Exception:
             return None
@@ -188,8 +191,11 @@ class CodexAdapter(AgentAdapter):
         if context.core_binding_key is None:
             raise BridgeError("CORE_NOT_AUTHORIZED", "Core provider identity is unavailable")
         observed = await observe_codex_context(
-            connection, cwd=context.cwd, expected_home=self.settings.codex_home,
-            use_proxy=self.settings.use_proxy, binding_key=context.core_binding_key,
+            connection,
+            cwd=context.cwd,
+            expected_home=self.settings.codex_home,
+            use_proxy=self.settings.use_proxy,
+            binding_key=context.core_binding_key,
         )
         context.verify_core_context(observed)
 
@@ -197,7 +203,8 @@ class CodexAdapter(AgentAdapter):
         # The exact terminal turn can be safe for retention GC even though
         # a future resume is not authorized (external exclusion is unproven).
         if (
-            not task.native_session_id or not task.native_turn_id
+            not task.native_session_id
+            or not task.native_turn_id
             or context.verify_core_context is None
         ):
             return False
@@ -209,8 +216,10 @@ class CodexAdapter(AgentAdapter):
                 await connection.connect()
                 await self._verify_bound_context(connection, context)
                 if not await observe_codex_session(
-                    connection, native_session_id=task.native_session_id,
-                    native_turn_id=task.native_turn_id, cwd=context.cwd,
+                    connection,
+                    native_session_id=task.native_session_id,
+                    native_turn_id=task.native_turn_id,
+                    cwd=context.cwd,
                 ):
                     return False
                 await self._verify_bound_context(connection, context)
@@ -413,9 +422,10 @@ class CodexAdapter(AgentAdapter):
                 or turn.get("status") not in terminal_turns
                 for turn in turns
             )
-            or (task.native_turn_id is not None and sum(
-                turn["id"] == task.native_turn_id for turn in turns
-            ) != 1)
+            or (
+                task.native_turn_id is not None
+                and sum(turn["id"] == task.native_turn_id for turn in turns) != 1
+            )
         ):
             return ReconcileResult(
                 status=ReconciliationStatus.UNKNOWN,
@@ -484,7 +494,9 @@ class CodexAdapter(AgentAdapter):
             # Strict real-provider continuation remains unavailable until
             # external session exclusion is demonstrated.
             if resume and context.verify_core_context is not None:
-                raise BridgeError("AGENT_SESSION_NOT_RESUMABLE", "native session exclusion is unproven")
+                raise BridgeError(
+                    "AGENT_SESSION_NOT_RESUMABLE", "native session exclusion is unproven"
+                )
             if resume:
                 active.thread_id = await self._resume_thread(connection, context)
             else:

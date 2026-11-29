@@ -176,8 +176,12 @@ def test_bound_native_turn_cannot_be_replaced_or_detached(tmp_path: Path):
 def test_legacy_native_id_updates_remain_compatible(tmp_path: Path):
     store = TaskStore(tmp_path / "state")
     store.create_task(
-        task_id="agt_legacy", runtime="fake", workdir_alias="repo",
-        workdir_slot=1, relative_cwd="", profile="review",
+        task_id="agt_legacy",
+        runtime="fake",
+        workdir_alias="repo",
+        workdir_slot=1,
+        relative_cwd="",
+        profile="review",
         continue_from_task_id=None,
     )
     store.set_native_ids("agt_legacy", native_turn_id="turn-a")

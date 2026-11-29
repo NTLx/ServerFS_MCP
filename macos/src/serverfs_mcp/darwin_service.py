@@ -1264,7 +1264,8 @@ def _validated_http_origin_environment(env: dict[str, str], hostname: str) -> di
             raise DarwinServiceError("HTTP origin metrics configuration is invalid")
         snapshot["SERVERFS_OTEL_METRICS_ENABLED"] = (
             "true"
-            if snapshot["SERVERFS_OTEL_METRICS_ENABLED"].strip().lower() in {"1", "true", "yes", "on"}
+            if snapshot["SERVERFS_OTEL_METRICS_ENABLED"].strip().lower()
+            in {"1", "true", "yes", "on"}
             else "false"
         )
     return snapshot

@@ -77,22 +77,29 @@ def measure_execution_identity(
         cwd_native = directory_identity(cwd)
         # Recheck the root after measuring the descendant, and ensure the
         # authoritative path still resolves to the measured cwd.
-        if directory_identity(root) != root_native or resolve_relative_cwd(root, relative_cwd) != cwd:
+        if (
+            directory_identity(root) != root_native
+            or resolve_relative_cwd(root, relative_cwd) != cwd
+        ):
             raise ValueError("scope changed during measurement")
     except (OSError, ValueError, RuntimeError) as exc:
         raise BridgeError("CORE_NOT_AUTHORIZED", "Core directory identity is unavailable") from exc
 
     root_digest = _root_identity_digest(root, root_native)
-    execution_digest = sha256_text(canonical_json({
-        "root": root_digest,
-        "cwd": os.path.normcase(str(cwd)),
-        "cwd_native": cwd_native,
-        "relative_cwd": relative_cwd,
-        "runtime": runtime,
-        "profile": profile,
-        "provider": provider_digest,
-        "policy": policy_revision,
-    }))
+    execution_digest = sha256_text(
+        canonical_json(
+            {
+                "root": root_digest,
+                "cwd": os.path.normcase(str(cwd)),
+                "cwd_native": cwd_native,
+                "relative_cwd": relative_cwd,
+                "runtime": runtime,
+                "profile": profile,
+                "provider": provider_digest,
+                "policy": policy_revision,
+            }
+        )
+    )
     return CoreExecutionIdentity(root_digest, execution_digest)
 
 

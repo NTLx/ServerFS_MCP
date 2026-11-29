@@ -281,7 +281,10 @@ class CodexConnection:
             )
 
     async def _send(
-        self, ws: ClientConnection, payload: dict[str, Any], *,
+        self,
+        ws: ClientConnection,
+        payload: dict[str, Any],
+        *,
         before_send: Callable[[], None] | None = None,
     ) -> None:
         try:

@@ -455,6 +455,7 @@ class BridgeProtocolServer:
                 raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
         elif method == "task.list":
             params.pop("workdir")
+
         def require_admission_grant() -> None:
             # Admission may await provider probes, lease recovery or the cancel
             # lock. Revalidate the exact key and policy before a durable outcome.
@@ -483,7 +484,14 @@ class BridgeProtocolServer:
             require_current_core_grant=(
                 require_admission_grant
                 if method
-                in {"task.submit", "task.cancel", "task.message.send", "repo.action", "repo.commit", "repo.push"}
+                in {
+                    "task.submit",
+                    "task.cancel",
+                    "task.message.send",
+                    "repo.action",
+                    "repo.commit",
+                    "repo.push",
+                }
                 else None
             ),
             owner_policy_revision=request["policy_revision"] if method == "task.submit" else None,

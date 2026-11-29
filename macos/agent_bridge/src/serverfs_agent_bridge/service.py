@@ -1794,7 +1794,10 @@ class BridgeService:
         }
 
     async def send_message(
-        self, *, task_id: str, message: str,
+        self,
+        *,
+        task_id: str,
+        message: str,
         require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
@@ -1816,6 +1819,7 @@ class BridgeService:
         if require_current_core_grant is None:
             await adapter.send_message(task_id, message)
         else:
+
             def require_active_grant() -> None:
                 require_current_core_grant()
                 current = self.store.get_task(task_id)

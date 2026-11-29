@@ -130,10 +130,19 @@ def signed_fixture(service, tmp_path, *, include_verifier=False):
     policy = service.policies.get("repo")
     revision = core_workdir_policy_digest(policy)
     secret_a, secret_b = bytes(range(32)), bytes(range(32, 64))
-    methods = frozenset({
-        "task.submit", "task.get", "task.list", "task.events", "task.result.read",
-        "task.cancel", "runtime.list", "bridge.ping", "repo.inspect",
-    })
+    methods = frozenset(
+        {
+            "task.submit",
+            "task.get",
+            "task.list",
+            "task.events",
+            "task.result.read",
+            "task.cancel",
+            "runtime.list",
+            "bridge.ping",
+            "repo.inspect",
+        }
+    )
     verifier = CoreGrantVerifier(
         "bridge-test",
         (
@@ -159,8 +168,11 @@ def signed_fixture(service, tmp_path, *, include_verifier=False):
             "method": method,
             "params": {
                 "workdir": "repo",
-                **({"runtime": "fake", "path": "", "profile": "review", "prompt": "synthetic"}
-                   if method == "task.submit" else {}),
+                **(
+                    {"runtime": "fake", "path": "", "profile": "review", "prompt": "synthetic"}
+                    if method == "task.submit"
+                    else {}
+                ),
                 **params,
             },
             "policy_revision": revision,
@@ -290,6 +302,7 @@ async def test_signed_retry_refuses_scope_change_during_probe(tmp_path: Path):
             assert con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
     finally:
         await service.close()
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stage", ["retry", "keyed-probe", "unkeyed-probe", "writer-guard"])

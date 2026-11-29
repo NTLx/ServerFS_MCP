@@ -254,31 +254,48 @@ async def test_signed_snapshot_read_requires_owned_task_and_current_grant(tmp_pa
     )
     task_id = "agt_owned_checkpoint"
     service.store.create_task(
-        task_id=task_id, runtime="fake", workdir_alias="repo",
-        workdir_slot=1, relative_cwd="", profile="review",
-        continue_from_task_id=None, owner_core_id="alpha",
+        task_id=task_id,
+        runtime="fake",
+        workdir_alias="repo",
+        workdir_slot=1,
+        relative_cwd="",
+        profile="review",
+        continue_from_task_id=None,
+        owner_core_id="alpha",
     )
     service.store.transition_task(task_id, TaskStatus.STARTING)
     service.store.transition_task(task_id, TaskStatus.RUNNING)
     snapshot = service.store.save_result_checkpoint(task_id, "owned checkpoint", max_bytes=100)
     assert snapshot is not None
 
-    async def call(nonce: int, *, owner: bool, target: str = task_id,
-                   snapshot_id: str = snapshot.snapshot_id,
-                   revision: str = digest, method: str = "task.result.read"):
+    async def call(
+        nonce: int,
+        *,
+        owner: bool,
+        target: str = task_id,
+        snapshot_id: str = snapshot.snapshot_id,
+        revision: str = digest,
+        method: str = "task.result.read",
+    ):
         params = {"workdir": "repo", "task_id": target}
         if method == "task.result.read":
             params["snapshot_id"] = snapshot_id
         unsigned = {
-            "protocol_version": 2, "bridge_id": "bridge-test",
+            "protocol_version": 2,
+            "bridge_id": "bridge-test",
             "core_id": "alpha" if owner else "beta",
             "key_id": "key-a" if owner else "key-b",
-            "request_id": f"request-{nonce}", "method": method, "params": params,
-            "policy_revision": revision, "issued_at": int(time.time()),
+            "request_id": f"request-{nonce}",
+            "method": method,
+            "params": params,
+            "policy_revision": revision,
+            "issued_at": int(time.time()),
             "nonce": f"{nonce:032x}",
         }
-        request = {**unsigned, "signature": sign_core_request(
-            unsigned, secret_a if owner else secret_b)}
+        request = {
+            **unsigned,
+            "signature": sign_core_request(unsigned, secret_a if owner else secret_b),
+        }
         return await server._dispatch_raw(json.dumps(request).encode() + b"\n")
 
     try:
@@ -291,8 +308,12 @@ async def test_signed_snapshot_read_requires_owned_task_and_current_grant(tmp_pa
         assert denied["error"] == unknown["error"]
         assert denied["error"]["code"] == "CORE_TASK_NOT_FOUND"
         assert (await call(4, owner=False, method="task.get"))["error"] == denied["error"]
-        assert (await call(5, owner=True, revision="0" * 64))["error"]["code"] == "CORE_NOT_AUTHORIZED"
-        assert (await call(6, owner=True, snapshot_id="res_stale"))["error"]["code"] == "AGENT_RESULT_SNAPSHOT_STALE"
+        assert (await call(5, owner=True, revision="0" * 64))["error"][
+            "code"
+        ] == "CORE_NOT_AUTHORIZED"
+        assert (await call(6, owner=True, snapshot_id="res_stale"))["error"][
+            "code"
+        ] == "AGENT_RESULT_SNAPSHOT_STALE"
         assert (await call(1, owner=True))["error"]["code"] == "CORE_NOT_AUTHORIZED"
     finally:
         await service.close()

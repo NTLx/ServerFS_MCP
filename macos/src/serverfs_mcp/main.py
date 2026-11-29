@@ -118,8 +118,10 @@ def create_server(
         auth = None
 
     extensions = []
-    if settings.agent_apps_enabled and settings.agent_bridge_enabled and any(
-        workdir.agent_mode != "disabled" for workdir in registry.all_workdirs()
+    if (
+        settings.agent_apps_enabled
+        and settings.agent_bridge_enabled
+        and any(workdir.agent_mode != "disabled" for workdir in registry.all_workdirs())
     ):
         from .agent_apps import task_monitor_extension
 

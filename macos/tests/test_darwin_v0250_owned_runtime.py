@@ -109,8 +109,15 @@ def test_owned_core_stages_metrics_opt_in_without_bridge_env(tmp_path, monkeypat
     identity, home, config, env, default, _workspace = _inputs(tmp_path, monkeypatch)
     env.write_text(env.read_text() + f"SERVERFS_OTEL_METRICS_ENABLED={raw}\n")
     darwin_instance_owned_runtime.stage_owned_core_bridge(
-        identity, config, env, PORT, "synthetic.test", tmp_path / "fake-template",
-        BRIDGE_PYTHON, home=home, default_bridge_config=default,
+        identity,
+        config,
+        env,
+        PORT,
+        "synthetic.test",
+        tmp_path / "fake-template",
+        BRIDGE_PYTHON,
+        home=home,
+        default_bridge_config=default,
     )
     root = instance_service_home(identity, home=home)
     snapshot = json.loads((root / "http-origin-environment.json").read_text())

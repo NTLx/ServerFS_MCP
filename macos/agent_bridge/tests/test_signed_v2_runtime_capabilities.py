@@ -106,7 +106,13 @@ async def test_signed_runtime_advertisement_is_scoped(tmp_path: Path, monkeypatc
     monkeypatch.setattr(adapter, "_new_unix_connection", wire)
     try:
         response = await _dispatch(server, _signed(server))
-        if case in ("list-revoked", "policy-changed", "policy-removed", "key-rotated", "key-revoked-restored"):
+        if case in (
+            "list-revoked",
+            "policy-changed",
+            "policy-removed",
+            "key-rotated",
+            "key-revoked-restored",
+        ):
             assert response["error"]["code"] == "CORE_NOT_AUTHORIZED"
         else:
             assert response["ok"], response

@@ -79,8 +79,14 @@ def test_opt_in_adds_only_ui_metadata_and_resource(tmp_path: Path):
 # tool except for the existing task-list metadata in Agent-enabled variants.
 @pytest.mark.parametrize(
     ("binary", "agent", "repo", "ingress"),
-    [(b,a,r,i) for b in (False,True) for a in (False,True)
-     for r in (False,True) for i in (False,True) if b or not i],
+    [
+        (b, a, r, i)
+        for b in (False, True)
+        for a in (False, True)
+        for r in (False, True)
+        for i in (False, True)
+        if b or not i
+    ],
 )
 def test_apps_opt_in_registration_matrix(tmp_path: Path, binary, agent, repo, ingress):
     from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir
@@ -148,7 +154,9 @@ def test_real_sdk_app_resource_and_text_fallback(tmp_path: Path, mode, negotiate
         ) as http:
             transport = streamable_http_client(url, http_client=http)
             async with Client(transport, mode=mode, raise_exceptions=True, **options) as client:
-                capabilities = client.server_capabilities.model_dump(mode="json", by_alias=True, exclude_none=True)
+                capabilities = client.server_capabilities.model_dump(
+                    mode="json", by_alias=True, exclude_none=True
+                )
                 # SDK 2.3.0 modern discovery carries the actual extension map.
                 # Forced modern mode synthesizes discovery; legacy initialize omits
                 # extensions even in the SDK reference fixture. Resource metadata
@@ -166,8 +174,18 @@ def test_real_sdk_app_resource_and_text_fallback(tmp_path: Path, mode, negotiate
                 assert len(resource.contents) == 1
                 item = resource.contents[0]
                 assert item.mime_type == APP_MIME_TYPE
-                metadata = item.model_dump(mode="json", by_alias=True, exclude_none=True)["_meta"]["ui"]
-                assert all(not metadata["csp"].get(key) for key in ("connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"))
+                metadata = item.model_dump(mode="json", by_alias=True, exclude_none=True)["_meta"][
+                    "ui"
+                ]
+                assert all(
+                    not metadata["csp"].get(key)
+                    for key in (
+                        "connectDomains",
+                        "resourceDomains",
+                        "frameDomains",
+                        "baseUriDomains",
+                    )
+                )
                 assert not metadata.get("permissions")
                 assert "ServerFS Agent tasks" in item.text
                 assert "connect-src 'none'" in item.text

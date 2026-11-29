@@ -185,7 +185,10 @@ def test_shared_stage_creates_signed_candidate_without_provisioning_owner(candid
     assert c["calls"] == [("sign", IDENTITY.instance_id)]
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("true", "true"), ("on", "true"), ("false", "false"), ("mistyped", "false")])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("true", "true"), ("on", "true"), ("false", "false"), ("mistyped", "false")],
+)
 def test_shared_stage_metrics_switch_stays_in_core_snapshot(candidate, raw, expected):
     c = candidate
     binding = c["binding_file"].read_bytes()

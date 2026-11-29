@@ -505,7 +505,9 @@ def register_agent_tools(
         if decision in ("approve_task_readonly", "revoke_task_readonly") and (
             option_id is not None or granted_permission_ids is not None
         ):
-            raise ToolError("INVALID_APPROVAL_DECISION: read-only consent cannot select provider options")
+            raise ToolError(
+                "INVALID_APPROVAL_DECISION: read-only consent cannot select provider options"
+            )
         params: dict[str, Any] = {"task_id": task_id, "request_id": request_id}
         if decision is not None:
             params["decision"] = decision
