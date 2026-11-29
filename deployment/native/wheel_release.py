@@ -18,6 +18,7 @@ workflow:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import zipfile
@@ -253,6 +254,52 @@ def cmd_notes_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def expected_release_wheels(version: str) -> dict[str, str]:
+    """Exactly seven wheels; Linux amd64, macOS arm64 and Windows amd64."""
+    wheels = {}
+    for platform, suffix in (
+        ("linux-x86_64", "py3-none-linux_x86_64"),
+        ("macos", "py3-none-macosx_27_0_arm64"),
+        ("windows", "py3-none-win_amd64"),
+    ):
+        for distribution in ("serverfs_mcp", "serverfs_agent_bridge"):
+            wheels[f"{distribution}-{version}-{suffix}.whl"] = platform
+    wheels[f"serverfs_windows_native-{version}-cp312-abi3-win_amd64.whl"] = "windows"
+    return wheels
+
+
+def cmd_bundle_gate(tag: str, directory: Path) -> int:
+    """Fail closed on missing, extra, corrupt or incompatible release assets."""
+    if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) is None:
+        return EXIT_VERSION_MISMATCH
+    version = tag[1:]
+    wheels = expected_release_wheels(version)
+    plugin = f"serverfs-plugin-{tag}.zip"
+    try:
+        entries = list(directory.iterdir())
+        expected = {*wheels, plugin}
+        if {p.name for p in entries} != expected:
+            raise ValueError("unexpected release asset set")
+        if any(p.is_symlink() or not p.is_file() for p in entries):
+            raise ValueError("release assets must be regular files")
+        for name, platform in wheels.items():
+            if cmd_version_gate(tag, [directory / name], platform):
+                return EXIT_VERSION_MISMATCH
+        for asset in entries:
+            with zipfile.ZipFile(asset) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError(f"{asset.name}: corrupt archive member")
+                if asset.name == plugin:
+                    manifest = json.loads(archive.read("serverfs/plugin.json"))
+                    if manifest.get("name") != "serverfs" or manifest.get("version") != version:
+                        raise ValueError("Plugin manifest does not match release")
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        sys.stderr.write(f"bundle-gate: {exc}\n")
+        return EXIT_VERSION_MISMATCH
+    print(f"RELEASE_BUNDLE_PASS {tag}: seven wheels and one Plugin")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wheel_release", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -260,6 +307,9 @@ def build_parser() -> argparse.ArgumentParser:
     gate.add_argument("--tag", required=True)
     gate.add_argument("--wheel", required=True, action="append", type=Path)
     gate.add_argument("--platform", choices=["windows", "macos", "linux-x86_64", "linux-aarch64"])
+    bundle = sub.add_parser("bundle-gate")
+    bundle.add_argument("--tag", required=True)
+    bundle.add_argument("--directory", required=True, type=Path)
     notes = sub.add_parser("notes-update")
     notes.add_argument("--body-file", required=True)
     notes.add_argument("--out-file", required=True)
@@ -279,6 +329,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "version-gate":
         return cmd_version_gate(args.tag, args.wheel, args.platform)
+    if args.command == "bundle-gate":
+        return cmd_bundle_gate(args.tag, args.directory)
     return cmd_notes_update(args)
 
 

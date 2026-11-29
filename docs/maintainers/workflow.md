@@ -221,15 +221,15 @@ Stable publication is **dispatch-first, not tag-first**. Do not manually push a 
 2. Start `.github/workflows/wheel-release.yml` (`Release`) with `workflow_dispatch` on `main`, supplying the exact `vMAJOR.MINOR.PATCH` release tag.
 3. The workflow validates that the requested tag matches all release version surfaces and that the dispatched SHA is still the current remote `main`.
 4. The exact SHA must then pass the reusable Linux/Container, Windows Native, Windows Agent, macOS Native, and Pages build gates.
-5. After those gates complete, the workflow fetches `origin/main` again. If `main` advanced, it fails closed and creates no tag.
+5. The reusable release asset gate assembles the seven verified Wheels from the exact workflow run and SHA, builds the version-matched Agent Plugin, and validates the exact eight-asset set and checksums. After all gates complete, the workflow fetches `origin/main` again. If `main` advanced, it fails closed and creates no tag.
 6. Only the fully gated SHA may receive the lightweight stable tag. Existing conflicting tags are never moved or force-updated.
-7. Wheels, Agent Plugin, GitHub Release, and stable GHCR tags are downstream of that tag creation. A failed publication step may be retried against the same immutable tag, but a failed validation gate cannot create the tag in the first place.
+7. Publication of the verified eight-asset bundle, GitHub Release, and stable GHCR tags is downstream of that tag creation. The workflow checks the retained bundle again and publishes its exact bytes, not rebuilt wheels. A failed publication step may be retried against the same immutable tag; existing conflicting asset bytes fail closed rather than being overwritten. A failed validation gate cannot create the tag.
 
 Publication channels:
 
 - `main` publishes only `:edge` through the ordinary Container workflow;
 - a successful stable Release workflow publishes `X.Y.Z`, `X.Y` and `latest` to GHCR;
-- the same release run builds three platform-specific Core wheels, three platform-specific Agent Bridge wheels, the Windows native abi3 wheel, and `serverfs-plugin-vX.Y.Z.zip`, then attaches the eight assets to the GitHub Release;
+- the same release run builds three platform-specific Core wheels, three platform-specific Agent Bridge wheels, the Windows native abi3 wheel, and `serverfs-plugin-vX.Y.Z.zip`, gates the assembled bundle before tagging, and attaches the eight verified assets to the GitHub Release. The current wheel targets are Linux x86_64, macOS 27 arm64, and Windows amd64; Linux arm64 is available via the dual-architecture container channel or a platform-local source build;
 - production deployments pin exact versions; `edge`/`latest` are not production pins.
 
 A published stable tag is immutable. Post-release documentation/site/metadata corrections land on `main`; never move/recreate the stable tag to absorb them. The repository `skills/` tree remains canonical; do not maintain seven independent skill ZIPs, publish a private ChatGPT Plugin, submit to the Plugin Directory, or create a second stable-release publisher.

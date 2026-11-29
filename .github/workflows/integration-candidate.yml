@@ -195,3 +195,11 @@ jobs:
     uses: ./.github/workflows/pages.yml
     with:
       deploy_pages: false
+
+  release-assets:
+    name: Release asset gate
+    needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-assets.yml

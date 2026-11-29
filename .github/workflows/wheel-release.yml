@@ -100,6 +100,16 @@ jobs:
     with:
       deploy_pages: false
 
+  release-assets:
+    name: Release asset gate
+    needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-assets.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
+
   create-tag:
     name: Create immutable release tag
     needs:
@@ -109,6 +119,7 @@ jobs:
       - windows-agent-gate
       - macos-gate
       - pages-gate
+      - release-assets
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -158,150 +169,96 @@ jobs:
           }
 
   wheel:
-    name: Publish wheels, Plugin and GitHub Release
+    name: Publish verified wheels, Plugin and GitHub Release
     needs: create-tag
     permissions:
       contents: write
-    runs-on: windows-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: windows
+      actions: read
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
         with:
           python-version: "3.12"
 
-      - name: build release wheels (maturin native + hatchling product + hatchling Agent Bridge)
-        run: |
-          uv tool run --from maturin==1.8.2 maturin build --release --features pyo3 --locked -m native/windows/Cargo.toml
-          uv build --wheel -o dist
-          uv build --wheel -o ../dist --directory agent_bridge
-        shell: pwsh
-
-      - name: all three wheel versions must match the tag (METADATA is authoritative)
-        run: |
-          $native = (Get-ChildItem native/windows/target/wheels/*.whl).FullName
-          $product = (Get-ChildItem dist/serverfs_mcp-*.whl).FullName
-          $bridge = (Get-ChildItem dist/serverfs_agent_bridge-*.whl).FullName
-          uv run --no-project --python 3.12 python ../deployment/native/wheel_release.py version-gate `
-            --tag "${{ inputs.release_tag }}" --platform windows --wheel $native --wheel $product --wheel $bridge
-        shell: pwsh
-
-      - name: validate and build ServerFS Agent Plugin release ZIP
-        run: |
-          uv run --no-project --python 3.12 python ../deployment/plugin/package_plugin.py build `
-            --output-dir dist `
-            --tag "${{ inputs.release_tag }}"
-        shell: pwsh
-
-      - name: three-wheel clean-install acceptance across the frozen two-interpreter boundary
-        run: |
-          $native = (Get-ChildItem native/windows/target/wheels/*.whl).FullName
-          $product = (Get-ChildItem dist/serverfs_mcp-*.whl).FullName
-          $bridge = (Get-ChildItem dist/serverfs_agent_bridge-*.whl).FullName
-          # Two isolated environments, matching the frozen ServerFS/Agent-Bridge process
-          # boundary: the wheels never share one dependency graph (Core and Bridge use different SDK pins,
-          # the Bridge's frozen Qoder SDK declares mcp<2.0.0), and the supervisor selects the
-          # Bridge interpreter through SERVERFS_BRIDGE_PYTHON.
-          uv venv --python 3.12 .venv-serverfs
-          $serverfsPy = ".venv-serverfs/Scripts/python.exe"
-          uv pip install --python $serverfsPy $native $product pytest
-          uv venv --python 3.12 .venv-bridge
-          $bridgePy = ".venv-bridge/Scripts/python.exe"
-          uv pip install --python $bridgePy $bridge
-          if (Test-Path Env:PYTHONPATH) { Remove-Item Env:PYTHONPATH }
-          # Packaging gate, run from a temp cwd outside the checkout: each environment proves
-          # it carries exactly its own side of the frozen boundary -- neither may be able to
-          # import the other package, and versions must match the tag.
-          $probe = Join-Path $env:RUNNER_TEMP "wheel-acceptance-probe.py"
-          Set-Content -Encoding utf8NoBOM $probe @'
-          import importlib.metadata as md
-          from importlib.util import find_spec
-          import sys
-
-          side = sys.argv[1]
-          if side == "serverfs":
-              import serverfs_mcp, serverfs_windows_native as native
-              assert find_spec("serverfs_agent_bridge") is None, "product env must not contain the Bridge package"
-              locs = [serverfs_mcp.__file__, native.__file__]
-              assert all(".venv-serverfs" in x.replace(chr(92), "/").lower() for x in locs), locs
-              versions = {n: md.version(n) for n in ("serverfs-mcp", "serverfs-windows-native")}
-          elif side == "bridge":
-              import serverfs_agent_bridge
-              assert find_spec("serverfs_mcp") is None, "bridge env must not contain the product package"
-              assert find_spec("serverfs_windows_native") is None, "bridge env must not contain the native package"
-              locs = [serverfs_agent_bridge.__file__]
-              assert all(".venv-bridge" in x.replace(chr(92), "/").lower() for x in locs), locs
-              versions = {"serverfs-agent-bridge": md.version("serverfs-agent-bridge"),
-                          "qoder-agent-sdk": md.version("qoder-agent-sdk"),
-                          "claude-agent-sdk": md.version("claude-agent-sdk")}
-          else:
-              raise SystemExit(f"unknown side {side!r}")
-          print(f"{side} env provenance ok:", *locs, sep=" ")
-          print(f"{side} env versions:", versions, sep=" ")
-          '@
-          & $serverfsPy $probe serverfs
-          & $bridgePy $probe bridge
-          .venv-serverfs/Scripts/serverfs.exe --version
-          # Cross-environment product evidence: the real supervisor chain with
-          # SERVERFS_BRIDGE_PYTHON pointing at the Bridge clean venv, and the product CLI
-          # served by the ServerFS clean venv. The runner has no Codex state at all: the
-          # D9 chain renders a Codex-enabled config whose default codex_home only needs
-          # to exist for validation (measured on the first v0.11.0 tag run and retained as the compatibility baseline).
-          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE/.codex" | Out-Null
-          $env:SERVERFS_BRIDGE_PYTHON = (Resolve-Path $bridgePy).Path
-          $env:SERVERFS_TEST_ROOT_PYTHON = (Resolve-Path $serverfsPy).Path
-          & $serverfsPy -m pytest tests/test_native_windows.py tests/test_windows_backend.py tests/test_windows_mcp_e2e.py tests/test_windows_service.py tests/test_doctor.py tests/test_tunnel_bootstrap.py tests/test_d9_native_lifecycle.py -q
-        shell: pwsh
-
-      - name: attach release artifacts to the tag's GitHub Release, preserving notes
+      - name: Retrieve the exact gated release bundle
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SERVER_URL: ${{ github.server_url }}
-          COMMIT: ${{ github.sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          $tag = "${{ inputs.release_tag }}"
-          $native = Get-ChildItem native/windows/target/wheels/*.whl
-          $product = Get-ChildItem dist/serverfs_mcp-*.whl
-          $bridge = Get-ChildItem dist/serverfs_agent_bridge-*.whl
-          $plugin = Get-ChildItem dist/serverfs-plugin-v*.zip
-          if (-not (gh release view $tag 2>$null)) {
-            $notesFile = "../docs/releases/$tag.md"
-            if (Test-Path -LiteralPath $notesFile -PathType Leaf) {
-              gh release create $tag --target $env:COMMIT --verify-tag --title "ServerFS $tag" --notes-file $notesFile
-            } else {
-              gh release create $tag --target $env:COMMIT --verify-tag --title "ServerFS $tag" --notes "ServerFS $tag"
-            }
-          }
-          gh release upload $tag $native.FullName --clobber
-          gh release upload $tag $product.FullName --clobber
-          gh release upload $tag $bridge.FullName --clobber
-          gh release upload $tag $plugin.FullName --clobber
-          $pluginHash = (Get-FileHash $plugin.FullName -Algorithm SHA256).Hash.ToLower()
-          Write-Host "ServerFS Agent Plugin: $($plugin.Name) sha256=$pluginHash"
-          $nativeHash = (Get-FileHash $native.FullName -Algorithm SHA256).Hash.ToLower()
-          $productHash = (Get-FileHash $product.FullName -Algorithm SHA256).Hash.ToLower()
-          $bridgeHash = (Get-FileHash $bridge.FullName -Algorithm SHA256).Hash.ToLower()
-          $nativeUrl = "$env:SERVER_URL/$env:REPO/releases/download/$tag/$($native.Name)"
-          $productUrl = "$env:SERVER_URL/$env:REPO/releases/download/$tag/$($product.Name)"
-          $bridgeUrl = "$env:SERVER_URL/$env:REPO/releases/download/$tag/$($bridge.Name)"
-          (gh release view $tag --json body --jq '.body') -join "`n" |
-            Set-Content -Encoding utf8NoBOM release-body-in.md
-          uv run --no-project --python 3.12 python ../deployment/native/wheel_release.py notes-update `
-            --body-file release-body-in.md --out-file release-notes-out.md `
-            --product-name $product.Name --product-url $productUrl --product-sha $productHash `
-            --bridge-name $bridge.Name --bridge-url $bridgeUrl --bridge-sha $bridgeHash `
-            --native-name $native.Name --native-url $nativeUrl --native-sha $nativeHash
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "notes-update failed closed; release body left untouched"
-            exit $LASTEXITCODE
-          }
-          gh release edit $tag --notes-file release-notes-out.md
-        shell: pwsh
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/serverfs-release-bundle"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "release-bundle-$GITHUB_SHA" --dir "$bundle"
+          test "$(cat "$bundle/COMMIT")" = "$GITHUB_SHA"
+          uv run --no-project --python 3.12 python deployment/native/wheel_release.py bundle-gate \
+            --tag "$RELEASE_TAG" --directory "$bundle/assets"
+          (
+            cd "$bundle/assets"
+            sha256sum --strict -c ../SHA256SUMS
+            sha256sum -- *.whl *.zip | cmp - ../SHA256SUMS
+          )
+
+      - name: Publish the eight verified assets without rebuilding or overwriting
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          bundle="$RUNNER_TEMP/serverfs-release-bundle"
+          test "$(git ls-remote origin "refs/tags/$tag" | awk '{print $1}')" = "$GITHUB_SHA"
+          # The first publication uses the version-specific notes and the exact
+          # eight artifacts gated before tag creation. Never replace a previously
+          # published asset with a new build of the same filename.
+          notes="$RUNNER_TEMP/serverfs-release-notes.md"
+          cp "docs/releases/$tag.md" "$notes"
+          {
+            printf '\n## Verified release assets\n\n| File | SHA-256 |\n| --- | --- |\n'
+            while read -r digest name; do
+              printf '| [%s](%s/%s/releases/download/%s/%s) | `%s` |\n' \
+                "$name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" "$name" "$digest"
+            done < "$bundle/SHA256SUMS"
+          } >> "$notes"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$bundle"/assets/* --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --target "$GITHUB_SHA" --title "ServerFS $tag" --notes-file "$notes"
+          else
+            # A retry may fill missing assets of the same candidate. Fail closed
+            # on a different tag target, pre-release, extra or changed bytes.
+            release_id="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)"
+            release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
+            jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+              '.tag_name == $tag and .target_commitish == $sha and .prerelease == false' \
+              <<<"$release_json" >/dev/null
+            while IFS=$'\t' read -r name digest; do
+              expected="$(awk -v name="$name" '$2 == name {print $1}' "$bundle/SHA256SUMS")"
+              test -n "$expected"
+              test "$digest" = "sha256:$expected"
+            done < <(jq -r '.assets[] | [.name, .digest] | @tsv' <<<"$release_json")
+            while read -r digest name; do
+              if ! jq -e --arg name "$name" '.assets | any(.name == $name)' <<<"$release_json" >/dev/null; then
+                gh release upload "$tag" "$bundle/assets/$name" --repo "$GITHUB_REPOSITORY"
+              fi
+            done < "$bundle/SHA256SUMS"
+            # Existing published notes belong to the maintainer. Only finish a
+            # draft created by an interrupted release.
+            if jq -e '.draft == true' <<<"$release_json" >/dev/null; then
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+            fi
+          fi
+          published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")"
+          jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+            '.tag_name == $tag and .target_commitish == $sha and .draft == false and .prerelease == false' \
+            <<<"$published" >/dev/null
+          test "$(jq '.assets | length' <<<"$published")" -eq 8
+          while read -r digest name; do
+            jq -e --arg name "$name" --arg digest "sha256:$digest" \
+              '.assets | any(.name == $name and .digest == $digest and .state == "uploaded")' \
+              <<<"$published" >/dev/null
+          done < "$bundle/SHA256SUMS"
 
   container-release:
     name: Publish stable container
@@ -347,6 +304,10 @@ jobs:
 
           version="${RELEASE_TAG#v}"
           expected="$(printf '%s\n' \
+            "serverfs_agent_bridge-$version-py3-none-linux_x86_64.whl" \
+            "serverfs_mcp-$version-py3-none-linux_x86_64.whl" \
+            "serverfs_agent_bridge-$version-py3-none-macosx_27_0_arm64.whl" \
+            "serverfs_mcp-$version-py3-none-macosx_27_0_arm64.whl" \
             "serverfs_agent_bridge-$version-py3-none-win_amd64.whl" \
             "serverfs-plugin-v$version.zip" \
             "serverfs_mcp-$version-py3-none-win_amd64.whl" \

@@ -98,6 +98,7 @@ def test_release_calls_every_exact_sha_gate_before_tag_creation() -> None:
         "windows-agent-gate",
         "macos-gate",
         "pages-gate",
+        "release-assets",
     ):
         assert f"- {gate}" in create_tag
     assert "origin/main" in create_tag
@@ -111,18 +112,47 @@ def test_release_artifacts_are_downstream_of_validated_tag() -> None:
     container = release.split("  container-release:", 1)[1].split("  verify-publication:", 1)[0]
     verify = release.split("  verify-publication:", 1)[1]
     assert "needs: create-tag" in wheel
-    assert "working-directory: windows\n" in wheel
-    assert "--platform windows --wheel $native --wheel $product --wheel $bridge" in wheel
+    assert "release-bundle-$GITHUB_SHA" in wheel
+    assert 'gh run download "$GITHUB_RUN_ID"' in wheel
+    assert "bundle-gate" in wheel and "sha256sum --strict -c" in wheel
+    assert "uv build" not in wheel and "maturin build" not in wheel
+    assert "--clobber" not in wheel
+    assert '--verify-tag --target "$GITHUB_SHA"' in wheel
+    assert '.assets | any(.name == $name and .digest == $digest' in wheel
     assert "needs: wheel" in container
     assert "release_tag: ${{ inputs.release_tag }}" in container
     assert "- wheel" in verify
     assert "- container-release" in verify
     assert "Unexpected GitHub Release asset set" in verify
-    assert "serverfs_mcp-$version-py3-none-win_amd64.whl" in verify
+    for suffix in ("linux_x86_64", "macosx_27_0_arm64", "win_amd64"):
+        for dist in ("serverfs_mcp", "serverfs_agent_bridge"):
+            assert f"{dist}-$version-py3-none-{suffix}.whl" in verify
     assert "serverfs_agent_bridge-$version-py3-none-win_amd64.whl" in verify
     assert "serverfs_windows_native-$version-cp312-abi3-win_amd64.whl" in verify
     assert "serverfs-plugin-v$version.zip" in verify
     assert "Stable GHCR tags do not resolve to the same OCI index" in verify
+
+
+def test_release_bundle_gate_is_shared_by_integration_and_stable() -> None:
+    bundle = text("release-assets.yml")
+    assert "workflow_call:" in bundle
+    assert "actions: read" in bundle and "contents: read" in bundle
+    assert 'gh run download "$GITHUB_RUN_ID"' in bundle
+    assert '--name "$artifact-$GITHUB_SHA"' in bundle
+    for prefix in (
+        "linux-core-wheel", "linux-bridge-wheel",
+        "macos-core-wheel", "macos-bridge-wheel", "windows-agent-wheels",
+    ):
+        assert prefix in bundle
+    assert 'test "${#wheels[@]}" -eq 7' in bundle
+    assert "package_plugin.py build" in bundle and "bundle-gate" in bundle
+    assert "release-bundle-${{ github.sha }}" in bundle
+    assert "sha256sum --strict -c" in bundle
+    assert "gh release " not in bundle and "git push" not in bundle
+    for name in ("wheel-release.yml", "integration-candidate.yml"):
+        source = text(name)
+        assert "uses: ./.github/workflows/release-assets.yml" in source
+        assert "needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]" in source
 
 
 def test_release_gates_are_reusable_without_tag_push_side_effects() -> None:

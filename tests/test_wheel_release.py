@@ -308,6 +308,44 @@ def test_platform_wheel_allows_owned_native_resources(tmp_path):
     assert wheel_release.cmd_version_gate("v0.27.0", [wheel], "macos") == 0
 
 
+
+@pytest.fixture
+def release_bundle(tmp_path):
+    version = "0.27.0"
+    for filename, _platform in wheel_release.expected_release_wheels(version).items():
+        dist, _, tag = filename.removesuffix(".whl").split("-", 2)
+        wheel = make_wheel(tmp_path, filename, name=dist.replace("_", "-"), version=version)
+        with zipfile.ZipFile(wheel, "a") as bundle:
+            bundle.writestr(f"{dist}-{version}.dist-info/WHEEL", f"Wheel-Version: 1.0\nTag: {tag}\n")
+    with zipfile.ZipFile(tmp_path / f"serverfs-plugin-v{version}.zip", "w") as plugin:
+        plugin.writestr("serverfs/plugin.json", '{"name":"serverfs","version":"0.27.0"}')
+    return tmp_path
+
+
+def test_bundle_gate_accepts_all_eight(release_bundle):
+    assert len(list(release_bundle.iterdir())) == 8
+    assert wheel_release.cmd_bundle_gate("v0.27.0", release_bundle) == 0
+
+
+@pytest.mark.parametrize("failure", ["missing", "extra", "wrong-tag", "corrupt", "wrong-plugin"])
+def test_bundle_gate_refuses_incomplete_or_invalid_assets(release_bundle, failure):
+    wheel = release_bundle / "serverfs_mcp-0.27.0-py3-none-linux_x86_64.whl"
+    if failure == "missing":
+        wheel.unlink()
+    elif failure == "extra":
+        (release_bundle / "unexpected.whl").touch()
+    elif failure == "wrong-tag":
+        with zipfile.ZipFile(wheel, "w") as bundle:
+            bundle.writestr("serverfs_mcp-0.27.0.dist-info/METADATA", "Name: serverfs-mcp\nVersion: 0.27.0\n")
+            bundle.writestr("serverfs_mcp-0.27.0.dist-info/WHEEL", "Tag: py3-none-any\n")
+    elif failure == "corrupt":
+        wheel.write_bytes(b"not a zip")
+    else:
+        with zipfile.ZipFile(release_bundle / "serverfs-plugin-v0.27.0.zip", "w") as plugin:
+            plugin.writestr("serverfs/plugin.json", '{"name":"serverfs","version":"0.26.0"}')
+    assert wheel_release.cmd_bundle_gate("v0.27.0", release_bundle) == wheel_release.EXIT_VERSION_MISMATCH
+
+
 class TestNotesMatrix:
     def test_human_text_before_block_survives_first_append(self) -> None:
         body = "release v0.10.0\n\nnotes written by a human\n"
