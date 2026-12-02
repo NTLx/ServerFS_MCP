@@ -16,7 +16,9 @@ This is a product-contract and acceptance boundary, not a runtime package. Platf
 - [P1-03 dependency security gate](v0.27.0/p1-03-dependency-security.md): patched OpenTelemetry API requirement, native validation and release blocker.
 - [P1-04 optional OpenTelemetry metrics](v0.27.0/p1-04-otel-metrics.md): bounded-label mirror of existing observations; operator-owned metrics pipeline.
 - [P2 conditional extension disposition](v0.27.0/p2-extension-disposition.md): Events, Tasks and Subscriptions compatibility, explicit disabled boundary and fallback; real Host acceptance not claimed.
+- [v0.28.0 configuration lifecycle contract](v0.28.0/configuration-lifecycle.md): approved design target; immutable installation identity, mutable policy and owner-side authorization, local restart semantics and failure recovery; implementation pending.
+- [v0.28.0 acceptance vectors](v0.28.0/configuration-lifecycle-vectors.json): unexecuted cross-platform black-box scenarios and policy fixtures.
 - [Maintainer invariants](../docs/maintainers/invariants.md): durable security and behavior rules, including existing deployment limits.
 - [Phase 0 inventory](../docs/diagnostics/v0270-phase0-baseline.md): current source/dependency/migration evidence and remaining gates.
 
-Add compatible v0.27.0 contract changes separately from the immutable v0.26.0 evidence. Review public schema, security and behavior changes centrally before independent implementation; never equate a schema match with native acceptance.
+Add v0.28.0 contract changes separately from immutable released-version contracts and evidence. Review public schema, security and behavior changes centrally before independent implementation; never equate a schema match with native acceptance.
