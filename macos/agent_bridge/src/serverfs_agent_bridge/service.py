@@ -657,6 +657,7 @@ class BridgeService:
         owner_core_id: str | None = None,
         owner_policy_revision: str | None = None,
         require_current_core_grant: Callable[[], None] | None = None,
+        require_current_v1_admission: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         if self._closed:
             raise BridgeError("BRIDGE_CLOSED", "bridge is closed")
@@ -686,6 +687,10 @@ class BridgeService:
             raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
         if require_current_core_grant is not None and owner_core_id is None:
             raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+        if require_current_v1_admission is not None:
+            if owner_core_id is not None or require_current_core_grant is not None:
+                raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+            require_current_v1_admission()
         core_retry_key = idempotency_key if owner_core_id is not None else None
         if (
             owner_core_id is not None
@@ -784,6 +789,8 @@ class BridgeService:
             # RPC-only process-local authorization, never a request parameter.
             if require_current_core_grant is not None:
                 require_current_core_grant()
+            if require_current_v1_admission is not None:
+                require_current_v1_admission()
 
         async def refresh_identity() -> CoreExecutionIdentity | None:
             nonlocal observed_digest
@@ -1632,6 +1639,7 @@ class BridgeService:
         decision: str | None = None,
         option_id: str | None = None,
         granted_permission_ids: list[str] | None = None,
+        require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         _require_identifier(request_id, "request_id")
@@ -1661,6 +1669,8 @@ class BridgeService:
         task = self.store.get_task(task_id)
         if task.pending_request_id != request_id:
             raise BridgeError("REQUEST_STALE", "approval request is no longer active")
+        if require_current_core_grant is not None:
+            require_current_core_grant()
         if await self._expire_request_if_needed(task_id, request):
             raise BridgeError("REQUEST_STALE", "approval request expired")
         if request.kind != RequestKind.APPROVAL.value:
@@ -1736,6 +1746,8 @@ class BridgeService:
         if not is_acp_options:
             resolution = {"decision": normalized.value, "granted_permission_ids": granted}
         self._ensure_interaction_size(resolution)
+        if require_current_core_grant is not None:
+            require_current_core_grant()
         self.store.resolve_request(request_id, resolution)
         self._close_diagnostic_wait(task_id)
         waiter = self._pending_waiters.pop(request_id, None)
@@ -1746,7 +1758,7 @@ class BridgeService:
         )
         self._try_append_event(task_id, "approval.resolved", event_payload)
         if normalized is ApprovalDecision.CANCEL_TASK:
-            await self.cancel_task(task_id)
+            await self.cancel_task(task_id, require_current_core_grant=require_current_core_grant)
         return {
             "task_id": task_id,
             "request_id": request_id,
@@ -1755,7 +1767,12 @@ class BridgeService:
         }
 
     async def answer_question(
-        self, *, task_id: str, request_id: str, answers: list[dict[str, Any]]
+        self,
+        *,
+        task_id: str,
+        request_id: str,
+        answers: list[dict[str, Any]],
+        require_current_core_grant: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         _require_identifier(task_id, "task_id")
         _require_identifier(request_id, "request_id")
@@ -1770,6 +1787,8 @@ class BridgeService:
         task = self.store.get_task(task_id)
         if task.pending_request_id != request_id:
             raise BridgeError("REQUEST_STALE", "question request is no longer active")
+        if require_current_core_grant is not None:
+            require_current_core_grant()
         if await self._expire_request_if_needed(task_id, request):
             raise BridgeError("REQUEST_STALE", "question request expired")
         if request.kind != RequestKind.QUESTION.value:
@@ -1780,6 +1799,8 @@ class BridgeService:
         normalized = _validate_answers(request.payload, answers)
         resolution = {"answers": normalized}
         self._ensure_interaction_size(resolution)
+        if require_current_core_grant is not None:
+            require_current_core_grant()
         self.store.resolve_request(request_id, resolution)
         self._close_diagnostic_wait(task_id)
         waiter = self._pending_waiters.pop(request_id, None)

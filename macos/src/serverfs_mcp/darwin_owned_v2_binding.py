@@ -70,9 +70,15 @@ def write_owned_v2_binding(
     agent_workdirs: Mapping[str, Path],
     materials: Sequence[OwnedV2GrantMaterial],
     grant_scopes: Sequence[Mapping[str, str]],
+    managed_generation: str | None = None,
 ) -> Path:
     """Persist matching per-alias private material without replacing an owner file."""
     _owned_identity(identity)
+    if managed_generation is not None and (
+        not isinstance(managed_generation, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", managed_generation)
+    ):
+        raise ValueError("owned Bridge binding generation is invalid")
     if not isinstance(agent_workdirs, Mapping) or not isinstance(materials, Sequence):
         raise ValueError("owned Bridge binding scope is invalid")
     if not isinstance(grant_scopes, Sequence) or len(materials) != len(grant_scopes):
@@ -167,6 +173,8 @@ def write_owned_v2_binding(
         "socket_path": str(socket_path),
         "workdirs": workdirs,
     }
+    if managed_generation is not None:
+        payload.update(schema_version=3, generation=managed_generation)
     _new_private_file(
         binding_path,
         (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode(),

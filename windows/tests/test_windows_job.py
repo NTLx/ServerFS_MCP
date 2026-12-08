@@ -330,6 +330,95 @@ class TestContainment:
                     child.kill()
                 child.wait(timeout=15)
 
+    def test_explicit_drain_keeps_job_identity_and_unrelated_process(self, tmp_path: Path):
+        pidfile, gofile = tmp_path / "tree.pids", tmp_path / "go"
+        bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        child = None
+        with WindowsJob() as job:
+            try:
+                child = _spawn_tree(pidfile, gofile, job)
+                gofile.write_text("go", encoding="utf-8")
+                parent, grandchild = _pids(pidfile)
+                assert job.contains_pid(parent) and job.contains_pid(grandchild)
+                assert job.active_processes() >= 2
+                job.terminate_and_wait()
+                assert job.is_open and job.active_processes() == 0
+                assert _wait_gone(parent) and _wait_gone(grandchild)
+                assert bystander.poll() is None
+            finally:
+                job.close()
+                if child is not None:
+                    child.wait(timeout=15)
+                bystander.kill()
+                bystander.wait(timeout=15)
+
+    def test_manager_retains_exact_old_job_after_owner_handle_closes(self, tmp_path: Path):
+        import secrets
+
+        from serverfs_mcp.windows_v25.bridge_peer_job import (
+            BridgePeerJobError,
+            capture_owner_job,
+            require_job_absent,
+        )
+
+        name = "Global\\serverfs-agent-bridge-job-v25-" + secrets.token_hex(16)
+        pidfile, gofile = tmp_path / "tree.pids", tmp_path / "go"
+        bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        child = None
+        with WindowsJob(name) as owner:
+            try:
+                child = _spawn_tree(pidfile, gofile, owner)
+                gofile.write_text("go", encoding="utf-8")
+                parent, grandchild = _pids(pidfile)
+                with capture_owner_job(name) as old:
+                    with pytest.raises(BridgePeerJobError, match="peer proof"):
+                        old.drain()
+                    assert not old.contains_pid(bystander.pid)
+                    assert old.contains_pid(parent)
+                    owner.close()
+                    with pytest.raises(BridgePeerJobError, match="remains present"):
+                        require_job_absent(name)
+                    old.drain()
+                    assert _wait_gone(parent) and _wait_gone(grandchild)
+                    assert bystander.poll() is None
+                require_job_absent(name)
+            finally:
+                owner.close()
+                if child is not None:
+                    if child.poll() is None:
+                        child.kill()
+                    child.wait(timeout=15)
+                bystander.kill()
+                bystander.wait(timeout=15)
+
+    @pytest.mark.parametrize("flags", [0, 0x2000 | 0x0800, 0x2000 | 0x1000])
+    def test_manager_refuses_unverified_native_job_limits(self, flags):
+        import ctypes
+        import secrets
+
+        from serverfs_mcp.windows_job import (
+            JobObjectError,
+            _job_limit_info_type,
+            _kernel32,
+        )
+        from serverfs_mcp.windows_v25.bridge_peer_job import capture_owner_job
+
+        name = "Global\\serverfs-agent-bridge-job-v25-" + secrets.token_hex(16)
+        kernel = _kernel32()
+        handle = kernel.CreateJobObjectW(None, name)
+        assert handle
+        try:
+            limits = _job_limit_info_type()()
+            limits.BasicLimitInformation.LimitFlags = flags
+            assert kernel.SetInformationJobObject(
+                handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)
+            )
+            with pytest.raises(JobObjectError, match="containment limits"):
+                with capture_owner_job(name):
+                    pytest.fail("unverified Job was admitted")
+        finally:
+            kernel.CloseHandle(handle)
+
     def test_acp_child_inherits_the_existing_job(self, tmp_path: Path) -> None:
         """An ACP child launched by the contained Bridge process must inherit its existing Job."""
         pidfile, gofile = tmp_path / "acp-tree.pids", tmp_path / "acp-go"

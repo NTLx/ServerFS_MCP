@@ -129,7 +129,17 @@ class Manifest:
         if Path(pythonw).name.casefold() != "pythonw.exe":
             raise ManifestError("service launcher must be pythonw.exe")
         settings = raw["settings"]
-        if not isinstance(settings, dict) or set(settings) != _FIELDS[component]:
+        allowed = _FIELDS[component]
+        if (
+            component == "core"
+            and schema == 2
+            and isinstance(settings, dict)
+            and "policy_mode" in settings
+        ):
+            allowed = allowed | {"policy_mode"}
+            if settings.get("policy_mode") == "managed-shared":
+                allowed = allowed | {"bridge_id"}
+        if not isinstance(settings, dict) or set(settings) != allowed:
             raise ManifestError("service settings shape is invalid")
         approved: dict[str, str | int] = {}
         for key, value in settings.items():
@@ -141,12 +151,28 @@ class Manifest:
                 approved[key] = value
             elif key == "hostname":
                 approved[key] = _host(value)
+            elif key == "policy_mode":
+                if value not in {"managed-file-only", "managed-owned", "managed-shared"}:
+                    raise ManifestError("unsupported native Core policy mode")
+                approved[key] = value
+            elif key == "bridge_id":
+                try:
+                    approved[key] = valid_id(value)
+                except InstanceIdentityError as exc:
+                    raise ManifestError("Shared Bridge ID is invalid") from exc
             elif key == "tunnel_id":
                 if not isinstance(value, str) or not _TUNNEL.fullmatch(value):
                     raise ManifestError("Tunnel ID is invalid")
                 approved[key] = value
             else:
                 raise ManifestError("unexpected component setting")
+        if component == "core":
+            policy_mode = approved.get("policy_mode")
+            if policy_mode == "managed-shared":
+                if approved.get("bridge_id") in {None, DEFAULT_INSTANCE_ID, instance_id}:
+                    raise ManifestError("managed Shared Core requires a distinct named Bridge ID")
+            elif "bridge_id" in approved:
+                raise ManifestError("Bridge ID is only valid for managed Shared Core")
         if (
             component == "bridge"
             and Path(str(approved["bridge_python"])).name.casefold() != "python.exe"

@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from typing import Any
 
 #: Only meaningful on Windows; the module imports cleanly elsewhere so shared code can be tested.
@@ -137,6 +138,30 @@ class WindowsJob:
         self._handle = None
         self._closed = True
 
+    def active_processes(self) -> int:
+        """Read kernel accounting for this exact, still-held Job object."""
+        if self._handle is None or self._closed:
+            raise JobObjectError("the owner Job is not open")
+        return _active_processes(self._handle)
+
+    def terminate_and_wait(self, *, timeout: float = 15.0) -> None:
+        """Drain the exact owned Job before closing it.
+
+        The supervisor must have fenced new admission and stopped spawning
+        children. This proves zero accounted members, not external provider
+        sessions, task-store recovery, or arbitrary same-user escape.
+        """
+        if self._handle is None or self._closed:
+            raise JobObjectError("the owner Job is not open")
+        if not 0 < timeout <= 60:
+            raise JobObjectError("invalid Job drain timeout")
+        _terminate_job(self._handle)
+        deadline = time.monotonic() + timeout
+        while self.active_processes() != 0:
+            if time.monotonic() >= deadline:
+                raise JobObjectError("the owner Job did not drain")
+            time.sleep(0.05)
+
     def contains_pid(self, pid: int) -> bool:
         """Prove one pipe server belongs to this exact held Job generation.
 
@@ -197,31 +222,8 @@ def _kernel32() -> Any:
     return kernel32
 
 
-def _create_kill_on_close_job(name: str | None = None) -> int:
-    """Create a job object armed with ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``.
-
-    Every other limit field is left zero, which means "no further limit applies" — in particular no
-    active-process or memory cap, so containment constrains the process *tree* without constraining
-    what the Bridge is allowed to use.
-
-    A named job that already exists is a refusal, not a join. ``ERROR_ALREADY_EXISTS`` is reported
-    alongside a *usable* handle to the existing object, so the check has to happen before anything
-    is done with it and the handle has to be closed on that path -- an open handle would keep the
-    old object alive, which is the very thing the caller is trying to rule out.
-    """
+def _job_limit_info_type():
     import ctypes
-
-    kernel32 = _kernel32()
-    ctypes.set_last_error(0)
-    handle = kernel32.CreateJobObjectW(None, name)
-    if not handle:
-        raise JobObjectError("the job object could not be created")
-    if name is not None and ctypes.get_last_error() == _ERROR_ALREADY_EXISTS:
-        _close_handle(int(handle))
-        raise JobObjectError(
-            "a job object of this name already exists, so it cannot be shown that the previous "
-            "generation's execution has stopped"
-        )
 
     class _BasicLimit(ctypes.Structure):
         _fields_ = [
@@ -256,7 +258,69 @@ def _create_kill_on_close_job(name: str | None = None) -> int:
             ("PeakJobMemoryUsed", ctypes.c_size_t),
         ]
 
-    info = _ExtendedLimitInfo()
+    return _ExtendedLimitInfo
+
+
+def require_contained_job(handle: int) -> None:
+    """Verify the exact containment limits on the manager-held kernel object.
+
+    A signed pipe peer proves membership, not that its Job excludes child
+    breakaway. The named supervisor creates exactly kill-on-close limits.
+    Reject foreign or altered limits instead of inferring them from a name.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    info = _job_limit_info_type()()
+    query = _kernel32().QueryInformationJobObject
+    query.restype = wintypes.BOOL
+    query.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    if (
+        not query(
+            handle,
+            _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+            ctypes.byref(info),
+            ctypes.sizeof(info),
+            None,
+        )
+        or info.BasicLimitInformation.LimitFlags != _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    ):
+        raise JobObjectError("owner Job containment limits are unverified")
+
+
+def _create_kill_on_close_job(name: str | None = None) -> int:
+    """Create a job object armed with ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``.
+
+    Every other limit field is left zero, which means "no further limit applies" — in particular no
+    active-process or memory cap, so containment constrains the process *tree* without constraining
+    what the Bridge is allowed to use.
+
+    A named job that already exists is a refusal, not a join. ``ERROR_ALREADY_EXISTS`` is reported
+    alongside a *usable* handle to the existing object, so the check has to happen before anything
+    is done with it and the handle has to be closed on that path -- an open handle would keep the
+    old object alive, which is the very thing the caller is trying to rule out.
+    """
+    import ctypes
+
+    kernel32 = _kernel32()
+    ctypes.set_last_error(0)
+    handle = kernel32.CreateJobObjectW(None, name)
+    if not handle:
+        raise JobObjectError("the job object could not be created")
+    if name is not None and ctypes.get_last_error() == _ERROR_ALREADY_EXISTS:
+        _close_handle(int(handle))
+        raise JobObjectError(
+            "a job object of this name already exists, so it cannot be shown that the previous "
+            "generation's execution has stopped"
+        )
+
+    info = _job_limit_info_type()()
     info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     if not kernel32.SetInformationJobObject(
         handle, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)
@@ -264,6 +328,47 @@ def _create_kill_on_close_job(name: str | None = None) -> int:
         kernel32.CloseHandle(handle)
         raise JobObjectError("kill-on-close could not be configured on the job object")
     return int(handle)
+
+
+def _active_processes(handle: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+
+    class Accounting(ctypes.Structure):
+        _fields_ = [
+            ("TotalUserTime", ctypes.c_int64),
+            ("TotalKernelTime", ctypes.c_int64),
+            ("ThisPeriodTotalUserTime", ctypes.c_int64),
+            ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+            ("TotalPageFaultCount", wintypes.DWORD),
+            ("TotalProcesses", wintypes.DWORD),
+            ("ActiveProcesses", wintypes.DWORD),
+            ("TotalTerminatedProcesses", wintypes.DWORD),
+        ]
+
+    query = _kernel32().QueryInformationJobObject
+    query.restype = wintypes.BOOL
+    query.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    info = Accounting()
+    if not query(handle, 1, ctypes.byref(info), ctypes.sizeof(info), None):
+        raise JobObjectError("the owner Job accounting is unavailable")
+    return int(info.ActiveProcesses)
+
+
+def _terminate_job(handle: int) -> None:
+    from ctypes import wintypes
+
+    terminate = _kernel32().TerminateJobObject
+    terminate.restype = wintypes.BOOL
+    terminate.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    if not terminate(handle, 1):
+        raise JobObjectError("the owner Job termination failed")
 
 
 def _process_in_job(job_handle: int, pid: int) -> bool:

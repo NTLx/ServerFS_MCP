@@ -1271,10 +1271,17 @@ def _validated_http_origin_environment(env: dict[str, str], hostname: str) -> di
     return snapshot
 
 
-def _loopback_port_available(port: int) -> bool:
+def _loopback_port_available(port: int, *, reuse_address: bool = False) -> bool:
     try:
         with socket.socket() as listener:
+            if reuse_address:
+                # A verified stopped Core can leave TCP TIME_WAIT sockets.
+                # Match the HTTP server's address-reuse behavior, never use
+                # SO_REUSEPORT, and prove that a real listen is possible.
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind(("127.0.0.1", port))
+            if reuse_address:
+                listener.listen(1)
     except OSError:
         return False
     return True

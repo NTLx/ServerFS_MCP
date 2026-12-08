@@ -33,6 +33,100 @@ def test_topology(cores, bridge, policy, mode):
 
 
 @pytest.mark.parametrize(
+    ("mode", "flags", "expected"),
+    [
+        ("disabled", {}, None),
+        ("owned", {}, None),
+        ("shared", {}, None),
+        ("disabled", {"file_only": True}, "managed-file-only"),
+        ("owned", {"owned": True}, "managed-owned"),
+        ("shared", {"shared": True}, "managed-shared"),
+    ],
+)
+def test_select_policy_mode(mode, flags, expected):
+    assert tool.select_policy_mode(mode, **flags) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "flags"),
+    [
+        ("owned", {"file_only": True}),
+        ("shared", {"file_only": True}),
+        ("disabled", {"owned": True}),
+        ("disabled", {"shared": True}),
+        ("shared", {"owned": True}),
+        ("owned", {"shared": True}),
+        ("disabled", {"file_only": True, "owned": True}),
+        ("disabled", {"file_only": True, "shared": True}),
+        ("owned", {"owned": True, "shared": True}),
+    ],
+)
+def test_select_policy_mode_refuses_conflict(mode, flags):
+    with pytest.raises(tool.Refusal):
+        tool.select_policy_mode(mode, **flags)
+
+
+def test_managed_file_only_is_explicit():
+    base = ["--core", "alpha", "18890", "alpha.local", "policy.toml"]
+    assert not tool.parser().parse_args(base).managed_file_only
+    args = tool.parser().parse_args([*base, "--managed-file-only"])
+    assert args.managed_file_only and not args.managed_owned
+    with pytest.raises(SystemExit):
+        tool.parser().parse_args([*base, "--managed-file-only", "--managed-owned"])
+
+
+def test_managed_shared_outer_cli_is_explicit_and_exclusive():
+    base = [
+        "--core",
+        "alpha",
+        "18890",
+        "alpha.local",
+        "policy.toml",
+        "--bridge-id",
+        "owner",
+        "--bridge-policy",
+        "owner.toml",
+    ]
+    assert not tool.parser().parse_args(base).managed_shared
+    args = tool.parser().parse_args([*base, "--managed-shared"])
+    assert args.managed_shared and not args.managed_file_only and not args.managed_owned
+    for other in ("--managed-owned", "--managed-file-only"):
+        with pytest.raises(SystemExit):
+            tool.parser().parse_args([*base, "--managed-shared", other])
+
+
+def test_public_shared_mode_dispatch(monkeypatch, capsys):
+    def provision(args):
+        assert args.managed_shared
+        return {"policy_mode": "managed-shared", "activation": "blocked"}
+
+    monkeypatch.setattr(tool, "provision", provision)
+    assert (
+        tool.main(
+            [
+                "--core",
+                "alpha",
+                "18890",
+                "alpha.local",
+                "policy.toml",
+                "--bridge-id",
+                "owner",
+                "--bridge-policy",
+                "owner.toml",
+                "--managed-shared",
+            ]
+        )
+        == 0
+    )
+    import json
+
+    assert json.loads(capsys.readouterr().out) == {
+        "policy_mode": "managed-shared",
+        "activation": "blocked",
+    }
+
+
+@pytest.mark.parametrize(
     ("cores", "bridge", "policy"),
     [
         ([core("default")], None, None),
@@ -93,6 +187,19 @@ def test_shared_scope_never_includes_other_alias():
     }
 
 
+@pytest.mark.parametrize("read_only", [True, False])
+def test_managed_shared_repo_grant_matches_effective_policy(read_only):
+    one = workdir(repo=True) | {"read_only": read_only}
+    aliases, methods = tool.core_scope(
+        {"workdirs": [one]}, {"workdirs": [one]}, managed_shared=True
+    )
+    assert aliases == ("Repo",)
+    expected = {"bridge.ping", "repo.inspect"}
+    if not read_only:
+        expected.update(("repo.action", "repo.commit", "repo.push"))
+    assert set(methods) == expected
+
+
 def test_runtime_scope_no_repo_methods():
     one = workdir(runtimes=("claude",))
     aliases, methods = tool.core_scope({"workdirs": [one]}, {"workdirs": [one]})
@@ -146,6 +253,129 @@ def test_grant_matches_binding_and_is_unique(mode, identity):
     assert b["key_id"] == g["key_id"] and b["secret_hex"] == g["secret_hex"]
     assert b["workdirs"] == g["workdirs"]
     assert b["secret_hex"] != b2["secret_hex"] and len(b["secret_hex"]) == 64
+
+
+def test_managed_grant_pair_uses_owner_identity_and_native_root_pins():
+    revisions = {"Repo": "a" * 64}
+    pins = {"Repo": "b" * 64}
+    generation = "c" * 32
+    methods = ("bridge.ping", "runtime.list")
+    binding, grant = tool.managed_grant_pair("owner", "owner", revisions, methods, pins, generation)
+    assert binding["schema_version"] == 2 and binding["generation"] == generation
+    assert binding["key_id"] == grant["key_id"]
+    assert binding["secret_hex"] == grant["secret_hex"]
+    assert binding["workdirs"] == [{"alias": "Repo", "policy_sha256": revisions["Repo"]}]
+    assert grant["workdirs"] == [{**binding["workdirs"][0], "root_sha256": pins["Repo"]}]
+    for core_id, roots, gen in (
+        ("peer", pins, generation),
+        ("owner", {}, generation),
+        ("owner", {"Repo": "not-a-digest"}, generation),
+        ("owner", pins, "invalid"),
+    ):
+        with pytest.raises(tool.Refusal):
+            tool.managed_grant_pair(core_id, "owner", revisions, methods, roots, gen)
+
+
+@pytest.mark.parametrize("mode", ["owned", "shared"])
+def test_managed_controller_worker_protocol_stages_blocked_native_owner(tmp_path, mode):
+    import json
+    import os
+    import subprocess
+    import sys
+
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+    from serverfs_mcp.windows_v25.bridge_resources import WindowsBridgeResources
+
+    if sys.platform != "win32":
+        pytest.skip("native Windows private owner worker required")
+    bridge = Path(__file__).resolve().parents[1] / "agent_bridge"
+    worker = bridge / ".venv/Scripts/python.exe"
+    if not worker.is_file():
+        pytest.skip("Bridge dev interpreter required")
+    owner = tmp_path.resolve() / "owner"
+    sid = current_user_sid()
+    for directory in (owner, owner / "state", owner / "locks"):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    root = tmp_path.resolve() / "repo"
+    root.mkdir()
+    generation = "c" * 32
+    document = {
+        "bridge_id": "owner",
+        "core_grants_enabled": True,
+        "lease_key": "alias",
+        "socket_path": WindowsBridgeResources(sid, "owner").pipe_name,
+        "state_dir": str(owner / "state"),
+        "lock_dir": str(owner / "locks"),
+        "allowed_peer_sid": sid,
+        "enable_fake_runtime": True,
+        "managed_generation": generation,
+        "workdirs": [
+            {
+                "alias": "Repo",
+                "host_path": str(root),
+                "read_only": True,
+                "agent_mode": "review",
+                "agent_runtimes": ["fake"],
+            }
+        ],
+    }
+    config = owner / "bridge.json"
+    config.write_bytes(tool.json_bytes(document))
+    protect_new_file(config, sid)
+
+    def invoke(code, payload=b""):
+        # Source-tree integration test. The production worker_call uses -I
+        # and the pinned installed runtime, not this developer PYTHONPATH.
+        return subprocess.run(
+            [str(worker), "-B", "-c", code, str(config)],
+            input=payload,
+            capture_output=True,
+            timeout=20,
+            env={**os.environ, "PYTHONPATH": str(bridge / "src")},
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
+    measured = invoke(tool._MANAGED_DIGEST)
+    assert measured.returncode == 0, "native root measurement failed"
+    measurement = json.loads(measured.stdout)["Repo"]
+    ids = ("owner",) if mode == "owned" else ("alpha", "beta")
+    pairs = [
+        tool.managed_grant_pair(
+            core_id,
+            "owner",
+            {"Repo": measurement["revision"]},
+            ("bridge.ping",),
+            {"Repo": measurement["root"]},
+            generation,
+            mode=mode,
+        )
+        for core_id in ids
+    ]
+    bindings, grants = zip(*pairs, strict=True)
+    assert len({b["key_id"] for b in bindings}) == len(ids)
+    assert len({b["secret_hex"] for b in bindings}) == len(ids)
+    assert all(b["bridge_mode"] == mode and b["generation"] == generation for b in bindings)
+    envelope = {
+        "schema_version": 3,
+        "bridge_id": "owner",
+        "generation": generation,
+        "grants": list(grants),
+    }
+    command = tool._MANAGED_PROVISION if mode == "owned" else tool._MANAGED_SHARED_PROVISION
+    staged = invoke(command, tool.json_bytes(envelope))
+    assert staged.returncode == 0 and staged.stdout.strip() == b"VERIFIED"
+    ledger = json.loads((owner / "owner-scope.json").read_text())
+    installation = json.loads((owner / "owner-installation.json").read_text())
+    journal = json.loads((owner / "state/activation.json").read_text())
+    assert ledger["prepared_generation"] == generation
+    credentials = [installation] if mode == "owned" else installation["credentials"]
+    assert {c["core_id"]: c["secret_hex"] for c in credentials} == {
+        b["instance_id"]: b["secret_hex"] for b in bindings
+    }
+    assert journal["phase"] == "blocked"
+    assert invoke(command, tool.json_bytes(envelope)).returncode != 0
 
 
 def test_native_render_uses_named_resources_and_flat_runtime(tmp_path):

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 from collections.abc import Callable
+from contextlib import contextmanager
 
 from .bridge_resources import WindowsBridgeResources
 
@@ -52,6 +53,91 @@ def job_member_read_only(job_name: str, process_id: int) -> bool:
         return _process_in_job(int(handle), process_id)
     finally:
         kernel.CloseHandle(handle)
+
+
+def _open_existing(job_name: str, access: int):
+    """Return a handle or exact absence; access denial is not absence."""
+    if sys.platform != "win32" or not _JOB_NAME.fullmatch(job_name):
+        raise BridgePeerJobError("independent Bridge owner identity is invalid")
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenJobObjectW.restype = wintypes.HANDLE
+    kernel.OpenJobObjectW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    handle = kernel.OpenJobObjectW(access, False, job_name)
+    if not handle:
+        if ctypes.get_last_error() == 2:  # ERROR_FILE_NOT_FOUND
+            return None
+        raise BridgePeerJobError("independent Bridge Job cannot be opened")
+    return int(handle)
+
+
+def require_job_absent(job_name: str) -> None:
+    from serverfs_mcp.windows_job import _close_handle
+
+    handle = _open_existing(job_name, _QUERY_JOB)
+    if handle is not None:
+        _close_handle(handle)
+        raise BridgePeerJobError("previous owner Job remains present")
+
+
+class CapturedOwnerJob:
+    """A manager-held native handle, not a new Job or name-based kill.
+
+    The caller must authenticate the live pipe against contains_pid before
+    fencing and draining. Closing this extra handle alone is not exit proof.
+    """
+
+    def __init__(self, handle: int):
+        self._handle = handle
+        self._authenticated = False
+
+    def contains_pid(self, pid: int) -> bool:
+        from serverfs_mcp.windows_job import _process_in_job
+
+        if self._handle is None:
+            raise BridgePeerJobError("captured Job is closed")
+        member = _process_in_job(self._handle, pid)
+        self._authenticated |= member
+        return member
+
+    def drain(self) -> None:
+        import time
+
+        from serverfs_mcp.windows_job import (
+            _active_processes,
+            _terminate_job,
+            require_contained_job,
+        )
+
+        if self._handle is None or not self._authenticated:
+            raise BridgePeerJobError("captured Job lacks live peer proof")
+        require_contained_job(self._handle)
+        if _active_processes(self._handle):
+            _terminate_job(self._handle)
+        deadline = time.monotonic() + 15
+        while _active_processes(self._handle):
+            if time.monotonic() >= deadline:
+                raise BridgePeerJobError("captured Job did not drain")
+            time.sleep(0.05)
+
+
+@contextmanager
+def capture_owner_job(job_name: str, *, allow_terminate: bool = True):
+    from serverfs_mcp.windows_job import _close_handle, require_contained_job
+
+    access = _QUERY_JOB | 0x0008 if allow_terminate else _QUERY_JOB
+    handle = _open_existing(job_name, access)
+    if handle is None:
+        raise BridgePeerJobError("live owner Job is absent")
+    job = CapturedOwnerJob(handle)
+    try:
+        require_contained_job(handle)
+        yield job
+    finally:
+        job._handle = None
+        _close_handle(handle)
 
 
 def make_bridge_peer_validator(

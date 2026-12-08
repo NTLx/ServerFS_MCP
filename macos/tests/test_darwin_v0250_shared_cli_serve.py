@@ -176,7 +176,7 @@ def test_shared_success_uses_authenticated_adapter_and_skips_owned_v1_and_ingres
     monkeypatch.setattr("serverfs_mcp.main.create_server", create)
     monkeypatch.setattr(
         "serverfs_mcp.main.run_streamable_http",
-        lambda *_a: seen.setdefault("ran", True),
+        lambda *_a, **_kw: seen.setdefault("ran", True),
     )
 
     assert cli.cmd_serve(_args("--macos-shared-bridge", "shared-bridge")) == 0

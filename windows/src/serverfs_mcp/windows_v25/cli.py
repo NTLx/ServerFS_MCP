@@ -30,6 +30,7 @@ def parser() -> argparse.ArgumentParser:
         choices=(
             "prepare",
             "configure",
+            "migrate-v0270",
             "install",
             "status",
             "start",
@@ -39,6 +40,9 @@ def parser() -> argparse.ArgumentParser:
         ),
     )
     result.add_argument("--config", type=Path)
+    result.add_argument(
+        "--policy-mode", choices=("managed-file-only", "managed-owned", "managed-shared")
+    )
     result.add_argument("--auth-file", type=Path)
     result.add_argument("--port", type=int)
     result.add_argument("--hostname")
@@ -49,11 +53,16 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--tunnel-id")
     result.add_argument("--control-plane-key-file", type=Path)
     result.add_argument("--core-auth-header-file", type=Path)
+    result.add_argument("--bridge-mode", choices=("owned", "shared"), help=argparse.SUPPRESS)
+    result.add_argument("--core-method", action="append", default=[], help=argparse.SUPPRESS)
+    result.add_argument("--publish-core-selectors", action="store_true", help=argparse.SUPPRESS)
+    result.add_argument("--owner-policy", type=Path, help=argparse.SUPPRESS)
     return result
 
 
 _FLAGS = {
     "config": "config",
+    "policy_mode": "policy_mode",
     "auth_file": "auth_file",
     "port": "port",
     "hostname": "hostname",
@@ -78,10 +87,37 @@ def _requested_settings(args: argparse.Namespace) -> dict[str, str | int]:
     }
 
 
-def _preflight(manifest: Manifest) -> None:
+def _preflight(manifest: Manifest, *, allow_staged=False) -> None:
     from .runtime import _core_configuration, _private_input, _roots
 
     if manifest.component == "core":
+        if manifest.settings.get("policy_mode") == "managed-shared":
+            from .runtime import capture_managed_shared
+
+            capture_managed_shared(
+                manifest, allow_blocked=allow_staged, verify_live=not allow_staged
+            )
+            return
+        if manifest.settings.get("policy_mode") == "managed-owned":
+            from .runtime import capture_managed_owned
+
+            if allow_staged:
+                from serverfs_mcp.managed_activation import read_record
+
+                gate = read_record(
+                    storage.home("bridge", manifest.instance_id) / "state", sid=manifest.sid
+                )
+                if gate.phase == "blocked":
+                    capture_managed_owned(manifest, phase="blocked")
+                    return
+            capture_managed_owned(manifest)
+            return
+        if manifest.settings.get("policy_mode") == "managed-file-only":
+            from .runtime import _managed_core_candidate
+
+            candidate = _managed_core_candidate(manifest)
+            _core_configuration(manifest, candidate=candidate)
+            return
         _core_configuration(manifest)
         if manifest.instance_id != DEFAULT_INSTANCE_ID:
             from serverfs_mcp.native_config import load_native_config
@@ -91,6 +127,10 @@ def _preflight(manifest: Manifest) -> None:
                 from .core_bridge_binding import load_native_core_bridge_binding
 
                 load_native_core_bridge_binding(manifest, workdirs)
+            else:
+                from .core_bridge_binding import refuse_uncoordinated_managed_detach
+
+                refuse_uncoordinated_managed_detach(manifest)
         return
     if manifest.component == "bridge":
         if manifest.instance_id != DEFAULT_INSTANCE_ID:
@@ -116,7 +156,13 @@ def _preflight(manifest: Manifest) -> None:
         or manifest.settings["hostname"] != core.settings["hostname"]
     ):
         raise ManifestError("connector target does not match the independent Core")
-    _config, roots = _roots(Path(str(core.settings["config"])))
+    if core.settings.get("policy_mode") == "managed-file-only":
+        from .runtime import _managed_core_candidate
+
+        candidate = _managed_core_candidate(core, connector=manifest)
+        roots = [wd.root for wd in candidate.workdirs]
+    else:
+        _config, roots = _roots(Path(str(core.settings["config"])))
     if manifest.component == "cloudflare":
         for key in ("cloudflared", "token_file"):
             _private_input(Path(str(manifest.settings[key])), roots, manifest.sid)
@@ -125,7 +171,7 @@ def _preflight(manifest: Manifest) -> None:
             _private_input(Path(str(manifest.settings[key])), roots, manifest.sid)
 
 
-def _assert_instance_isolation(manifest: Manifest) -> None:
+def _assert_instance_isolation(manifest: Manifest, *, proposed=None) -> None:
     if manifest.instance_id == DEFAULT_INSTANCE_ID:
         return
     if manifest.component == "core":
@@ -136,7 +182,8 @@ def _assert_instance_isolation(manifest: Manifest) -> None:
         from .bridge_v2_owner import load_owned_bridge_workdir_claims
         from .workdir_ownership import assert_independent_bridge_roots
 
-        proposed = load_owned_bridge_workdir_claims(manifest)
+        if proposed is None:
+            proposed = load_owned_bridge_workdir_claims(manifest)
         existing = tuple(
             claim
             for peer in storage.component_inventory("bridge")
@@ -174,9 +221,28 @@ def configure(args: argparse.Namespace) -> dict[str, bool | str]:
         if args.connector_id is not None:
             profile["connector_id"] = args.connector_id
     manifest = Manifest.parse(profile)
-    _preflight(manifest)
-    _assert_instance_isolation(manifest)
-    storage.stage(manifest)
+
+    def stage():
+        _preflight(manifest)
+        _assert_instance_isolation(manifest)
+        storage.stage(manifest)
+
+    if manifest.component in {"cloudflare", "openai"} and args.instance != DEFAULT_INSTANCE_ID:
+        core = storage.load("core", args.instance)
+        if core.settings.get("policy_mode") == "managed-file-only":
+            from serverfs_mcp.managed_activation import hold_activation
+
+            with hold_activation(storage.home("core", args.instance), sid=core.sid):
+                if storage.load("core", args.instance) != core:
+                    raise ManifestError("managed Core installation changed")
+                state = Scheduler().status(core)
+                if state.get("running") or state.get("enabled"):
+                    raise ManifestError("stop managed Core before staging a Connector")
+                stage()
+        else:
+            stage()
+    else:
+        stage()
     return {"component": manifest.component, "configured": True}
 
 
@@ -223,6 +289,24 @@ def dispatch(args: argparse.Namespace) -> dict[str, bool | str]:
             raise ManifestError("invalid Connector ID") from exc
     if args.action != "configure" and _requested_settings(args):
         raise ManifestError("configuration options are allowed only for configure")
+    bridge_mode = getattr(args, "bridge_mode", None)
+    core_methods = getattr(args, "core_method", [])
+    publish_core_selectors = getattr(args, "publish_core_selectors", False)
+    owner_policy = getattr(args, "owner_policy", None)
+    if (
+        bridge_mode is not None
+        or core_methods
+        or publish_core_selectors
+        or owner_policy is not None
+    ):
+        if (
+            args.action != "migrate-v0270"
+            or args.component != "bridge"
+            or bridge_mode is None
+            or not core_methods
+            or (owner_policy is not None and bridge_mode != "shared")
+        ):
+            raise ManifestError("legacy method authority requires a Bridge migration")
     if args.action == "prepare":
         if args.connector_id is not None:
             storage.prepare(args.component, args.instance, args.connector_id)
@@ -241,8 +325,78 @@ def dispatch(args: argparse.Namespace) -> dict[str, bool | str]:
         else storage.load(args.component)
     )
     service = Scheduler()
+    if args.action == "migrate-v0270":
+        from .migration import migrate_file_only, run_legacy_bridge_worker
+
+        if bridge_mode is not None:
+            return run_legacy_bridge_worker(
+                manifest,
+                mode=bridge_mode,
+                scheduler=service,
+                core_methods=core_methods,
+                publish_selectors=publish_core_selectors,
+                owner_policy=owner_policy,
+            )
+        return migrate_file_only(manifest, service)
     if args.action == "status":
-        return service.status(manifest)
+        response = service.status(manifest)
+        if manifest.settings.get("policy_mode") in {
+            "managed-file-only",
+            "managed-owned",
+            "managed-shared",
+        }:
+            from .managed_status import configuration_status
+
+            response.update(configuration_status(manifest, response))
+        return response
+    if manifest.settings.get("policy_mode") in {
+        "managed-file-only",
+        "managed-owned",
+        "managed-shared",
+    }:
+        from serverfs_mcp.managed_activation import hold_activation
+
+        from .managed_lifecycle import activate_managed_core, stop_managed_core
+
+        if args.action in {"start", "restart"}:
+            return activate_managed_core(manifest, service, start_only=args.action == "start")
+        if args.action == "stop":
+            return stop_managed_core(manifest, service)
+        if args.action in {"install", "uninstall"}:
+            with hold_activation(storage.home("core", manifest.instance_id), sid=manifest.sid):
+                if storage.load("core", manifest.instance_id) != manifest:
+                    raise ManifestError("installed Core identity changed")
+                if args.action == "install":
+                    if manifest.settings.get("policy_mode") in {"managed-owned", "managed-shared"}:
+                        _preflight(manifest, allow_staged=True)
+                    else:
+                        _preflight(manifest)
+                    _assert_instance_isolation(manifest)
+                    return service.install(manifest)
+                if manifest.settings.get("policy_mode") == "managed-shared":
+                    raise ManifestError(
+                        "Shared Core retirement requires owner-authorized grant revocation"
+                    )
+                return service.uninstall(manifest)
+    if (
+        args.component == "bridge"
+        and args.instance != DEFAULT_INSTANCE_ID
+        and args.action in {"stop", "uninstall"}
+    ):
+        # Detect the independent managed installation even if the current
+        # config was corrupted. Do not silently fall through to legacy stop.
+        marker = storage.home("bridge", manifest.instance_id) / "owner-installation.json"
+        try:
+            marker.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            storage.check_private(marker, directory=False, sid=manifest.sid)
+            if args.action == "uninstall":
+                raise ManifestError("managed owner removal requires coordinated retirement")
+            from .managed_lifecycle import stop_managed_owner
+
+            return stop_managed_owner(manifest, service)
     if args.action == "install":
         _preflight(manifest)
         _assert_instance_isolation(manifest)
@@ -256,6 +410,40 @@ def dispatch(args: argparse.Namespace) -> dict[str, bool | str]:
     ):
         if _legacy_bridge_active():
             raise TaskError("legacy same-user Bridge remains active; W3 handover is required")
+    if (
+        args.component == "bridge"
+        and args.instance != DEFAULT_INSTANCE_ID
+        and args.action in {"start", "restart"}
+    ):
+        from .bridge_v2_owner import load_native_bridge_plan
+
+        plan = load_native_bridge_plan(manifest)
+        if plan.managed_generation is not None:
+            marker = storage.home("bridge", manifest.instance_id) / "owner-installation.json"
+            storage.check_private(marker, directory=False, sid=manifest.sid)
+            if not 0 < marker.stat().st_size <= 262_144:
+                raise ManifestError("managed Bridge installation inventory is invalid")
+            installation = json.loads(marker.read_text("utf-8"))
+            shared = (
+                isinstance(installation, dict)
+                and installation.get("bridge_mode") == "shared"
+                and installation.get("bridge_id") == manifest.instance_id
+            )
+            if shared:
+                if args.action == "restart":
+                    from .shared_owner_operator import restart_shared_owner
+
+                    return restart_shared_owner(manifest, service)
+                from .managed_lifecycle import activate_staged_shared_owner
+
+                return activate_staged_shared_owner(manifest, service)
+            if args.action != "start":
+                raise ManifestError(
+                    "managed Bridge restart requires a coordinated owner transaction"
+                )
+            from .managed_lifecycle import activate_staged_owner
+
+            return activate_staged_owner(manifest, service)
     if args.action in ("start", "restart"):
         _preflight(manifest)
         _assert_instance_isolation(manifest)
@@ -286,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
         print("windows-v25: " + message, file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
-    return 0
+    return 5 if result.get("configuration_changed") is True else 0
 
 
 if __name__ == "__main__":

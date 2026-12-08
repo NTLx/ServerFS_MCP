@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import stat
 import sys
 from collections.abc import Iterable
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -140,3 +142,61 @@ class LeaseManager:
             os.close(fd)
             raise
         return WorkdirLease(fd=fd, path=path)
+
+@contextmanager
+def hold_existing_owner_leases(lock_dir: Path, aliases: Iterable[str]):
+    """Hold the complete existing native lease set without repairing artifacts.
+
+    The manager must already fence service admission and establish native
+    process/provider quiescence. This context only establishes lease/guard
+    safety; it does not stop a process or authorize a migration.
+    """
+    from .managed_owner_gate import _directory, _private_file
+
+    required = {lock_artifact_name(lease_identity.alias_lease_id(alias)) for alias in aliases}
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+    def stamp(info):
+        return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid, info.st_nlink)
+
+    with _directory(lock_dir) as directory, ExitStack() as stack:
+        directory_stamp = stamp(os.fstat(directory))
+        names = set(os.listdir(directory))
+        if not required <= names or "active" not in names:
+            raise ValueError("owner lease inventory unavailable")
+        active = stack.enter_context(_directory(lock_dir / "active"))
+        active_stamp = stamp(os.fstat(active))
+        if os.listdir(active):
+            raise ValueError("owner recovery guard is unresolved")
+        handles = {}
+        for name in sorted(names - {"active"}):
+            if not re.fullmatch(r"(?:0[1-9]|1[0-6]|[0-9a-f]{40})\.lock", name):
+                raise ValueError("unsafe owner lease inventory")
+            fd = os.open(name, flags, dir_fd=directory)
+            stack.callback(os.close, fd)
+            info = _private_file(fd)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("owner writer lease remains held") from None
+            handles[name] = (fd, stamp(info))
+
+        def verify():
+            with _directory(lock_dir) as current:
+                if stamp(os.fstat(current)) != directory_stamp:
+                    raise ValueError("owner lease directory changed")
+            with _directory(lock_dir / "active") as current:
+                if stamp(os.fstat(current)) != active_stamp or os.listdir(current):
+                    raise ValueError("owner recovery inventory changed")
+            if set(os.listdir(directory)) != names or os.listdir(active):
+                raise ValueError("owner lease or recovery inventory changed")
+            for name, (fd, before) in handles.items():
+                # Check that the name still points to the inode we actually
+                # locked, not a same-named replacement with its own lock.
+                observed = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                if stamp(observed) != before or stamp(_private_file(fd)) != before:
+                    raise ValueError("owner lease identity changed")
+
+        verify()
+        yield
+        verify()

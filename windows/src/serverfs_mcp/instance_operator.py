@@ -1,0 +1,113 @@
+"""Host-local managed Core operator for Windows."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .managed_operator import OperatorRefusal, run_operator
+from .managed_policy_input import file_core_revision, owned_core_revision
+from .windows_v25 import storage
+from .windows_v25.cli import _assert_instance_isolation
+from .windows_v25.managed_lifecycle import activate_managed_core
+from .windows_v25.managed_status import configuration_status
+from .windows_v25.runtime import (
+    RuntimeErrorV25,
+    _core_configuration,
+    _managed_core_candidate,
+    capture_managed_owned,
+    capture_managed_owned_update,
+    capture_managed_shared,
+)
+from .windows_v25.tasks import Scheduler
+
+
+class NativeOperator:
+    def __init__(self, target: str):
+        try:
+            self.manifest = storage.load("core", target)
+        except (OSError, ValueError, storage.StorageError):
+            raise OperatorRefusal("COMPONENT_NOT_INSTALLED") from None
+        if self.manifest.settings.get("policy_mode") not in {
+            "managed-file-only",
+            "managed-owned",
+            "managed-shared",
+        }:
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        self.directory = storage.home("core", target)
+        if Path(str(self.manifest.settings["config"])) != self.directory / "serverfs.toml":
+            raise OperatorRefusal("PRIVATE_INPUT_UNSAFE")
+        self.scheduler = Scheduler()
+
+    def config_path(self):
+        return self.directory / "serverfs.toml"
+
+    def status(self):
+        service = self.scheduler.status(self.manifest)
+        observed = configuration_status(self.manifest, service)
+        observed["component_state"] = (
+            "ready"
+            if observed.get("effective_revision") is not None
+            else "stopped"
+            if service.get("registered") is True and service.get("running") is False
+            else "unknown"
+        )
+        return observed
+
+    def validate(self):
+        if storage.load("core", self.manifest.instance_id) != self.manifest:
+            raise OperatorRefusal("CONFIG_CHANGED", 5)
+        try:
+            if self.manifest.settings.get("policy_mode") == "managed-owned":
+                try:
+                    candidate, auth, binding, bridge, _ = capture_managed_owned(self.manifest)
+                    generation = binding.managed_generation
+                except RuntimeErrorV25:
+                    candidate, auth, receipt, bridge, _ = capture_managed_owned_update(
+                        self.manifest
+                    )
+                    generation = receipt["generation"]
+                owner_status = self.scheduler.status(bridge)
+                if (
+                    owner_status.get("running") is not True
+                    or owner_status.get("readiness") != "owner_alive"
+                ):
+                    raise OperatorRefusal("NOT_VERIFIED")
+                revision = owned_core_revision(candidate, generation)
+            elif self.manifest.settings.get("policy_mode") == "managed-shared":
+                candidate, auth, binding, bridge, _ = capture_managed_shared(self.manifest)
+                owner_status = self.scheduler.status(bridge)
+                if (
+                    owner_status.get("running") is not True
+                    or owner_status.get("readiness") != "owner_alive"
+                ):
+                    raise OperatorRefusal("NOT_VERIFIED")
+                revision = owned_core_revision(candidate, binding.managed_generation)
+            else:
+                candidate = _managed_core_candidate(self.manifest)
+                _, auth = _core_configuration(self.manifest, candidate=candidate)
+                revision = file_core_revision(candidate)
+        except RuntimeErrorV25 as exc:
+            if str(exc) == "managed Core policy is invalid":
+                raise OperatorRefusal("INVALID_CONFIG", 2) from None
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
+        if not auth.get("SERVERFS_HTTP_API_KEY"):
+            raise OperatorRefusal("NOT_VERIFIED")
+        _assert_instance_isolation(self.manifest)
+        if self.scheduler.status(self.manifest).get("registered") is not True:
+            raise OperatorRefusal("COMPONENT_NOT_INSTALLED")
+        observed = self.status()
+        if observed.get("configured_revision") != revision:
+            raise OperatorRefusal("CONFIG_CHANGED", 5)
+        return observed
+
+    def restart(self):
+        self.validate()
+        return activate_managed_core(self.manifest, self.scheduler, start_only=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_operator(NativeOperator, argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

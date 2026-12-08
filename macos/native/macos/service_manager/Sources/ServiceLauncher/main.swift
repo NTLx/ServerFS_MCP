@@ -9,8 +9,21 @@ private let connectorServicePattern = try! NSRegularExpression(
 private let tunnelIDPattern = try! NSRegularExpression(pattern: "^tunnel_[a-z0-9]{32}$")
 private let environmentKeyPattern = try! NSRegularExpression(pattern: "^[A-Za-z_][A-Za-z0-9_]*$")
 
+private struct CoreMetadata: Decodable {
+    let config: String?
+    let policyMode: String?
+    let agentProtocol: String?
+
+    enum CodingKeys: String, CodingKey {
+        case config
+        case policyMode = "policy_mode"
+        case agentProtocol = "agent_protocol"
+    }
+}
+
 private struct Manifest: Decodable {
     let schemaVersion: Int
+    let core: CoreMetadata?
     let services: [String: ServiceConfig]
     let owner: String?
     let instanceID: String?
@@ -19,6 +32,7 @@ private struct Manifest: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
+        case core
         case services
         case owner
         case instanceID = "instance_id"
@@ -205,11 +219,17 @@ private func validateSharedCore(_ raw: Data, instanceID: String, serviceHome: UR
         throw LauncherError.invalidManifest("shared Core manifest validation failed")
     }
     let config = try requirePhysicalSharedFile(gate.config, name: "shared Core config")
-    guard let attrs = try? FileManager.default.attributesOfItem(atPath: config.path),
-          attrs[.type] as? FileAttributeType == .typeRegular,
-          let configData = try? Data(contentsOf: config),
-          SHA256.hash(data: configData).map({ String(format: "%02x", $0) }).joined() == gate.sha256
-    else { throw LauncherError.invalidManifest("shared Core config is untrusted") }
+    if let digest = gate.sha256 {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: config.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              let configData = try? Data(contentsOf: config),
+              SHA256.hash(data: configData).map({ String(format: "%02x", $0) }).joined() == digest
+        else { throw LauncherError.invalidManifest("shared Core config is untrusted") }
+    } else {
+        // The managed Python startup verifies the private activation journal
+        // and exact owner generation. Legacy Shared manifests stay digest-pinned.
+        try requirePrivateRegularFile(config, name: "managed shared Core policy")
+    }
 
     let environmentURL = try requirePhysicalSharedFile(
         gate.service.environmentFile, name: "shared Core environment"
@@ -424,6 +444,41 @@ private func loadManifest(instanceID: String) throws -> Manifest {
     }
     if instanceID != "default" {
         let serviceHome = url.deletingLastPathComponent()
+        if manifest.owner == "v0.28-named-shared-owner" {
+            let data = serviceHome.appendingPathComponent("data", isDirectory: true)
+            let bridgeHome = data.appendingPathComponent("agent-bridge", isDirectory: true)
+            let config = bridgeHome.appendingPathComponent("bridge.json")
+            guard manifest.instanceID == instanceID,
+                  manifest.bridgeMode == "shared", manifest.bridgeID == instanceID,
+                  Set(manifest.services.keys) == ["agent-bridge"],
+                  let bridge = manifest.services["agent-bridge"],
+                  bridge.originOwner == "independent-bridge",
+                  bridge.protocolMode == "v2",
+                  bridge.environmentFile == nil,
+                  bridge.arguments == [
+                      "-B", "-m", "serverfs_mcp.darwin_owned_bridge_supervisor",
+                      "--instance", instanceID
+                  ],
+                  bridge.bridgeConfig == config.path,
+                  bridge.workingDirectory == data.path,
+                  bridge.stdoutLog == serviceHome.appendingPathComponent("logs/bridge.stdout.log").path,
+                  bridge.stderrLog == serviceHome.appendingPathComponent("logs/bridge.stderr.log").path,
+                  let bridgePython = bridge.bridgePython,
+                  bridgePython.hasPrefix("/"),
+                  FileManager.default.isExecutableFile(atPath: bridgePython),
+                  bridge.executable.hasPrefix("/"),
+                  FileManager.default.isExecutableFile(atPath: bridge.executable)
+            else { throw LauncherError.invalidManifest("named Shared owner launch policy mismatch") }
+            try requirePrivateDirectory(data, name: "Shared owner data")
+            try requirePrivateDirectory(bridgeHome, name: "Shared owner Bridge")
+            try requirePrivateDirectory(bridgeHome.appendingPathComponent("state"), name: "Bridge state")
+            try requirePrivateDirectory(bridgeHome.appendingPathComponent("locks"), name: "Bridge locks")
+            guard config.standardizedFileURL.path == config.resolvingSymlinksInPath().path else {
+                throw LauncherError.insecureFile("named Bridge config has symlink components")
+            }
+            try requirePrivateRegularFile(config, name: "named Shared Bridge config")
+            return manifest
+        }
         if manifest.owner == "v0.25-named-shared-core" {
             let instanceHome = serviceHome.deletingLastPathComponent()
             let instancesHome = instanceHome.deletingLastPathComponent()
@@ -462,6 +517,16 @@ private func loadManifest(instanceID: String) throws -> Manifest {
         guard manifest.instanceID == instanceID, fileOnly || owned || shared else {
             throw LauncherError.invalidManifest("named instance owner or bridge policy mismatch")
         }
+        // A retained migration backup fences the legacy launch shape even
+        // if the administrator's migration process died before manifest publication.
+        if fileOnly, let core = manifest.services["http-origin"],
+           !core.arguments.suffix(2).elementsEqual(["--macos-managed-instance", instanceID]) {
+            var backup = stat()
+            let backupPath = serviceHome.appendingPathComponent("services.v0270.json").path
+            guard lstat(backupPath, &backup) != 0, errno == ENOENT else {
+                throw LauncherError.invalidManifest("legacy Core migration requires completion")
+            }
+        }
         var corePort: Int?
         var coreWorkingDirectory: String?
         if owned {
@@ -478,9 +543,12 @@ private func loadManifest(instanceID: String) throws -> Manifest {
             let bridgeHome = data.appendingPathComponent("agent-bridge", isDirectory: true)
             let config = bridgeHome.appendingPathComponent("bridge.json")
             let v2 = bridge.protocolMode == "v2"
+            let v1 = bridge.protocolMode == nil && manifest.core?.agentProtocol == "v1"
+            let managed = manifest.core?.policyMode == "managed-owned"
             let expectedSuffix = ["--macos-instance", instanceID]
                 + (v2 ? ["--macos-agent-protocol", "v2"] : [])
-            guard bridge.protocolMode == nil || v2,
+            guard (v2 && manifest.core?.agentProtocol == nil) || (v1 && managed)
+                    || (bridge.protocolMode == nil && manifest.core?.agentProtocol == nil && !managed),
                   core.originOwner == "independent-core",
                   Array(core.arguments.suffix(expectedSuffix.count)) == expectedSuffix,
                   core.environmentFile == serviceHome.appendingPathComponent("http-origin-environment.json").path,
@@ -511,6 +579,23 @@ private func loadManifest(instanceID: String) throws -> Manifest {
                 throw LauncherError.insecureFile("named Bridge config has symlink components")
             }
             try requirePrivateRegularFile(config, name: "named Bridge config")
+            if v1 {
+                let policy = serviceHome.appendingPathComponent("serverfs.toml")
+                guard manifest.core?.config == policy.path else {
+                    throw LauncherError.invalidManifest("managed v1 Core policy path differs")
+                }
+                for (url, name) in [
+                    (policy, "managed Core policy"),
+                    (serviceHome.appendingPathComponent("activation.json"), "Core activation"),
+                    (bridgeHome.appendingPathComponent("state/activation.json"), "Owner activation"),
+                    (bridgeHome.appendingPathComponent("owner-scope.json"), "Owner scope")
+                ] {
+                    guard url.standardizedFileURL.path == url.resolvingSymlinksInPath().path else {
+                        throw LauncherError.insecureFile("managed v1 record has symlink components")
+                    }
+                    try requirePrivateRegularFile(url, name: name)
+                }
+            }
             if v2 {
                 let binding = serviceHome.appendingPathComponent("owned-bridge-v2-binding.json")
                 guard binding.standardizedFileURL.path == binding.resolvingSymlinksInPath().path else {
@@ -666,7 +751,7 @@ private func run() throws -> Never {
         let isDynamicConnector = connectorServicePattern.firstMatch(
             in: serviceID, range: serviceRange
         )?.range == serviceRange
-        guard isDynamicConnector || serviceID == "http-origin" else {
+        guard isDynamicConnector || serviceID == "http-origin" || serviceID == "agent-bridge" else {
             throw LauncherError.invalidArguments
         }
         let manifest = try loadManifest(instanceID: instance)
@@ -677,6 +762,9 @@ private func run() throws -> Never {
             "v0.25-named-owned-core",
             "v0.25-named-shared-core",
         ].contains(manifest.owner ?? "") {
+            throw LauncherError.invalidArguments
+        }
+        if serviceID == "agent-bridge", manifest.owner != "v0.28-named-shared-owner" {
             throw LauncherError.invalidArguments
         }
         guard manifest.services[serviceID] != nil else {

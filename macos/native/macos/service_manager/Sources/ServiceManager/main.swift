@@ -129,7 +129,7 @@ private func connectorRegistrationPreflight(_ serviceKey: String, instance: Stri
           selected.count == 1,
           selected[0].id == serviceKey,
           serviceKey.hasPrefix("cloudflare.") || serviceKey.hasPrefix("tunnel.")
-              || serviceKey == "http-origin"
+              || serviceKey == "http-origin" || serviceKey == "agent-bridge"
     else {
         return false
     }
@@ -303,8 +303,20 @@ private func namedOwnedRegistrationReady(instance: String) -> Bool {
           fm.isExecutableFile(atPath: bridgePython)
     else { return false }
     let v2 = bridge["protocol_mode"] as? String == "v2"
-    guard bridge["protocol_mode"] == nil || v2
+    let metadata = document["core"] as? [String: Any]
+    let managed = metadata?["policy_mode"] as? String == "managed-owned"
+    let v1 = bridge["protocol_mode"] == nil && metadata?["agent_protocol"] as? String == "v1"
+    guard (v2 && metadata?["agent_protocol"] == nil) || (v1 && managed)
+        || (bridge["protocol_mode"] == nil && metadata?["agent_protocol"] == nil && !managed)
     else { return false }
+    if v1 {
+        guard metadata?["config"] as? String == root.appendingPathComponent("serverfs.toml").path,
+              privatePath(root.appendingPathComponent("serverfs.toml"), directory: false),
+              privatePath(root.appendingPathComponent("activation.json"), directory: false),
+              privatePath(bridgeHome.appendingPathComponent("state/activation.json"), directory: false),
+              privatePath(bridgeHome.appendingPathComponent("owner-scope.json"), directory: false)
+        else { return false }
+    }
     let expectedSuffix = ["--macos-instance", instance]
         + (v2 ? ["--macos-agent-protocol", "v2"] : [])
     guard (core["arguments"] as? [String])?.suffix(expectedSuffix.count)
@@ -314,6 +326,16 @@ private func namedOwnedRegistrationReady(instance: String) -> Bool {
         return false
     }
     return true
+}
+
+private func namedSharedOwnerRegistrationReady(instance: String) -> Bool {
+    let app = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+        "Library/Application Support/ServerFS/instances/\(instance)/service-manager/ServerFSServiceManager.app"
+    )
+    guard Bundle.main.bundleURL.resolvingSymlinksInPath().path == app.path else { return false }
+    // The signed launcher independently accepts only the standalone Shared
+    // Owner manifest for this preflight, never an attached Core.
+    return connectorRegistrationPreflight("agent-bridge", instance: instance)
 }
 
 let args = CommandLine.arguments
@@ -345,8 +367,9 @@ case "register", "unregister", "status":
         && selected.contains(where: { $0.id == "agent-bridge" })
         && args[1] == "register"
         && !namedOwnedRegistrationReady(instance: instance)
+        && !namedSharedOwnerRegistrationReady(instance: instance)
     {
-        emit(["ok": false, "error": "named Bridge is not an authorized owned instance"], exitCode: 64)
+        emit(["ok": false, "error": "named Bridge is not an authorized owner"], exitCode: 64)
     }
     // Named Bridge unregister remains available even if the manifest has
     // become invalid, so a failed staged instance can always be rolled back.
@@ -377,6 +400,7 @@ case "register-preflight":
         emit(["ok": false, "eligible": false, "error": "default Bridge is not a named owner"], exitCode: 64)
     }
     let eligible = namedOwnedRegistrationReady(instance: instance)
+        || namedSharedOwnerRegistrationReady(instance: instance)
     emit([
         "ok": eligible,
         "eligible": eligible,
@@ -400,6 +424,7 @@ case "info":
         "bundle_identifier": bundle.bundleIdentifier ?? "",
         "version": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
         "instance_id": instanceID(),
+        "managed_owned_v1": true,
     ])
 default:
     usage()

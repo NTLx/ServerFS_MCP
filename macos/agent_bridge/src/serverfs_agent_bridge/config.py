@@ -21,6 +21,7 @@ _CONFIG_KEYS = frozenset(
         "protocol_mode",
         "bridge_id",
         "core_grants_enabled",
+        "managed_generation",
         "state_dir",
         "lock_dir",
         "lease_key",
@@ -342,12 +343,19 @@ class BridgeConfig:
     bridge_id: str | None = None
     lease_key: str = _LEASE_KEY_SLOT
     core_grants_enabled: bool = False
+    managed_generation: str | None = None
 
     @classmethod
     def load(cls, path: Path) -> BridgeConfig:
         if sys.platform != "darwin":
             raise ValueError("macOS Bridge configuration requires macOS")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        return cls.from_document(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_document(cls, data: dict) -> BridgeConfig:
+        """Parse the caller's already captured policy without reopening its path."""
+        if sys.platform != "darwin":
+            raise ValueError("macOS Bridge configuration requires macOS")
         if not isinstance(data, dict):
             raise ValueError("bridge config root must be an object")
         _reject_unknown_keys(data, _CONFIG_KEYS, "bridge config")
@@ -368,9 +376,17 @@ class BridgeConfig:
         elif bridge_id is not None:
             raise ValueError("bridge_id requires protocol_mode v2 or Windows core grants")
 
+        generation = data.get("managed_generation")
+        if "managed_generation" in data and (
+            not isinstance(generation, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", generation)
+        ):
+            raise ValueError("invalid managed generation")
         lease_key = _strict_string(data.get("lease_key", _LEASE_KEY_SLOT), "lease_key")
         if lease_key not in _LEASE_KEYS:
             raise ValueError("lease_key must be slot or alias")
+        if generation is not None and protocol_mode == "v1" and lease_key != "alias":
+            raise ValueError("managed v1 requires native alias leases")
 
         policies: list[WorkdirAgentPolicy] = []
         workdirs = data.get("workdirs", [])
@@ -522,6 +538,7 @@ class BridgeConfig:
             bridge_id=bridge_id,
             lease_key=lease_key,
             core_grants_enabled=core_grants_enabled,
+            managed_generation=generation,
         )
 
 

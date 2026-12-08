@@ -1,6 +1,6 @@
 # Windows native component operations
 
-This runbook covers ServerFS MCP v0.27.0 on Windows 11 x64 and local NTFS. Use matching v0.27.0 Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
+This runbook covers ServerFS MCP v0.28.0 development on Windows 11 x64 and local NTFS. Until release, use the published v0.27.0 documentation for stable installations. Use matching v0.28.0 candidate Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -18,13 +18,13 @@ The Core listens on loopback and owns caller authentication. A Connector targets
 
 Use an ordinary, non-elevated PowerShell session. Prepare a trusted installed controller virtual environment containing the matching Core and Native Wheels, not an editable checkout. Python must be native x64, 3.12 or later. Use a trusted uv executable on PATH and a prepopulated offline dependency cache containing the runtime dependencies from the matching checkout's `uv.lock` and, when using a Bridge, `agent_bridge/uv.lock`. Metadata-only resolution is not proof that the required archives are cached. For an alternate cache, set `UV_CACHE_DIR` to its existing absolute path.
 
-Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.27.0 installer expects:
+Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.28.0 candidate installer expects:
 
 | Distribution | Wheel |
 | --- | --- |
-| Core | `serverfs_mcp-0.27.0-py3-none-win_amd64.whl` |
-| Windows Native | `serverfs_windows_native-0.27.0-cp312-abi3-win_amd64.whl` |
-| Agent Bridge (only when used) | `serverfs_agent_bridge-0.27.0-py3-none-win_amd64.whl` |
+| Core | `serverfs_mcp-0.28.0-py3-none-win_amd64.whl` |
+| Windows Native | `serverfs_windows_native-0.28.0-cp312-abi3-win_amd64.whl` |
+| Agent Bridge (only when used) | `serverfs_agent_bridge-0.28.0-py3-none-win_amd64.whl` |
 
 Verify the original trusted digest before installing the controller itself; a digest calculated from an untrusted download is not proof of publisher identity.
 
@@ -48,8 +48,8 @@ The examples use this function to stop on failure. If you already have a verifie
 ```powershell
 $basePython = 'C:\Path\To\Python312\python.exe'
 $controllerDir = 'C:\ServerFS-private\controller'
-$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.27.0-py3-none-win_amd64.whl'
-$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.27.0-cp312-abi3-win_amd64.whl'
+$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.28.0-py3-none-win_amd64.whl'
+$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.28.0-cp312-abi3-win_amd64.whl'
 
 if (Test-Path -LiteralPath $controllerDir) { throw 'Controller target already exists' }
 if ((Get-FileHash -LiteralPath $coreWheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $coreSha) { throw 'Core Wheel hash mismatch' }
@@ -67,7 +67,7 @@ uv --no-config pip check --python $ctl
 if ($LASTEXITCODE -ne 0) { throw 'Controller dependency check failed' }
 ```
 
-Confirm the installed packages report 0.27.0 and load from the private controller environment, not the checkout:
+Confirm the installed packages report 0.28.0 and load from the private controller environment, not the checkout:
 
 ```powershell
 Invoke-SF -c 'import importlib.metadata as m; import serverfs_mcp, serverfs_windows_native; print(m.version("serverfs-mcp"), m.version("serverfs-windows-native")); print(serverfs_mcp.__file__, serverfs_windows_native.__file__)'
@@ -99,7 +99,7 @@ $hostname = 'mcp.example.invalid'
 $config = 'C:\ServerFS-private\blue.toml'
 
 Invoke-SF .\deployment\windows\install-v25-runtime.py --instance $instance --component core --wheel-dir $wheelDir --core-sha256 $coreSha --native-sha256 $nativeSha
-Invoke-SF .\deployment\windows\configure-v25-private.py --core $instance $port $hostname $config
+Invoke-SF .\deployment\windows\configure-v25-private.py --core $instance $port $hostname $config --managed-file-only
 Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance install
 Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance start
 Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance status
@@ -115,7 +115,21 @@ The generated credential is in the instance's private `services\core\http.env` u
 
 Connect to `http://127.0.0.1:18781/mcp`. Verify anonymous/wrong-key denial, authenticated initialize, tools/list, list_workdirs and safe read/denied write. Expect 11 tools with every optional capability disabled. Task registration or enabled status is not proof of a working HTTP listener or authenticated MCP. Direct public HTTPS exposure and any reverse proxy are independently managed.
 
+For subsequent managed file-only changes, use the matching installed controller:
+
+```powershell
+Invoke-SF -m serverfs_mcp.cli instance config-path --instance $instance
+# Edit the returned installed private TOML locally.
+Invoke-SF -m serverfs_mcp.cli instance validate --instance $instance
+Invoke-SF -m serverfs_mcp.cli instance restart --instance $instance
+Invoke-SF -m serverfs_mcp.cli instance status --instance $instance
+```
+
+This does not reinstall runtimes or replace Scheduler registrations or bearer credentials. The explicit managed option is create-only; without it the helper retains legacy semantics. Do not reconfigure an existing ID with the initial helper.
+
 ## 4. Optional: deploy with an owned or shared Bridge
+
+Both examples explicitly stage managed topologies. Do not mix legacy and managed activation procedures. The local native candidate fixtures cover Repo Ops-only Owned and Shared policy changes; broader Agent provider acceptance remains separate.
 
 Choose this path **instead of** file-only configuration. Once a manifest exists, the initial helper is not an upgrade command. Use a native TOML that explicitly enables the appropriate per-workdir policy. Repo Ops alone can be enabled with `repo_ops_enabled = true`; Agent delegation also needs configured native runtime policy (see [Agent Bridge](../../agent_bridge/README.md)). Do not expose provider credentials or use a fake-runtime fixture.
 
@@ -129,29 +143,34 @@ $config = 'C:\ServerFS-private\owned.toml'
 
 Invoke-SF .\deployment\windows\install-v25-runtime.py --instance $instance --component core --wheel-dir $wheelDir --core-sha256 $coreSha --native-sha256 $nativeSha
 Invoke-SF .\deployment\windows\install-v25-runtime.py --instance $instance --component bridge --wheel-dir $wheelDir --core-sha256 $coreSha --native-sha256 $nativeSha --bridge-sha256 $bridgeSha
-Invoke-SF .\deployment\windows\configure-v25-private.py --core $instance $port $hostname $config --bridge-id $instance
+Invoke-SF .\deployment\windows\configure-v25-private.py --core $instance $port $hostname $config --bridge-id $instance --managed-owned
+Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance install
 Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance $instance install
 Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance $instance start
-Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance $instance status
-Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance install
 Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance start
-Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $instance status
+Invoke-SF -m serverfs_mcp.cli instance status --instance $instance
+Invoke-SF -m serverfs_mcp.cli instance config-path --instance $instance
 ```
+
+For subsequent Owned policy edits, modify the installed Core TOML and run the same `instance validate` / `restart` / `status` workflow as file-only. The manager determines whether the Owner needs reconciliation. Do not edit the derived Bridge policy or grants. The unflagged helper retains the legacy path.
 
 For a shared Bridge, install every Core runtime and one Bridge runtime under a distinct owner ID. Prepare separate policies and unused ports for each Core and an explicit owner policy containing their effective Agent/Repo Ops workdir policies. For example, after those runtime installs:
 
 ```powershell
-Invoke-SF .\deployment\windows\configure-v25-private.py --core core-a 18801 mcp-a.example.invalid 'C:\ServerFS-private\a.toml' --core core-b 18802 mcp-b.example.invalid 'C:\ServerFS-private\b.toml' --bridge-id owner-blue --bridge-policy 'C:\ServerFS-private\owner.toml'
-Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance owner-blue install
-Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance owner-blue start
-Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance owner-blue status
-
+Invoke-SF .\deployment\windows\configure-v25-private.py --core core-a 18801 mcp-a.example.invalid 'C:\ServerFS-private\a.toml' --core core-b 18802 mcp-b.example.invalid 'C:\ServerFS-private\b.toml' --bridge-id owner-blue --bridge-policy 'C:\ServerFS-private\owner.toml' --managed-shared
 foreach ($id in @('core-a', 'core-b')) {
     Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $id install
-    Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $id start
-    Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $id status
 }
+Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance owner-blue install
+Invoke-SF -m serverfs_mcp.windows_v25.cli bridge --instance owner-blue start
+foreach ($id in @('core-a', 'core-b')) {
+    Invoke-SF -m serverfs_mcp.windows_v25.cli core --instance $id start
+    Invoke-SF -m serverfs_mcp.cli instance status --instance $id
+}
+Invoke-SF -m serverfs_mcp.cli owner status --bridge-id owner-blue
 ```
+
+Register all selected Core tasks disabled before starting the staged Shared owner. Owner admission verifies the entire registered, disabled attachment set; only then start the Cores individually. The helper without `--managed-shared` retains legacy semantics. For later Core edits use `serverfs instance config-path`, `validate`, and `restart` with the Core ID; owner policy changes use the independently authorized `serverfs owner validate` and `restart` with the Bridge ID. Do not edit generated grants or bindings. The native candidate fixture verifies two Repo Ops-only Cores, owner coordination and lease refusal; broader provider acceptance remains separate.
 
 The initial helper accepts up to 16 Cores per shared owner and generates distinct HTTP keys and signed Core grants/bindings; each Core's enabled Bridge policies must be an exact subset of the owner's effective workdir/action/runtime policy. It checks existing deployments, private storage exposure and overlapping writable roots, including legacy Bridge ownership. These are preflight checks, not a global port reservation. Serialize provisioning with other operators.
 

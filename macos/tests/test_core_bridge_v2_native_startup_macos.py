@@ -68,7 +68,7 @@ def _signed_v2(digest: str, *, nonce: str, version: int = 2) -> dict[str, Any]:
 
 def test_v2_native_startup_loads_private_grants_and_serves_only_v2() -> None:
     with tempfile.TemporaryDirectory(prefix="sfs-v2-", dir="/tmp") as root:
-        root_path = Path(root)
+        root_path = Path(root).resolve()
         os.chmod(root_path, 0o700)
         socket_path = root_path / "b.sock"
         workdir = root_path / "repo"

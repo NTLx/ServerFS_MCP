@@ -80,6 +80,7 @@ class CoreGrantBridgeClient(AgentBridgeClient):
         secret: bytes,
         policy_revisions: Mapping[str, str],
         timeout_seconds: float = 15.0,
+        managed_generation: str | None = None,
         server_pid_validator: Callable[[int], bool] | None = None,
     ):
         # Same-SID named-pipe ownership is not proof of the selected Bridge.
@@ -114,6 +115,12 @@ class CoreGrantBridgeClient(AgentBridgeClient):
         self.key_id = key_id
         self._secret = secret
         self._policy_revisions = MappingProxyType(digest_map)
+        if managed_generation is not None and (
+            not isinstance(managed_generation, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", managed_generation)
+        ):
+            raise ValueError("invalid managed grant generation")
+        self._managed_generation = managed_generation
 
     async def call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         """Preserve the v1 public MCP tool arguments without dropping v2 scope.
@@ -202,7 +209,7 @@ class CoreGrantBridgeClient(AgentBridgeClient):
             "params": params,
             "policy_revision": policy_digest,
             "issued_at": int(time.time()),
-            "nonce": secrets.token_hex(16),
+            "nonce": (self._managed_generation or "") + secrets.token_hex(16),
         }
         try:
             message = json.dumps(

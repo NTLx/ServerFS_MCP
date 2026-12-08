@@ -40,6 +40,8 @@ def _run(tmp_path: Path, monkeypatch, *, with_bridge: bool, env=None, auth=None)
     )
 
     class FakeBinding:
+        managed_generation = None
+
         def build_wiring(self, *, log_level):
             state.append(("build-wiring", log_level))
             return wiring
@@ -57,7 +59,8 @@ def _run(tmp_path: Path, monkeypatch, *, with_bridge: bool, env=None, auth=None)
     monkeypatch.setattr(runtime.os, "environ", {"PATH": "synthetic", **(env or {})})
     captured = []
 
-    def fake_serve(args, *, agent_wiring_override=None):
+    def fake_serve(args, *, agent_wiring_override=None, managed_admission_check=None):
+        assert managed_admission_check is None
         captured.append((args, agent_wiring_override))
         return 0
 
@@ -148,3 +151,125 @@ def test_managed_core_preserves_only_explicit_metrics_opt_in(
         assert flag not in runtime._minimal_env(openai=True)
     finally:
         otel_metrics._instruments.cache_clear()
+
+
+@pytest.mark.parametrize("phase", ["applied", "blocked", "denied", "changed"])
+def test_managed_core_requires_exact_owner_gate_and_signed_ping(tmp_path, monkeypatch, phase):
+    import hashlib
+
+    from serverfs_mcp import managed_activation
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+    from serverfs_mcp.windows_v25 import storage
+
+    state = tmp_path.resolve() / "owner" / "state"
+    state.parent.mkdir()
+    state.mkdir()
+    sid = current_user_sid()
+    protect_new_file(state.parent, sid)
+    protect_new_file(state, sid)
+    generation = "a" * 32
+    revision = hashlib.sha256(
+        b"serverfs-owner-generation-v1\0" + bytes.fromhex(generation)
+    ).hexdigest()
+    transaction = "b" * 32
+    with managed_activation.hold_activation(state, sid=sid) as write:
+        write(
+            managed_activation.ActivationRecord(
+                "blocked" if phase == "blocked" else "applied", revision, transaction
+            )
+        )
+    manifest = SimpleNamespace(instance_id="owner", sid=sid)
+    binding = SimpleNamespace(
+        bridge_mode="owned",
+        bridge_id="owner",
+        managed_generation=generation,
+        policy_revisions=(("Repo", "c" * 64), ("Other", "d" * 64)),
+    )
+    monkeypatch.setattr(storage, "home", lambda *_: state.parent)
+    calls = []
+
+    class Client:
+        async def call(self, method, params):
+            calls.append((method, params))
+            if phase == "changed":
+                with managed_activation.hold_activation(state, sid=sid) as write:
+                    write(managed_activation.ActivationRecord("blocked", revision, "e" * 32))
+            return {"status": "denied" if phase == "denied" else "ok"}
+
+    if phase == "applied":
+        runtime._require_managed_core_peer_ready(manifest, binding, (object(), Client()))
+        assert calls == [
+            ("bridge.ping", {"workdir": "Repo"}),
+            ("bridge.ping", {"workdir": "Other"}),
+        ]
+    else:
+        with pytest.raises((runtime.RuntimeErrorV25, managed_activation.ActivationError)):
+            runtime._require_managed_core_peer_ready(manifest, binding, (object(), Client()))
+        if phase == "blocked":
+            assert not calls
+
+
+def test_managed_shared_core_uses_probe_token_only_for_pending_owner_commit(tmp_path, monkeypatch):
+    import hashlib
+
+    from serverfs_mcp import managed_activation
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+    from serverfs_mcp.windows_v25 import storage
+
+    state = tmp_path.resolve() / "bridge" / "state"
+    state.parent.mkdir()
+    state.mkdir()
+    sid = current_user_sid()
+    protect_new_file(state.parent, sid)
+    protect_new_file(state, sid)
+    generation = "a" * 32
+    revision = hashlib.sha256(
+        b"serverfs-owner-generation-v1\0" + bytes.fromhex(generation)
+    ).hexdigest()
+    transaction = "b" * 32
+    manifest = SimpleNamespace(instance_id="core-a", sid=sid)
+    binding = SimpleNamespace(
+        bridge_mode="shared",
+        bridge_id="bridge-a",
+        managed_generation=generation,
+        policy_revisions=(("Repo", "c" * 64), ("Other", "d" * 64)),
+    )
+    monkeypatch.setattr(storage, "home", lambda *_: state.parent)
+    calls = []
+
+    class Client:
+        async def call(self, method, params):
+            calls.append((method, params))
+            return {"status": "ok"}
+
+    with managed_activation.hold_activation(state, sid=sid) as write:
+        write(managed_activation.ActivationRecord("blocked", revision, transaction))
+        write(managed_activation.ActivationRecord("authorized", revision, transaction))
+        managed_activation.ensure_shared_commit_required(state, sid=sid)
+        managed_activation.write_shared_commit(
+            state,
+            managed_activation.SharedCommitRecord("pending", revision, ("core-a",), transaction),
+            sid=sid,
+        )
+        token = managed_activation.write_shared_probe_token(state, transaction, sid=sid)
+
+        runtime._require_managed_core_peer_ready(manifest, binding, (object(), Client()))
+        assert calls == [
+            ("bridge.ping", {"workdir": "Repo", "managed_probe_token": token}),
+            ("bridge.ping", {"workdir": "Other", "managed_probe_token": token}),
+        ]
+
+        write(managed_activation.ActivationRecord("applied", revision, transaction))
+        managed_activation.write_shared_commit(
+            state,
+            managed_activation.SharedCommitRecord("committed", revision, ("core-a",), transaction),
+            sid=sid,
+        )
+        calls.clear()
+        runtime._require_managed_core_peer_ready(manifest, binding, (object(), Client()))
+        assert calls == [
+            ("bridge.ping", {"workdir": "Repo"}),
+            ("bridge.ping", {"workdir": "Other"}),
+        ]

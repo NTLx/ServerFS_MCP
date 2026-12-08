@@ -19,11 +19,34 @@ from .bootstrap import (
 from .config import BridgeConfig
 from .core_grants_private import load_private_core_grants
 from .leases import LeaseManager
+from .managed_owner_gate import owner_admission
 from .preflight import JevTaskPreflight
 from .protocol import BridgeProtocolServer
 from .runtime_proxy import scrub_process_proxy_environment
 from .service import BridgeLimits, BridgeService
 from .store import TaskStore
+
+
+def _require_shared_owner_attachments(config: BridgeConfig) -> None:
+    """Refuse Owner startup when its trusted Attachment request is unapplied."""
+    if config.protocol_mode != "v2":
+        return
+    from .managed_owner_state import INSTALLATION, _read
+    from .managed_shared_owner_state import require_applied_shared_attachments
+
+    root = config.state_dir.parent
+    if config.managed_generation is None:
+        try:
+            (root / INSTALLATION).lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError("managed owner requires a generation")
+    installation = _read(root, INSTALLATION, 0o400)
+    if installation.get("bridge_mode") != "shared":
+        return
+    state = require_applied_shared_attachments(root, bridge_id=config.bridge_id)
+    if state.prepared_generation != config.managed_generation:
+        raise ValueError("Shared owner generation differs from installed attachments")
 
 
 async def _serve(
@@ -40,6 +63,16 @@ async def _serve(
     # provider SDK/client is constructed. Explicit v0.12 proxy endpoints are held in
     # config/bootstrap objects and mapped downward afterwards, never written back here.
     scrub_process_proxy_environment()
+    if config.protocol_mode == "v1":
+        from .macos_managed_v1 import v1_owner_admission
+
+        owner_current = v1_owner_admission(config)
+    else:
+        owner_current = owner_admission(
+            config.state_dir,
+            config.managed_generation,
+            shared_commit_directory=config.state_dir,
+        )
     store = TaskStore(config.state_dir)
     core_grant_verifier = None
     if config.core_grants_enabled:
@@ -47,10 +80,14 @@ async def _serve(
     if config.protocol_mode == "v2":
         if not config.bridge_id:
             raise ValueError("v2 Bridge startup requires POSIX and an explicit bridge_id")
+        _require_shared_owner_attachments(config)
         core_grant_verifier = load_private_core_grants(
             store=store,
             bridge_id=config.bridge_id,
             policies=config.policies,
+            managed_generation=config.managed_generation,
+            match_generation=True,
+            owner_current=owner_current,
         )
     adapters = {}
     # The runtime-only egress material from the private bootstrap channel. It is handed to the
@@ -155,6 +192,7 @@ async def _serve(
         allowed_peer_gid=config.allowed_peer_gid,
         v2_only=config.protocol_mode == "v2",
         core_grant_verifier=core_grant_verifier,
+        v1_admission=owner_current if config.protocol_mode == "v1" else None,
     )
     try:
         await service.start()

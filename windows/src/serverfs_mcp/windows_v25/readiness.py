@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -36,11 +37,27 @@ def identity_path(
     return root / "identity.json"
 
 
-def publish(manifest: Manifest) -> None:
+def _managed(manifest: Manifest) -> bool:
+    return manifest.component == "core" and manifest.settings.get("policy_mode") in {
+        "managed-file-only",
+        "managed-owned",
+        "managed-shared",
+    }
+
+
+def _valid_revision(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def publish(manifest: Manifest, *, policy_revision: str | None = None) -> None:
     """Publish own live kernel identity under the component's private DACL."""
     from serverfs_mcp.windows_private_artifacts import protect_new_file
     from serverfs_mcp.windows_process import process_identity
 
+    if _managed(manifest) != (policy_revision is not None) or (
+        policy_revision is not None and not _valid_revision(policy_revision)
+    ):
+        raise ReadinessError("managed Core policy revision is invalid")
     if manifest.connector_id is not None:
         storage.load(manifest.component, manifest.instance_id, manifest.connector_id)
     elif manifest.instance_id != "default":
@@ -69,6 +86,8 @@ def publish(manifest: Manifest) -> None:
         record["instance_id"] = manifest.instance_id
         if manifest.connector_id is not None:
             record["connector_id"] = manifest.connector_id
+    if policy_revision is not None:
+        record["policy_revision"] = policy_revision
     payload = json.dumps(
         record,
         sort_keys=True,
@@ -88,7 +107,7 @@ def publish(manifest: Manifest) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _current_identity(manifest: Manifest):
+def _current_record(manifest: Manifest):
     from serverfs_mcp.windows_process import process_identity
 
     path = (
@@ -104,6 +123,10 @@ def _current_identity(manifest: Manifest):
             expected_keys.add("instance_id")
             if manifest.connector_id is not None:
                 expected_keys.add("connector_id")
+        if _managed(manifest):
+            expected_keys.add("policy_revision")
+            if not isinstance(saved, dict) or not _valid_revision(saved.get("policy_revision")):
+                return None
         if (
             set(saved) != expected_keys
             or saved["schema"] != manifest.schema
@@ -127,9 +150,27 @@ def _current_identity(manifest: Manifest):
             or os.path.normcase(str(actual.image_path)) != os.path.normcase(saved["image"])
         ):
             return None
-        return actual
-    except (OSError, ValueError, TypeError, storage.StorageError):
+        return actual, saved
+    except (OSError, ValueError, TypeError, storage.StorageError, KeyError):
         return None
+
+
+def _current_identity(manifest: Manifest):
+    record = _current_record(manifest)
+    return record[0] if record is not None else None
+
+
+def effective_policy_revision(manifest: Manifest) -> str | None:
+    """Local proof: the live process and its authenticated-origin gate are intact."""
+    if not _managed(manifest):
+        return None
+    before = _current_record(manifest)
+    if before is None or not core_ready(manifest):
+        return None
+    after = _current_record(manifest)
+    if after != before:
+        return None
+    return before[1]["policy_revision"]
 
 
 def _401(port: int) -> bool:

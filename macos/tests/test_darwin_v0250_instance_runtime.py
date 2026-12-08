@@ -1055,7 +1055,8 @@ def test_swift_manager_requires_signed_owned_manifest_for_named_bridge_registrat
     assert 'document["owner"] as? String == "v0.25-named-owned-core"' in source
     assert 'document["bridge_mode"] as? String == "owned"' in source
     assert "Bundle.main.bundleURL.resolvingSymlinksInPath().path == app.path" in source
-    assert "named Bridge is not an authorized owned instance" in source
+    assert "namedSharedOwnerRegistrationReady(instance: instance)" in source
+    assert "named Bridge is not an authorized" in source
     assert 'args[1] == "register"' in source
     assert "Named Bridge unregister remains available" in source
 

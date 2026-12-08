@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -19,6 +20,7 @@ async def probe_shared_v2_bridge(
     require_private_parent: bool = False,
     require_task_list: bool = False,
     require_repo_ops: bool = False,
+    probe_token: str | None = None,
 ) -> bool:
     """Return true only when the expected private socket answers authenticated v2 ping.
 
@@ -59,8 +61,16 @@ async def probe_shared_v2_bridge(
             return False
         if client._socket_path != path:
             return False
+        if probe_token is not None and (
+            not isinstance(probe_token, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", probe_token)
+        ):
+            return False
         async with asyncio.timeout(float(timeout_seconds)):
-            if await client.call("bridge.ping", {}) != {"status": "ok"}:
+            ping_params = (
+                {"managed_probe_token": probe_token} if probe_token is not None else {}
+            )
+            if await client.call("bridge.ping", ping_params) != {"status": "ok"}:
                 return False
             if require_task_list:
                 page = await client.call("task.list", {"status": "all", "limit": 1})

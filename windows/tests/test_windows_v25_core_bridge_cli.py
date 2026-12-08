@@ -18,7 +18,7 @@ from serverfs_mcp.config import Settings
 from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir
 
 
-def _inputs(tmp_path: Path, monkeypatch, *, needs_bridge=True):
+def _inputs(tmp_path: Path, monkeypatch, *, needs_bridge=True, admission=None):
     workdirs = [
         Workdir(
             alias="Repo",
@@ -57,11 +57,13 @@ def _inputs(tmp_path: Path, monkeypatch, *, needs_bridge=True):
     monkeypatch.setattr(cli, "_overlay_ingress_env", lambda settings: settings)
     captured = []
 
-    def fake_server(settings, registry, agent_client, ingress):
+    def fake_server(settings, registry, agent_client, ingress, *, managed_shared=False):
+        assert managed_shared is (admission is not None)
         captured.append(("server", settings, agent_client))
         return object()
 
-    def fake_http(mcp, settings, registry):
+    def fake_http(mcp, settings, registry, *, managed_admission_check=None):
+        assert managed_admission_check is admission
         captured.append(("http", settings))
 
     monkeypatch.setattr(main, "create_server", fake_server)
@@ -95,15 +97,29 @@ def _client():
 @pytest.mark.skipif(
     sys.platform != "win32", reason="requires native Windows Named Pipe path semantics"
 )
-def test_native_core_injected_v2_client_is_used_for_mcp_tools(tmp_path, monkeypatch):
-    args, captured = _inputs(tmp_path, monkeypatch)
+@pytest.mark.parametrize("managed_shared", [False, True])
+def test_native_core_injected_v2_client_is_used_for_mcp_tools(
+    tmp_path, monkeypatch, managed_shared
+):
+    def check(scope):
+        pass
+
+    admission = check if managed_shared else None
+    args, captured = _inputs(tmp_path, monkeypatch, admission=admission)
     client = _client()
     settings = Settings(
         agent_bridge_enabled=True,
         agent_bridge_socket=str(client.socket_path),
         agent_lock_dir=str(tmp_path / "bridge-locks"),
     )
-    assert cli.cmd_serve(args, agent_wiring_override=(settings, client)) == 0
+    assert (
+        cli.cmd_serve(
+            args,
+            agent_wiring_override=(settings, client),
+            managed_admission_check=admission,
+        )
+        == 0
+    )
     assert len(captured) == 2
     assert captured[0][0] == "server"
     assert captured[0][2] is client

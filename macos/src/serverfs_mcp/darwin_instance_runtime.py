@@ -40,7 +40,8 @@ from .instance_identity import (
     InstanceIdentityError,
     valid_id,
 )
-from .native_config import load_native_config
+from .managed_policy_input import PolicyCandidate, capture_candidate, file_core_revision
+from .native_config import NativeConfigError, load_native_config
 
 _MANIFEST = "services.json"
 _SNAPSHOT = "http-origin-environment.json"
@@ -48,6 +49,7 @@ _ALLOWED_SERVICES = {"http-origin": "core", "cloudflare": "cloudflare", "tunnel"
 _STAGED_OWNER = "v0.25-named-file-core"
 _OWNED_OWNER = "v0.25-named-owned-core"
 _SHARED_OWNER = "v0.25-named-shared-core"
+_SHARED_BRIDGE_OWNER = "v0.28-named-shared-owner"
 
 
 def _shared_collision_owner_valid(document: dict, instance_id: str) -> bool:
@@ -78,11 +80,19 @@ def _shared_collision_owner_valid(document: dict, instance_id: str) -> bool:
         and isinstance(bridge, str)
         and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?", bridge) is not None
         and isinstance(core, dict)
-        and set(core) == {"config", "sha256", "port", "hostname"}
         and isinstance(core.get("config"), str)
         and core["config"].startswith("/")
-        and isinstance(core.get("sha256"), str)
-        and re.fullmatch(r"[0-9a-f]{64}", core["sha256"]) is not None
+        and (
+            (set(core) == {"config", "sha256", "port", "hostname"}
+             and isinstance(core.get("sha256"), str)
+             and re.fullmatch(r"[0-9a-f]{64}", core["sha256"]) is not None)
+            or (set(core) == {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+                and core.get("policy_mode") == "managed-shared"
+                and bridge != instance_id
+                and core["config"].endswith("/serverfs.toml")
+                and isinstance(core.get("source_env_parent"), str)
+                and Path(core["source_env_parent"]).is_absolute())
+        )
         and type(core.get("port")) is int
         and 1 <= core["port"] <= 65535
         and isinstance(core.get("hostname"), str)
@@ -347,7 +357,141 @@ def _connector_core_details(
     return Path(config), port, hostname
 
 
-def _core_details(identity: InstanceIdentity, document: dict, root: Path) -> tuple[Path, int, str]:
+def _managed_protected(
+    root: Path, instance_id: str, *, document: dict | None = None
+) -> tuple[Path, ...]:
+    """Protect known installed service inputs and state from new workdirs."""
+    base = root.parents[2]
+    protected = {base, Path(__file__).resolve().parents[2], Path(sys.prefix).resolve()}
+    peers = _read_collision_manifests(base, instance_id, allow_candidate=True)
+    if document is not None:
+        peers.append((instance_id, document))
+    for _, peer in peers:
+        # Legacy collision inventory retains only port metadata.
+        if "services" not in peer:
+            source = base / "service-manager" / _MANIFEST
+            _check_private_file(source)
+            peer = json.loads(source.read_text(encoding="utf-8"))
+        info = peer.get("core", {})
+        values = [info.get("config")]
+        for spec in peer["services"].values():
+            values.extend(
+                spec.get(key)
+                for key in (
+                    "executable",
+                    "environment_file",
+                    "bridge_config",
+                    "control_key_file",
+                    "core_bearer_file",
+                )
+            )
+            for arg in spec.get("arguments", []):
+                if isinstance(arg, str):
+                    if arg.startswith("Authorization: file:"):
+                        values.append(arg.removeprefix("Authorization: file:"))
+                    elif arg.startswith("file:"):
+                        values.append(arg.removeprefix("file:"))
+                    elif arg.startswith("/") and Path(arg).is_file():
+                        values.append(arg)
+        for value in values:
+            if isinstance(value, str) and Path(value).is_absolute():
+                protected.add(Path(value).resolve(strict=True).parent)
+        if info.get("policy_mode") in {"managed-file-only", "managed-owned", "managed-shared"}:
+            protected.add(Path(info["source_env_parent"]))
+    return tuple(sorted(protected))
+
+
+def _managed_file_candidate(
+    identity: InstanceIdentity, document: dict, root: Path
+) -> PolicyCandidate:
+    info = document.get("core", {})
+    if (
+        identity.bridge_mode != "disabled"
+        or "http-origin" not in document["services"]
+        or any(not _service_supported(key) for key in document["services"])
+        or set(info) != {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+        or info.get("policy_mode") != "managed-file-only"
+        or info.get("config") != str(root / "serverfs.toml")
+        or not isinstance(info.get("source_env_parent"), str)
+    ):
+        raise DarwinInstanceRuntimeError("managed file-only Core metadata is invalid")
+    protected = (
+        *_managed_protected(root, identity.instance_id, document=document),
+        Path(info["source_env_parent"]),
+    )
+    try:
+        candidate = capture_candidate(root, protected_directories=protected)
+    except NativeConfigError:
+        raise DarwinInstanceRuntimeError("managed file-only Core policy is invalid") from None
+    if candidate.settings.bridge_required:
+        raise DarwinInstanceRuntimeError("managed file-only Core cannot enable Agent or Repo Ops")
+    return candidate
+
+
+def _managed_owned_protocol(document: dict) -> str:
+    """Select managed Owned protocol explicitly without changing the native v1 ABI.
+
+    The released signed v1 launcher recognizes the absence of a Bridge
+    protocol_mode. Managed v1 instead records its explicit selection in
+    Core metadata. Signed v2 retains its existing Bridge marker; ambiguous
+    or missing managed selections are never interpreted as v1.
+    """
+    info = document.get("core")
+    services = document.get("services")
+    bridge = services.get("agent-bridge") if isinstance(services, dict) else None
+    if isinstance(info, dict) and isinstance(bridge, dict):
+        if info.get("policy_mode") == "managed-owned":
+            if "protocol_mode" not in bridge and info.get("agent_protocol") == "v1":
+                return "v1"
+            if bridge.get("protocol_mode") == "v2" and "agent_protocol" not in info:
+                return "v2"
+    raise DarwinInstanceRuntimeError("managed owned protocol selection is invalid")
+
+
+def _managed_owned_candidate(
+    identity: InstanceIdentity, document: dict, root: Path
+) -> PolicyCandidate:
+    """Capture the mutable policy under an immutable named owned installation."""
+    info = document.get("core", {})
+    protocol = _managed_owned_protocol(document)
+    keys = {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+    if protocol == "v1":
+        keys.add("agent_protocol")
+    if (
+        identity.bridge_mode != "owned"
+        or identity.bridge_id != identity.instance_id
+        or set(info) != keys
+        or info.get("policy_mode") != "managed-owned"
+        or info.get("config") != str(root / "serverfs.toml")
+        or not isinstance(info.get("source_env_parent"), str)
+    ):
+        raise DarwinInstanceRuntimeError("managed owned Core metadata is invalid")
+    try:
+        candidate = capture_candidate(
+            root,
+            protected_directories=(
+                *_managed_protected(root, identity.instance_id),
+                Path(info["source_env_parent"]),
+            ),
+        )
+    except NativeConfigError:
+        raise DarwinInstanceRuntimeError("managed owned Core policy is invalid") from None
+    if not candidate.settings.bridge_required:
+        raise DarwinInstanceRuntimeError("managed owned Core requires Bridge policy")
+    for wd in candidate.workdirs:
+        if wd.agent_mode == "disabled" and not wd.policy.repo_ops_enabled and not wd.read_only:
+            raise DarwinInstanceRuntimeError("managed Core-only writer inventory is unverified")
+    for index, chain in enumerate(candidate.root_chains):
+        for other in candidate.root_chains[index + 1 :]:
+            if chain[-1] in other or other[-1] in chain:
+                raise DarwinInstanceRuntimeError("managed owned workdir roots overlap")
+    return candidate
+
+
+def _core_launch_details(
+    identity: InstanceIdentity, document: dict, root: Path
+) -> tuple[Path, int, str, dict, bool]:
+    """Validate pinned installation metadata independently of managed TOML bytes."""
     core = document["services"]["http-origin"]
     info = document.get("core", {})
     if not isinstance(info, dict):
@@ -356,24 +500,36 @@ def _core_details(identity: InstanceIdentity, document: dict, root: Path) -> tup
     hostname = info.get("hostname")
     port = info.get("port")
     digest = info.get("sha256")
+    managed = info.get("policy_mode") == "managed-file-only"
+    if "policy_mode" in info and not managed:
+        raise DarwinInstanceRuntimeError("unsupported Core policy mode")
     if (
         not isinstance(config_raw, str)
         or not isinstance(hostname, str)
         or not isinstance(port, int)
         or isinstance(port, bool)
         or not 1 <= port <= 65535
-        or not isinstance(digest, str)
-        or len(digest) != 64
+        or (not managed and (not isinstance(digest, str) or len(digest) != 64))
     ):
         raise DarwinInstanceRuntimeError("invalid instance Core metadata")
     config = Path(config_raw)
-    _check_path(config, kind="Core TOML")
-    try:
-        raw = config.read_bytes()
-    except OSError as exc:
-        raise DarwinInstanceRuntimeError("Core TOML cannot be read") from exc
-    if hashlib.sha256(raw).hexdigest() != digest:
-        raise DarwinInstanceRuntimeError("Core TOML has changed since staging")
+    if managed:
+        if (
+            identity.bridge_mode != "disabled"
+            or "http-origin" not in document["services"]
+            or any(not _service_supported(key) for key in document["services"])
+            or set(info) != {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+            or config != root / "serverfs.toml"
+        ):
+            raise DarwinInstanceRuntimeError("managed file-only Core metadata is invalid")
+    else:
+        _check_path(config, kind="Core TOML")
+        try:
+            raw = config.read_bytes()
+        except OSError as exc:
+            raise DarwinInstanceRuntimeError("Core TOML cannot be read") from exc
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise DarwinInstanceRuntimeError("Core TOML has changed since staging")
     args = core.get("arguments")
     if (
         not isinstance(args, list)
@@ -388,6 +544,7 @@ def _core_details(identity: InstanceIdentity, document: dict, root: Path) -> tup
             str(config),
             "--http-port",
             str(port),
+            *(["--macos-managed-instance", identity.instance_id] if managed else []),
         ]
         or core.get("origin_owner") != "independent-core"
         or core.get("environment_file") != str(root / _SNAPSHOT)
@@ -411,8 +568,27 @@ def _core_details(identity: InstanceIdentity, document: dict, root: Path) -> tup
         if key not in {"SERVERFS_DATA_HOME", "SERVERFS_FILE_INGRESS_ENABLED"}
     }
     darwin_service._validated_http_origin_environment(auth_env, f"{hostname},127.0.0.1:{port}")
+    return config, port, hostname, env, managed
+
+
+def _core_details(
+    identity: InstanceIdentity,
+    document: dict,
+    root: Path,
+    *,
+    managed_candidate: PolicyCandidate | None = None,
+) -> tuple[Path, int, str]:
+    config, port, hostname, _, managed = _core_launch_details(identity, document, root)
+    # Capture outside the legacy exception wrapper to preserve redacted policy
+    # refusal codes (including a private-root overlap).
+    if managed:
+        managed_candidate = managed_candidate or _managed_file_candidate(identity, document, root)
     try:
-        workdirs, settings = load_native_config(config)
+        if managed:
+            assert managed_candidate is not None
+            workdirs, settings = managed_candidate.workdirs, managed_candidate.settings
+        else:
+            workdirs, settings = load_native_config(config)
     except Exception as exc:
         raise DarwinInstanceRuntimeError("Core TOML is invalid") from exc
     if settings.bridge_required or any(
@@ -428,6 +604,83 @@ def _core_details(identity: InstanceIdentity, document: dict, root: Path) -> tup
         if resolved == root or resolved in root.parents or root in resolved.parents:
             raise DarwinInstanceRuntimeError("private instance state is exposed by a workdir")
     return config, port, hostname
+
+
+def load_managed_file_policy(
+    identity: InstanceIdentity,
+    config: Path,
+    port: int,
+    *,
+    home: Path | None = None,
+    runtime_env: dict | None = None,
+) -> PolicyCandidate:
+    """Startup consumes the exact parsed candidate, not a later path read."""
+    root, document = _load_owned(identity, home=home)
+    candidate = _managed_file_candidate(identity, document, root)
+    expected, expected_port, _ = _core_details(
+        identity, document, root, managed_candidate=candidate
+    )
+    if config != expected or port != expected_port:
+        raise DarwinInstanceRuntimeError("managed Core launch arguments differ from manifest")
+    if runtime_env is not None:
+        _, _, _, expected_env, _ = _core_launch_details(identity, document, root)
+        keys = darwin_service._HTTP_ORIGIN_ENV_KEYS | {
+            "SERVERFS_DATA_HOME",
+            "SERVERFS_FILE_INGRESS_ENABLED",
+            "SERVERFS_HTTP_ALLOWED_ORIGINS",
+        }
+        if any(runtime_env.get(key, "") != expected_env.get(key, "") for key in keys):
+            raise DarwinInstanceRuntimeError(
+                "managed Core launch environment differs from manifest"
+            )
+    return candidate
+
+
+def require_legacy_file_unfenced(root: Path) -> None:
+    """The upgraded Python runtime also fences an unchanged v0.27 signed launcher."""
+    _check_dir(root, private=True)
+    try:
+        (root / "services.v0270.json").lstat()
+    except FileNotFoundError:
+        return
+    raise DarwinInstanceRuntimeError("legacy file-only Core migration requires completion")
+
+
+def legacy_file_launch_root(
+    config: Path, port: int, runtime_env: dict, *, home: Path | None = None
+) -> Path | None:
+    """Recognize the old named file-only launch via its pinned private data home.
+
+    Standalone and default services have no such named installation path.
+    Named Owned/Shared launches use their own explicit instance arguments.
+    """
+    data = runtime_env.get("SERVERFS_DATA_HOME")
+    if not data:
+        return None
+    home = Path.home() if home is None else home
+    instances = home / "Library/Application Support/ServerFS/instances"
+    try:
+        relative = Path(data).relative_to(instances)
+    except ValueError:
+        return None
+    if len(relative.parts) != 3 or relative.parts[1:] != ("service-manager", "data"):
+        raise DarwinInstanceRuntimeError("named file-only Core data home is invalid")
+    identity = InstanceIdentity(instance_id=relative.parts[0])
+    root, document = _load_owned(identity, home=home)
+    require_legacy_file_unfenced(root)
+    expected, expected_port, _, expected_env, managed = _core_launch_details(
+        identity, document, root
+    )
+    keys = darwin_service._HTTP_ORIGIN_ENV_KEYS | {
+        "SERVERFS_DATA_HOME", "SERVERFS_FILE_INGRESS_ENABLED", "SERVERFS_HTTP_ALLOWED_ORIGINS",
+    }
+    if (
+        managed or config != expected or port != expected_port
+        or any(runtime_env.get(key, "") != expected_env.get(key, "") for key in keys)
+    ):
+        raise DarwinInstanceRuntimeError("legacy file-only Core launch differs from manifest")
+    require_legacy_file_unfenced(root)
+    return root
 
 
 def _read_collision_manifests(
@@ -458,6 +711,25 @@ def _read_collision_manifests(
             raise DarwinInstanceRuntimeError(
                 "another instance manifest cannot be inspected"
             ) from exc
+        if isinstance(doc, dict) and doc.get("owner") == _SHARED_BRIDGE_OWNER:
+            expected_config = home / "data/agent-bridge/bridge.json"
+            if (
+                set(doc) != {
+                    "schema_version", "owner", "instance_id", "bridge_mode", "bridge_id", "services"
+                }
+                or doc["schema_version"] != 1
+                or doc["instance_id"] != item.name
+                or doc["bridge_mode"] != "shared"
+                or doc["bridge_id"] != item.name
+                or not isinstance(doc["services"], dict)
+                or set(doc["services"]) != {"agent-bridge"}
+                or not isinstance(doc["services"]["agent-bridge"], dict)
+                or doc["services"]["agent-bridge"].get("bridge_config") != str(expected_config)
+            ):
+                raise DarwinInstanceRuntimeError("unknown Shared owner blocks resource allocation")
+            _check_private_file(expected_config)
+            found.append((item.name, doc))
+            continue
         if (
             not isinstance(doc, dict)
             or doc.get("owner") not in {_STAGED_OWNER, _OWNED_OWNER, _SHARED_OWNER}
@@ -508,14 +780,24 @@ def _read_collision_manifests(
 
 
 def _assert_available_port(
-    base: Path, instance_id: str, port: int, *, allow_candidate: bool = False
+    base: Path,
+    instance_id: str,
+    port: int,
+    *,
+    allow_candidate: bool = False,
+    reuse_address: bool = False,
 ) -> None:
     if any(
-        doc["core"]["port"] == port
+        doc.get("core", {}).get("port") == port
         for _, doc in _read_collision_manifests(base, instance_id, allow_candidate=allow_candidate)
     ):
         raise DarwinInstanceRuntimeError("Core TCP port is already claimed by another instance")
-    if not darwin_service._loopback_port_available(port):
+    available = (
+        darwin_service._loopback_port_available(port, reuse_address=True)
+        if reuse_address
+        else darwin_service._loopback_port_available(port)
+    )
+    if not available:
         raise DarwinInstanceRuntimeError("Core TCP port is already bound")
 
 
@@ -528,6 +810,7 @@ def _prepare_file_only(
     root: Path,
     *,
     owned: bool = False,
+    managed_candidate: PolicyCandidate | None = None,
 ) -> tuple[dict, bytes]:
     if owned:
         if (
@@ -555,8 +838,12 @@ def _prepare_file_only(
     if config_path.suffix.lower() != ".toml" or not config_path.is_file():
         raise DarwinInstanceRuntimeError("native Core TOML is unavailable")
     try:
-        workdirs, settings = load_native_config(config_path)
-        raw_config = config_path.read_bytes()
+        if managed_candidate is None:
+            workdirs, settings = load_native_config(config_path)
+            raw_config = config_path.read_bytes()
+        else:
+            workdirs, settings = managed_candidate.workdirs, managed_candidate.settings
+            raw_config = managed_candidate.snapshot.raw
     except Exception as exc:
         raise DarwinInstanceRuntimeError("native file-only configuration is invalid") from exc
     if owned:
@@ -599,7 +886,11 @@ def _prepare_file_only(
         raise DarwinInstanceRuntimeError(str(exc)) from exc
     logs = root / "logs"
     snapshot = root / _SNAPSHOT
-    config = config_path.resolve(strict=True)
+    config = (
+        root / "serverfs.toml"
+        if managed_candidate is not None
+        else config_path.resolve(strict=True)
+    )
     spec = {
         "executable": str(Path(sys.executable).absolute()),
         "arguments": [
@@ -613,6 +904,11 @@ def _prepare_file_only(
             "--http-port",
             str(port),
             *(["--macos-instance", identity.instance_id] if owned else []),
+            *(
+                ["--macos-managed-instance", identity.instance_id]
+                if managed_candidate is not None and not owned
+                else []
+            ),
         ],
         "environment_file": str(snapshot),
         "working_directory": str(config.parent),
@@ -639,6 +935,10 @@ def _prepare_file_only(
         },
         "services": {"http-origin": spec},
     }
+    if managed_candidate is not None:
+        doc["core"].pop("sha256")
+        doc["core"]["policy_mode"] = "managed-owned" if owned else "managed-file-only"
+        doc["core"]["source_env_parent"] = str(env_file.parent)
     return doc, json.dumps(env, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
@@ -652,6 +952,7 @@ def stage_file_only_instance(
     *,
     connector_ids: dict[str, list[str] | tuple[str, ...]] | None = None,
     home: Path | None = None,
+    managed_policy: bool = False,
 ) -> dict[str, object]:
     """Provision only a new, inactive named Core and signed bundle; fail closed.
 
@@ -668,7 +969,23 @@ def stage_file_only_instance(
     _check_path(root, kind="instance state")
     # All validation and collision probes happen before allocating any state.
     _assert_available_port(base, identity.instance_id, port)
-    document, snapshot = _prepare_file_only(identity, config_path, env_file, port, hostname, root)
+    candidate = None
+    if managed_policy:
+        if config_path.name != "serverfs.toml":
+            raise DarwinInstanceRuntimeError("managed staging requires a private file-only policy")
+        try:
+            candidate = capture_candidate(
+                config_path.parent,
+                protected_directories=(
+                    *_managed_protected(root, identity.instance_id),
+                    env_file.expanduser().parent,
+                ),
+            )
+        except NativeConfigError:
+            raise DarwinInstanceRuntimeError("managed file-only Core policy is invalid") from None
+    document, snapshot = _prepare_file_only(
+        identity, config_path, env_file, port, hostname, root, managed_candidate=candidate
+    )
     template_app = Path(template_app)
     from .darwin_instances import _verify_source_app
 
@@ -690,6 +1007,9 @@ def stage_file_only_instance(
             root / _MANIFEST,
             json.dumps(document, sort_keys=True, separators=(",", ":")).encode(),
         )
+        if candidate is not None:
+            _new_private_file(root / "serverfs.toml", candidate.snapshot.raw)
+            _core_details(identity, document, root)
         stage_instance_app(
             identity,
             template_app,
@@ -780,7 +1100,19 @@ def _manager(
 
 def instance_status(identity: InstanceIdentity, *, home: Path | None = None) -> dict[str, object]:
     root, document = _load_owned(identity, home=home)
-    _, port, hostname = _core_details(identity, document, root)
+    managed = document.get("core", {}).get("policy_mode") == "managed-file-only"
+    configured = None
+    invalid = False
+    if managed:
+        _, port, hostname, _, _ = _core_launch_details(identity, document, root)
+        try:
+            candidate = _managed_file_candidate(identity, document, root)
+            _core_details(identity, document, root, managed_candidate=candidate)
+            configured = file_core_revision(candidate)
+        except (ValueError, OSError, darwin_service.DarwinServiceError):
+            invalid = True
+    else:
+        _, port, hostname = _core_details(identity, document, root)
     _verify_cloudflare_spec(root, document, port)
     _verify_openai_spec(root, document, port)
     statuses = {}
@@ -797,7 +1129,7 @@ def instance_status(identity: InstanceIdentity, *, home: Path | None = None) -> 
             label = identity.macos_label(name)
         statuses[name] = _manager(identity, "status", component, home=home)
         pids[name] = darwin_service._launchd_job_pid(label)
-    return {
+    response = {
         "instance_id": identity.instance_id,
         "bridge_mode": "disabled",
         "core_port": port,
@@ -805,6 +1137,46 @@ def instance_status(identity: InstanceIdentity, *, home: Path | None = None) -> 
         "components": statuses,
         "pids": pids,
     }
+    if managed:
+        from .darwin_managed_readiness import effective_revision
+
+        effective = None
+        pid = pids.get("core")
+        if (
+            statuses.get("core") == "enabled"
+            and pid is not None
+            and _core_listener_owned_by(pid, port)
+            and _anonymous_core_401(port)
+        ):
+            effective = effective_revision(root, pid)
+            if darwin_service._launchd_job_pid(identity.macos_label("core")) != pid:
+                effective = None
+        from .managed_activation import ActivationError, lock_active, read_record
+
+        try:
+            gate = read_record(root)
+        except ActivationError:
+            gate = None
+        if gate is not None and gate.phase == "failed":
+            state = "failed"
+        elif invalid:
+            state = "invalid"
+        elif gate is not None and gate.phase in {"blocked", "authorized"}:
+            active = lock_active(root, admission=gate.phase == "authorized")
+            state = "applying" if active else "failed"
+        elif effective is None:
+            state = "unknown" if pid is not None else "pending"
+        elif gate is None or gate.revision != effective:
+            state = "unknown"
+        else:
+            state = "applied" if configured == effective else "pending"
+        response.update(
+            activation_phase=gate.phase if gate is not None else None,
+            configured_revision=configured,
+            effective_revision=effective,
+            configuration_state=state,
+        )
+    return response
 
 
 def _anonymous_core_401(port: int) -> bool:
@@ -909,6 +1281,10 @@ def start_component(
             "owned Core must use the supervised Bridge->Core lifecycle"
         )
     root, doc = _load_connector_owner(identity, home=home)
+    if component == "core" and doc.get("core", {}).get("policy_mode") == "managed-file-only":
+        from .darwin_managed_lifecycle import activate_managed_core
+
+        return activate_managed_core(identity, home=home, start_only=True)
     _, port, _ = _connector_core_details(
         identity, doc, root, home=home, default_bridge_config=default_bridge_config
     )
@@ -927,7 +1303,13 @@ def start_component(
     else:
         if _manager(identity, "status", "http-origin", home=home) != "enabled":
             raise DarwinInstanceRuntimeError("Connector requires an enabled Core")
-        _wait_component_ready(identity, "core", port, timeout=3.0)
+        core_pid = _wait_component_ready(identity, "core", port, timeout=3.0)
+        if doc["core"].get("policy_mode") == "managed-file-only":
+            from .darwin_managed_readiness import effective_revision
+
+            candidate = _managed_file_candidate(identity, doc, root)
+            if effective_revision(root, core_pid) != file_core_revision(candidate):
+                raise DarwinInstanceRuntimeError("apply pending Core policy before Connector start")
         if connector_id is not None:
             app = root / APP_NAME
             if component == "cloudflare":
@@ -977,6 +1359,10 @@ def stop_component(
     if identity.bridge_mode == "owned" and component == "core":
         raise DarwinInstanceRuntimeError("owned Core must stop via owned-stop after Connectors")
     _, doc = _load_connector_owner(identity, home=home)
+    if component == "core" and doc.get("core", {}).get("policy_mode") == "managed-file-only":
+        from .darwin_managed_lifecycle import stop_managed_core
+
+        return stop_managed_core(identity, home=home)
     service_id = _component_key(component)
     if connector_id is not None:
         service_id = f"{'cloudflare' if component == 'cloudflare' else 'tunnel'}.{connector_id}"
@@ -1064,6 +1450,29 @@ def unstage_file_only_instance(identity: InstanceIdentity, *, home: Path | None 
     parent = root.parent
     parent.rmdir()
     # Keep the shared instances/ root (and all legacy service files) intact.
+
+
+def _stage_connector_manifest(
+    identity: InstanceIdentity, root: Path, previous: dict, trial: dict, *, home: Path | None
+) -> None:
+    """Install Connector metadata without exposing inputs to an older running policy."""
+    if previous["core"].get("policy_mode") != "managed-file-only":
+        _replace_manifest(root, trial)
+        return
+    from .managed_activation import hold_activation
+
+    with hold_activation(root):
+        if _load_owned(identity, home=home) != (root, previous):
+            raise DarwinInstanceRuntimeError("managed Core installation changed")
+        if _manager(identity, "status", "http-origin", home=home) not in {
+            "not-registered", "not-found",
+        } or darwin_service._launchd_job_present(identity.macos_label("core")):
+            raise DarwinInstanceRuntimeError("stop managed Core before staging a Connector")
+        candidate = _managed_file_candidate(identity, trial, root)
+        _, port, _ = _core_details(identity, trial, root, managed_candidate=candidate)
+        _verify_cloudflare_spec(root, trial, port)
+        _verify_openai_spec(root, trial, port)
+        _replace_manifest(root, trial)
 
 
 def _replace_manifest(root: Path, document: dict) -> None:
@@ -1289,8 +1698,8 @@ def stage_cloudflare_connector(
         "core_port": port,
     }
     _verify_cloudflare_spec(root, {**doc, "services": {key: spec}}, port)
-    doc["services"][key] = spec
-    _replace_manifest(root, doc)
+    trial = {**doc, "services": {**doc["services"], key: spec}}
+    _stage_connector_manifest(identity, root, doc, trial, home=home)
     return {
         "instance_id": identity.instance_id,
         "component": key,
@@ -1826,7 +2235,7 @@ def stage_openai_http_connector(
     }
     trial = {**doc, "services": {**doc["services"], key: spec}}
     _verify_openai_spec(root, trial, port)
-    _replace_manifest(root, trial)
+    _stage_connector_manifest(identity, root, doc, trial, home=home)
     return {
         "instance_id": identity.instance_id,
         "component": "openai" if connector_id is None else key,

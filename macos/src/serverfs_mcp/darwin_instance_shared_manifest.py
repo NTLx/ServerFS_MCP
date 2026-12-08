@@ -140,7 +140,15 @@ def _resolve_manifest(
     core = doc.get("core")
     if (
         not isinstance(core, dict)
-        or set(core) != {"config", "sha256", "port", "hostname"}
+        or (
+            set(core) != {"config", "sha256", "port", "hostname"}
+            and not (
+                set(core) == {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+                and core.get("policy_mode") == "managed-shared"
+                and identity.bridge_id != identity.instance_id
+                and isinstance(core.get("source_env_parent"), str)
+            )
+        )
         or type(core.get("port")) is not int
         or core["port"] != port
         or not isinstance(core.get("hostname"), str)
@@ -150,19 +158,23 @@ def _resolve_manifest(
     raw_config = Path(config_path).expanduser()
     _check_path(raw_config, kind="shared Core TOML")
     resolved = raw_config.resolve(strict=True)
-    config_bytes = resolved.read_bytes()
-    if (
-        core.get("config") != str(resolved)
-        or core.get("sha256") != hashlib.sha256(config_bytes).hexdigest()
-    ):
-        raise _deny("shared Core TOML location or digest drift")
+    managed = core.get("policy_mode") == "managed-shared"
+    if core.get("config") != str(resolved):
+        raise _deny("shared Core TOML location drift")
+    if managed:
+        if resolved != root / "serverfs.toml":
+            raise _deny("managed Shared Core policy location differs")
+        _check_private_file(resolved)
+    elif core.get("sha256") != hashlib.sha256(resolved.read_bytes()).hexdigest():
+        raise _deny("shared Core TOML digest drift")
     workdirs, settings = load_native_config(resolved)
     binding_doc = _read_json(root / "shared-bridge-binding.json")
     if binding_doc.get("schema_version") == 1:
         aliases = (binding_doc.get("workdir_alias"),)
-    elif binding_doc.get("schema_version") == 2:
+    elif binding_doc.get("schema_version") in (2, 3):
         entries = binding_doc.get("workdirs")
-        if not isinstance(entries, list) or not 2 <= len(entries) <= 16:
+        minimum = 1 if binding_doc["schema_version"] == 3 else 2
+        if not isinstance(entries, list) or not minimum <= len(entries) <= 16:
             raise _deny("shared Core multi-alias binding is invalid")
         aliases = tuple(item.get("alias") if isinstance(item, dict) else None for item in entries)
     else:
@@ -287,6 +299,17 @@ def _resolve_manifest(
         or env.get("SERVERFS_FILE_INGRESS_ENABLED", "false") != "false"
     ):
         raise _deny("shared Core environment identity disagrees")
+    if managed:
+        if binding.managed_generation is None:
+            raise _deny("managed Shared Core requires a generation-bound binding")
+        if expected_executable is None:
+            from .darwin_managed_shared_core import capture_managed_shared_core
+            from .managed_activation import require_activation
+
+            capture = capture_managed_shared_core(
+                identity, doc, root, home=home, allow_coordinated=True
+            )
+            require_activation(root, capture.revision)
     selected = tuple(sorted(resolved_workdirs))
     return (selected[0] if len(selected) == 1 else selected), binding.socket_path
 

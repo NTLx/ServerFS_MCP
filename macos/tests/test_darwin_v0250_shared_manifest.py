@@ -140,6 +140,33 @@ def test_valid_synthetic_manifest_returns_alias_and_owner_socket(tmp_path: Path)
     assert root.is_dir()
 
 
+@pytest.mark.parametrize("generation", ["1" * 32, None, "invalid"])
+def test_managed_shared_binding_staging_uses_existing_manifest(tmp_path, generation):
+    identity, home, config, root, _doc, binding, _snapshot, env, socket = _setup(tmp_path)
+    binding["workdirs"] = [{
+        "alias": binding.pop("workdir_alias"),
+        "path": binding.pop("workdir_path"),
+        "policy_revision": binding.pop("policy_revision"),
+    }]
+    binding["schema_version"] = 3
+    binding["generation"] = generation
+    path = root / "shared-bridge-binding.json"
+    path.write_text(json.dumps(binding))
+    if generation == "1" * 32:
+        assert resolve_shared_core_manifest(identity, config, PORT, home=home, environ=env) == (
+            "workspace", socket,
+        )
+    else:
+        with pytest.raises(DarwinSharedManifestError):
+            resolve_shared_core_manifest(identity, config, PORT, home=home, environ=env)
+    # v2 must still have multiple rows; it cannot masquerade as managed v3.
+    binding.pop("generation")
+    binding["schema_version"] = 2
+    path.write_text(json.dumps(binding))
+    with pytest.raises(DarwinSharedManifestError):
+        resolve_shared_core_manifest(identity, config, PORT, home=home, environ=env)
+
+
 def test_accepts_existing_named_core_metadata_shape(tmp_path: Path) -> None:
     identity, home, config, _root, doc, _binding, _snapshot, env, socket = _setup(tmp_path)
     assert set(doc["core"]) == {"config", "sha256", "port", "hostname"}

@@ -100,6 +100,25 @@ def test_owned_pair_registers_bridge_then_core(tmp_path: Path, monkeypatch: pyte
     ]
 
 
+@pytest.mark.parametrize("restart_port", [False, True])
+def test_owned_start_uses_restart_port_only_when_requested(tmp_path, monkeypatch, restart_port):
+    _, _, _ = _fixture(tmp_path, monkeypatch)
+    probes = []
+
+    def check_port(base, instance, port, *, allow_candidate, reuse_address):
+        assert instance == "owned-test" and port == 19283 and allow_candidate
+        probes.append(reuse_address)
+
+    monkeypatch.setattr(lifecycle, "_assert_available_port", check_port)
+    lifecycle.start_owned_bridge(
+        _id(), tmp_path / "operator.toml", 19283, home=tmp_path, _restart_port=restart_port,
+    )
+    lifecycle.start_owned_core(
+        _id(), tmp_path / "operator.toml", 19283, home=tmp_path, _restart_port=restart_port,
+    )
+    assert probes == [restart_port, restart_port]
+
+
 def test_owned_pair_core_readiness_failure_rolls_back_in_reverse_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

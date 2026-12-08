@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.27.0"
+VERSION = "0.28.0"
 
 
 class Refusal(ValueError):
@@ -35,6 +35,16 @@ def parser():
     p.add_argument("--bridge-id")
     p.add_argument("--bridge-policy", type=Path)
     p.add_argument("--agent-proxy-env-file", type=Path)
+    managed = p.add_mutually_exclusive_group()
+    managed.add_argument(
+        "--managed-file-only", action="store_true", help="stage a managed file-only Core"
+    )
+    managed.add_argument(
+        "--managed-owned", action="store_true", help="stage a blocked Owned v2 pair"
+    )
+    managed.add_argument(
+        "--managed-shared", action="store_true", help="stage a blocked Shared v2 topology"
+    )
     return p
 
 
@@ -66,6 +76,19 @@ def validate_topology(cores, bridge_id, bridge_policy):
         return "owned"
     require(bridge_policy is not None, "shared Bridge requires explicit owner policy")
     return "shared"
+
+
+def select_policy_mode(mode, *, file_only=False, owned=False, shared=False):
+    require(type(shared) is bool, "invalid managed Shared staging selector")
+    require(sum((file_only, owned, shared)) <= 1, "conflicting managed staging modes")
+    require(not file_only or mode == "disabled", "managed-file-only requires no Bridge")
+    require(not owned or mode == "owned", "managed-owned staging requires an Owned Bridge")
+    require(not shared or mode == "shared", "managed Shared staging requires a Shared Bridge")
+    if file_only:
+        return "managed-file-only"
+    if owned or shared:
+        return "managed-" + mode
+    return None
 
 
 def json_bytes(value):
@@ -144,7 +167,7 @@ def render_bridge(request, bridge_id, sid, home, pipe):
     }
 
 
-def core_scope(core_request, bridge_request):
+def core_scope(core_request, bridge_request, *, managed_shared=False):
     """Require exact effective workdir action and runtime policy parity."""
     owner = {w["alias"]: w for w in bridge_request["workdirs"]}
     require(len(owner) == len(bridge_request["workdirs"]), "duplicate Bridge alias")
@@ -160,14 +183,23 @@ def core_scope(core_request, bridge_request):
             require(
                 core_request[key] == bridge_request.get(key), "Core/Bridge runtime policy differs"
             )
-    methods = {"bridge.ping", "runtime.list"}
-    if any(w["agent_runtimes"] for w in selected):
+    methods = {"bridge.ping"}
+    if not managed_shared:
+        methods.add("runtime.list")
+    if any(
+        w["agent_runtimes"] and (not managed_shared or w["agent_mode"] != "disabled")
+        for w in selected
+    ):
         from serverfs_mcp.agent_core_grant_client import _METHODS
 
         methods.update(m for m in _METHODS if m.startswith("task."))
-        methods.add("runtime.models")
+        methods.update(("runtime.list", "runtime.models"))
     if any(w.get("repo_ops_enabled") for w in selected):
-        methods.update(("repo.inspect", "repo.action", "repo.commit", "repo.push"))
+        methods.add("repo.inspect")
+        if not managed_shared or any(
+            w.get("repo_ops_enabled") and not w["read_only"] for w in selected
+        ):
+            methods.update(("repo.action", "repo.commit", "repo.push"))
     return tuple(sorted(w["alias"] for w in selected)), tuple(sorted(methods))
 
 
@@ -204,6 +236,32 @@ def grant_pair(core_id, bridge_id, mode, revisions, methods):
         "methods": list(methods),
         "workdirs": scope,
     }
+    return binding, grant
+
+
+def managed_grant_pair(
+    core_id, bridge_id, revisions, methods, root_pins, generation, *, mode="owned"
+):
+    """Create a generation-bound pair, using independently measured native roots."""
+    import re
+
+    require(
+        mode in {"owned", "shared"}
+        and (core_id == bridge_id) == (mode == "owned")
+        and isinstance(generation, str)
+        and re.fullmatch(r"[0-9a-f]{32}", generation)
+        and isinstance(root_pins, dict)
+        and set(root_pins) == set(revisions)
+        and all(
+            isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in root_pins.values()
+        ),
+        "invalid managed owner grant projection",
+    )
+    binding, grant = grant_pair(core_id, bridge_id, mode, revisions, methods)
+    binding.update(schema_version=2, generation=generation)
+    grant["workdirs"] = [
+        {**entry, "root_sha256": root_pins[entry["alias"]]} for entry in grant["workdirs"]
+    ]
     return binding, grant
 
 
@@ -274,7 +332,7 @@ from pathlib import Path
 from serverfs_agent_bridge.config import BridgeConfig
 from serverfs_agent_bridge.core_grants import core_workdir_policy_digest
 import serverfs_agent_bridge
-assert md.version("serverfs-agent-bridge") == "0.27.0"
+assert md.version("serverfs-agent-bridge") == "0.28.0"
 assert Path(serverfs_agent_bridge.__file__).resolve().is_relative_to(
     Path(sys.prefix).resolve() / "Lib/site-packages")
 path = Path(sys.argv[1])
@@ -293,6 +351,56 @@ config = BridgeConfig.load(Path(sys.argv[1]))
 assert not (config.state_dir / "core-grants.json").exists()
 provision_private_core_grants(store=TaskStore(config.state_dir), bridge_id=config.bridge_id,
                               policies=config.policies, document=json.load(sys.stdin))
+print("VERIFIED")
+"""
+
+
+_MANAGED_CAPABILITY = """
+import importlib.metadata as md, sys
+from pathlib import Path
+import serverfs_agent_bridge
+from serverfs_agent_bridge.managed_owner_state import stage_managed_owned_grants
+from serverfs_agent_bridge.windows_managed_attachment import inspect_attachment
+assert callable(stage_managed_owned_grants) and callable(inspect_attachment)
+assert md.version("serverfs-agent-bridge") == "0.28.0"
+assert Path(serverfs_agent_bridge.__file__).resolve().is_relative_to(
+    Path(sys.prefix).resolve() / "Lib/site-packages")
+print("VERIFIED")
+"""
+_MANAGED_DIGEST = """
+import json, sys
+from pathlib import Path
+from serverfs_agent_bridge.config import BridgeConfig
+from serverfs_agent_bridge.core_grants import core_workdir_policy_digest
+from serverfs_agent_bridge.submission_identity import measure_root_identity
+config = BridgeConfig.load(Path(sys.argv[1]))
+assert config.managed_generation is not None
+print(json.dumps({a: {"revision": core_workdir_policy_digest(p),
+                     "root": measure_root_identity(p.host_path)}
+                  for a, p in config.policies._by_alias.items()}, sort_keys=True))
+"""
+_MANAGED_PROVISION = """
+import json, sys
+from pathlib import Path
+from serverfs_agent_bridge.config import BridgeConfig
+from serverfs_agent_bridge.managed_owner_state import stage_managed_owned_grants
+path = Path(sys.argv[1])
+config = BridgeConfig.load(path)
+state = stage_managed_owned_grants(path.parent, config, json.load(sys.stdin))
+assert state.prepared_generation == config.managed_generation
+print("VERIFIED")
+"""
+
+
+_MANAGED_SHARED_PROVISION = """
+import json, sys
+from pathlib import Path
+from serverfs_agent_bridge.config import BridgeConfig
+from serverfs_agent_bridge.managed_shared_owner_state import stage_managed_shared_grants
+path = Path(sys.argv[1])
+config = BridgeConfig.load(path)
+state = stage_managed_shared_grants(path.parent, config, json.load(sys.stdin))
+assert state.prepared_generation == config.managed_generation
 print("VERIFIED")
 """
 
@@ -404,6 +512,13 @@ def provision(args):
         "installed controller required",
     )
     mode = validate_topology(args.core, args.bridge_id, args.bridge_policy)
+    managed_shared = args.managed_shared
+    policy_mode = select_policy_mode(
+        mode, file_only=args.managed_file_only, owned=args.managed_owned, shared=managed_shared
+    )
+    # Only Bridge-backed staging has an initial blocked owner generation.
+    managed = policy_mode in {"managed-owned", "managed-shared"}
+    generation = secrets.token_hex(16) if managed else None
     if mode == "disabled":
         require(args.agent_proxy_env_file is None, "file-only mode cannot configure Agent proxy")
     sid = storage._sid()
@@ -433,6 +548,8 @@ def provision(args):
                     "auth_file": str(auth),
                     "port": port,
                     "hostname": host,
+                    **({"policy_mode": policy_mode} if policy_mode else {}),
+                    **({"bridge_id": args.bridge_id} if managed_shared else {}),
                 },
             }
         )
@@ -489,6 +606,17 @@ def provision(args):
             owner_request, bid, sid, home, WindowsBridgeResources(sid, bid).pipe_name
         )
         config = home / "bridge.json"
+        if managed:
+            # Probe the exact installed worker before any private configuration writes.
+            require(
+                worker_call(worker, _MANAGED_CAPABILITY, config).strip() == b"VERIFIED",
+                "installed Bridge does not support managed staging",
+            )
+            document["managed_generation"] = generation
+            absent(home / "owner-installation.json")
+            absent(home / "owner-scope.json")
+            if managed_shared:
+                absent(home / "serverfs.toml")
         manifest = Manifest.parse(
             {
                 "schema": 2,
@@ -524,7 +652,7 @@ def provision(args):
             verify_core_bridge_workdirs(
                 policy[1], document, canonicalize=lambda p: Path(p).resolve(strict=True)
             )
-            scopes.append(core_scope(req, owner_request))
+            scopes.append(core_scope(req, owner_request, managed_shared=managed_shared))
         bridge = manifest, home, worker, document
     disjoint_private_roots(roots, storage.root().parent)
     target_ids = {p[0].instance_id for p in prepared}
@@ -558,10 +686,28 @@ def provision(args):
     if bridge:
         owner, home, worker, document = bridge
         config = home / "bridge.json"
+        if managed_shared:
+            # The independent Owner retains its own administrator input, not
+            # a projection reconstructed from an attached Core or Bridge JSON.
+            publish(home / "serverfs.toml", owner_policy[0], sid)
         publish(config, json_bytes(document), sid)
         if proxy_source is not None:
             publish(home / "agent-proxy.env", proxy_source, sid)
-        revisions = json.loads(worker_call(worker, _DIGEST, config))
+        root_pins = {}
+        if managed:
+            measured = json.loads(worker_call(worker, _MANAGED_DIGEST, config))
+            require(
+                isinstance(measured, dict)
+                and all(
+                    isinstance(v, dict) and set(v) == {"revision", "root"}
+                    for v in measured.values()
+                ),
+                "managed Bridge root measurement differs",
+            )
+            revisions = {alias: item["revision"] for alias, item in measured.items()}
+            root_pins = {alias: item["root"] for alias, item in measured.items()}
+        else:
+            revisions = json.loads(worker_call(worker, _DIGEST, config))
         require(
             set(revisions) == {w["alias"] for w in document["workdirs"]}
             and all(
@@ -572,13 +718,24 @@ def provision(args):
         )
         grants, bindings = [], []
         for (core, core_home, _, _), (aliases, methods) in zip(prepared, scopes, strict=True):
-            binding, grant = grant_pair(
-                core.instance_id,
-                owner.instance_id,
-                mode,
-                {a: revisions[a] for a in aliases},
-                methods,
-            )
+            if managed:
+                binding, grant = managed_grant_pair(
+                    core.instance_id,
+                    owner.instance_id,
+                    {a: revisions[a] for a in aliases},
+                    methods,
+                    {a: root_pins[a] for a in aliases},
+                    generation,
+                    mode=mode,
+                )
+            else:
+                binding, grant = grant_pair(
+                    core.instance_id,
+                    owner.instance_id,
+                    mode,
+                    {a: revisions[a] for a in aliases},
+                    methods,
+                )
             parse_core_bridge_binding(
                 core,
                 binding,
@@ -596,13 +753,20 @@ def provision(args):
         require(
             worker_call(
                 worker,
-                _PROVISION,
+                (
+                    _MANAGED_SHARED_PROVISION
+                    if managed_shared
+                    else _MANAGED_PROVISION
+                    if managed
+                    else _PROVISION
+                ),
                 config,
                 json_bytes(
                     {
-                        "schema_version": 1,
+                        "schema_version": 3 if managed else 1,
                         "bridge_id": owner.instance_id,
                         "grants": grants,
+                        **({"generation": generation} if managed else {}),
                     }
                 ),
             ).strip()
@@ -622,7 +786,10 @@ def provision(args):
         storage.stage(owner)
         require(storage.load("bridge", owner.instance_id) == owner, "Bridge manifest differs")
     for core, _, _, _ in prepared:
-        cli._preflight(core)
+        if managed:
+            cli._preflight(core, allow_staged=True)
+        else:
+            cli._preflight(core)
         cli._assert_instance_isolation(core)
         storage.stage(core)
         require(storage.load("core", core.instance_id) == core, "Core manifest differs")
@@ -633,6 +800,8 @@ def provision(args):
         "bridge_id": args.bridge_id,
         "cores": [p[0].instance_id for p in prepared],
         "registered": False,
+        **({"policy_mode": policy_mode} if policy_mode else {}),
+        **({"generation": generation, "activation": "blocked"} if managed else {}),
     }
     for home in ([bridge[1]] if bridge else []) + [p[1] for p in prepared]:
         publish(home / "private-config-attempt/audit.json", json_bytes(result), sid)

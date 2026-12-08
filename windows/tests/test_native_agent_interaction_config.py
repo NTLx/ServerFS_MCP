@@ -96,12 +96,13 @@ def test_native_serve_projects_toml_and_env(tmp_path, monkeypatch, transport, en
         monkeypatch.setenv(key, value)
     seen = []
 
-    def create(settings, registry, client, ingress):
+    def create(settings, registry, client, ingress, *, managed_shared=False):
+        assert not managed_shared
         seen.append((settings, registry, client))
         return SimpleNamespace(run=lambda *_args: None)
 
     monkeypatch.setattr(main, "create_server", create)
-    monkeypatch.setattr(main, "run_streamable_http", lambda *_args: None)
+    monkeypatch.setattr(main, "run_streamable_http", lambda *_args, **_kwargs: None)
     args = cli.build_parser().parse_args(
         ["serve", "--config", str(config), "--transport", transport]
     )

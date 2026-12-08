@@ -65,6 +65,7 @@ class NativeCoreBridgeBinding:
     pipe_name: str
     job_name: str
     lock_dir: Path
+    managed_generation: str | None = None
 
     def build_wiring(self, *, log_level: str = "INFO", peer_validator=None):
         """No ambient env variables, no fallback to v1; Core owns only its client."""
@@ -89,6 +90,7 @@ class NativeCoreBridgeBinding:
             key_id=self.key_id,
             secret=self.secret,
             policy_revisions=dict(self.policy_revisions),
+            managed_generation=self.managed_generation,
             timeout_seconds=30.0,
             server_pid_validator=peer_validator,
         )
@@ -110,16 +112,29 @@ def parse_core_bridge_binding(
             or manifest.instance_id == DEFAULT_INSTANCE_ID
             or manifest.schema != 2
             or not isinstance(document, dict)
-            or set(document) != _TOP_FIELDS
-            or type(document["schema_version"]) is not int
-            or document["schema_version"] != 1
+            or type(document.get("schema_version")) is not int
+            or document["schema_version"] not in (1, 2)
+            or set(document)
+            != (_TOP_FIELDS | {"generation"} if document["schema_version"] == 2 else _TOP_FIELDS)
             or document["instance_id"] != manifest.instance_id
+        ):
+            raise _deny()
+        generation = document.get("generation")
+        if document["schema_version"] == 2 and (
+            not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
         ):
             raise _deny()
         bridge_mode = document["bridge_mode"]
         bridge_id = document["bridge_id"]
         InstanceIdentity(manifest.instance_id, bridge_mode, bridge_id)
-        if bridge_mode not in ("shared", "owned") or bridge_id == DEFAULT_INSTANCE_ID:
+        if (
+            bridge_mode not in ("shared", "owned")
+            or bridge_id == DEFAULT_INSTANCE_ID
+            or (
+                manifest.settings.get("policy_mode") == "managed-shared"
+                and (bridge_mode != "shared" or bridge_id != manifest.settings.get("bridge_id"))
+            )
+        ):
             raise _deny()
         if (
             verified_bridge.component != "bridge"
@@ -163,8 +178,204 @@ def parse_core_bridge_binding(
             pipe_name=resources.pipe_name,
             job_name=resources.job_name,
             lock_dir=bridge_lock_dir,
+            managed_generation=generation,
         )
     except (TypeError, ValueError, KeyError, AttributeError):
+        raise _deny() from None
+
+
+def project_legacy_core_binding(
+    manifest: Manifest,
+    document: dict,
+    *,
+    verified_bridge: Manifest,
+    bridge_lock_dir: Path,
+    mode: str,
+    verified_policy_revisions: tuple[tuple[str, str], ...],
+    generation: str,
+) -> dict:
+    """Project one verified old Core binding to schema 2 without writing.
+
+    The coordinator must authenticate the native manifests, exact old roots,
+    policy revisions, complete attachment inventory and method ceilings
+    independently. A binding alone cannot establish any of that authority.
+    This result contains private key material; never expose it in diagnostics.
+    """
+    try:
+        if (
+            type(document.get("schema_version")) is not int
+            or document["schema_version"] != 1
+            or mode not in {"owned", "shared"}
+            or manifest.settings.get("policy_mode") is not None
+            or verified_bridge.settings.get("policy_mode") is not None
+            or not isinstance(generation, str)
+            or re.fullmatch(r"[0-9a-f]{32}", generation) is None
+        ):
+            raise _deny()
+        expected = dict(verified_policy_revisions)
+        if len(expected) != len(verified_policy_revisions):
+            raise _deny()
+        arguments = {
+            "local_aliases": frozenset(expected),
+            "verified_bridge": verified_bridge,
+            "bridge_lock_dir": bridge_lock_dir,
+        }
+        previous = parse_core_bridge_binding(manifest, document, **arguments)
+        if (
+            previous.bridge_mode != mode
+            or previous.managed_generation is not None
+            or dict(previous.policy_revisions) != expected
+        ):
+            raise _deny()
+        projected = {
+            **document,
+            "schema_version": 2,
+            "generation": generation,
+            "workdirs": [dict(row) for row in document["workdirs"]],
+        }
+        observed = parse_core_bridge_binding(manifest, projected, **arguments)
+        from dataclasses import replace
+
+        if observed != replace(previous, managed_generation=generation):
+            raise _deny()
+        return projected
+    except (TypeError, ValueError, KeyError, AttributeError):
+        raise _deny() from None
+
+
+@dataclass(frozen=True)
+class LegacyBindingInventoryEntry:
+    core_id: str
+    manifest: Manifest = field(repr=False)
+    snapshot: object = field(repr=False)
+    binding: NativeCoreBridgeBinding = field(repr=False)
+
+
+def capture_legacy_binding_inventory(
+    bridge: Manifest, *, mode: str
+) -> tuple[LegacyBindingInventoryEntry, ...]:
+    """Read named installed Core binding references using pinned NTFS handles.
+
+    This is an inventory of protected installed manifests, not full native
+    attachment authority. The coordinator must independently prove Scheduler
+    registration, orphan-free topology, roots, methods and process quiescence.
+    Never pass these self-declared policy digests as historical root evidence.
+    """
+    return _capture_binding_inventory(bridge, mode=mode, generation=None)
+
+
+def _capture_binding_inventory(
+    bridge: Manifest, *, mode: str, generation: str | None, selected=None
+) -> tuple[LegacyBindingInventoryEntry, ...]:
+    """Read old bindings or the exact intended generation during publication."""
+    from serverfs_mcp.managed_policy_input import _capture_private_file
+
+    try:
+        if (
+            bridge.component != "bridge"
+            or bridge.schema != 2
+            or bridge.instance_id == DEFAULT_INSTANCE_ID
+            or bridge.settings.get("policy_mode") is not None
+            or mode not in {"owned", "shared"}
+            or (generation is not None and not re.fullmatch(r"[0-9a-f]{32}", generation))
+        ):
+            raise _deny()
+
+        def capture():
+            if storage.load("bridge", bridge.instance_id) != bridge:
+                raise _deny()
+            cores = storage.core_inventory()
+            if (
+                len(cores) > 512
+                or len({core.instance_id for core in cores}) != len(cores)
+                or any(core.component != "core" or core.sid != bridge.sid for core in cores)
+            ):
+                raise _deny()
+            inventory = []
+            for core in sorted(cores, key=lambda item: item.instance_id):
+                directory = storage.home("core", core.instance_id)
+                path = directory / "bridge-binding.json"
+                owned_peer = core.instance_id == bridge.instance_id and (
+                    mode == "owned" or core.settings.get("policy_mode") == "managed-owned"
+                )
+                try:
+                    path.lstat()
+                except FileNotFoundError:
+                    if (
+                        core.settings.get("policy_mode") == "managed-shared"
+                        and core.settings.get("bridge_id") == bridge.instance_id
+                    ) or owned_peer:
+                        raise _deny() from None
+                    inventory.append((core, None, None))
+                    continue
+                snapshot = _capture_private_file(directory, path.name, sid=core.sid)
+                if not 2 <= len(snapshot.raw) <= _MAX_FILE_BYTES:
+                    raise _deny()
+                document = json.loads(snapshot.raw, object_pairs_hook=_unique_pairs)
+                if not isinstance(document, dict):
+                    raise _deny()
+                peer_id = valid_id(document.get("bridge_id"))
+                if document.get("instance_id") != core.instance_id:
+                    raise _deny()
+                if (
+                    core.settings.get("policy_mode") == "managed-shared"
+                    and core.settings.get("bridge_id") != peer_id
+                ):
+                    raise _deny()
+                if peer_id != bridge.instance_id:
+                    if owned_peer:
+                        raise _deny()
+                    inventory.append((core, snapshot, None))
+                    continue
+                if (
+                    (
+                        core.settings.get("policy_mode") is not None
+                        and (
+                            generation is None
+                            or selected is None
+                            or selected.get(core.instance_id) != core
+                            or core.settings.get("policy_mode") != "managed-" + mode
+                            or document.get("schema_version") != 2
+                            or document.get("generation") != generation
+                        )
+                    )
+                    or type(document.get("schema_version")) is not int
+                    or (
+                        document["schema_version"] != 1
+                        and (
+                            generation is None
+                            or document["schema_version"] != 2
+                            or document.get("generation") != generation
+                        )
+                    )
+                ):
+                    raise _deny()
+                binding = parse_core_bridge_binding(
+                    core,
+                    document,
+                    local_aliases=frozenset(row["alias"] for row in document["workdirs"]),
+                    verified_bridge=bridge,
+                    bridge_lock_dir=storage.home("bridge", bridge.instance_id) / "locks",
+                )
+                if binding.bridge_mode != mode:
+                    raise _deny()
+                inventory.append((core, snapshot, binding))
+            if storage.load("bridge", bridge.instance_id) != bridge:
+                raise _deny()
+            return tuple(inventory)
+
+        initial = capture()
+        if capture() != initial:
+            raise _deny()
+        entries = tuple(
+            LegacyBindingInventoryEntry(core.instance_id, core, snapshot, binding)
+            for core, snapshot, binding in initial
+            if binding is not None
+        )
+        if not 1 <= len(entries) <= 32 or (mode == "owned" and len(entries) != 1):
+            raise _deny()
+        return entries
+    except Exception:  # noqa: BLE001 - no private manifest or binding diagnostics
         raise _deny() from None
 
 
@@ -267,6 +478,124 @@ def verify_core_bridge_workdirs(
         raise _deny() from None
 
 
+def refuse_uncoordinated_managed_detach(manifest: Manifest) -> None:
+    """Do not turn a generation-bound owner into legacy file-only startup.
+
+    Managed staging predates an explicit Core manifest mode. Check both the
+    pinned Core binding and same-instance owner config so removing the
+    binding alone cannot downgrade an installed managed Owned pair.
+    """
+    if manifest.instance_id == DEFAULT_INSTANCE_ID:
+        return
+    paths = (
+        (
+            storage.home("core", manifest.instance_id) / "bridge-binding.json",
+            _MAX_FILE_BYTES,
+            "generation",
+        ),
+        (
+            storage.home("bridge", manifest.instance_id) / "bridge.json",
+            256 * 1024,
+            "managed_generation",
+        ),
+    )
+    try:
+        for path, limit, marker in paths:
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            storage.check_private(path, directory=False, sid=manifest.sid)
+            if not 2 <= info.st_size <= limit:
+                raise _deny()
+            document = json.loads(path.read_text("utf-8"), object_pairs_hook=_unique_pairs)
+            if not isinstance(document, dict) or marker in document:
+                raise _deny()
+            if marker == "generation" and document.get("schema_version") != 1:
+                raise _deny()
+    except Exception:
+        raise CoreBridgeBindingError(
+            "managed owner detachment requires coordinated restart"
+        ) from None
+
+
+def load_verified_previous_owned_binding(
+    manifest: Manifest, bridge: Manifest, receipt: dict
+) -> NativeCoreBridgeBinding:
+    return load_verified_previous_binding(manifest, bridge, receipt, mode="owned")
+
+
+def load_verified_previous_binding(
+    manifest: Manifest, bridge: Manifest, receipt: dict, *, mode: str
+) -> NativeCoreBridgeBinding:
+    """Recover only the exact old signed client for native stop verification.
+
+    Unlike startup, this must not use the edited TOML to authenticate the
+    installed owner. The independent Bridge worker supplied the keyed
+    binding revision after verifying the private grants and owner ledger.
+    """
+    import hashlib
+    import hmac
+
+    try:
+        if (
+            mode not in {"owned", "shared"}
+            or manifest.settings.get("policy_mode") != "managed-" + mode
+            or bridge.instance_id
+            != (manifest.instance_id if mode == "owned" else manifest.settings.get("bridge_id"))
+            or storage.load("core", manifest.instance_id) != manifest
+            or storage.load("bridge", bridge.instance_id) != bridge
+        ):
+            raise _deny()
+        core_home = storage.home("core", manifest.instance_id)
+        bridge_home = storage.home("bridge", bridge.instance_id)
+        path = core_home / "bridge-binding.json"
+        storage.check_private(path, directory=False, sid=manifest.sid)
+        if not 2 <= path.stat().st_size <= _MAX_FILE_BYTES:
+            raise _deny()
+        raw = path.read_bytes()
+        document = json.loads(raw, object_pairs_hook=_unique_pairs)
+        bridge_path = bridge_home / "bridge.json"
+        storage.check_private(bridge_path, directory=False, sid=manifest.sid)
+        if not 2 <= bridge_path.stat().st_size <= 256 * 1024:
+            raise _deny()
+        bridge_raw = bridge_path.read_bytes()
+        bridge_config = json.loads(bridge_raw, object_pairs_hook=_unique_pairs)
+        verify_core_peer_bridge_owner(bridge, bridge_config, owner_home=bridge_home)
+        lock_dir = bridge_home / "locks"
+        storage.check_private(lock_dir, directory=True, sid=manifest.sid)
+        result = parse_core_bridge_binding(
+            manifest,
+            document,
+            local_aliases=frozenset(row["alias"] for row in document["workdirs"]),
+            verified_bridge=bridge,
+            bridge_lock_dir=lock_dir,
+        )
+        encoded = json.dumps(
+            document, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+        binding_revision = hmac.new(
+            result.secret,
+            b"serverfs-windows-owner-binding-v1\0" + encoded,
+            hashlib.sha256,
+        ).hexdigest()
+        if (
+            result.bridge_mode != mode
+            or result.bridge_id != bridge.instance_id
+            or result.managed_generation != receipt["previous_generation"]
+            or bridge_config.get("managed_generation") != result.managed_generation
+            or not hmac.compare_digest(binding_revision, receipt["binding_revision"])
+            or path.read_bytes() != raw
+            or bridge_path.read_bytes() != bridge_raw
+            or storage.load("core", manifest.instance_id) != manifest
+            or storage.load("bridge", bridge.instance_id) != bridge
+        ):
+            raise _deny()
+        return result
+    except Exception:  # noqa: BLE001 - no private binding diagnostics
+        raise _deny() from None
+
+
 def load_native_core_bridge_binding(manifest: Manifest, workdirs: list) -> NativeCoreBridgeBinding:
     """Owner-private Core binding file; verify the separate Bridge manifest."""
     if manifest.component != "core" or manifest.instance_id == DEFAULT_INSTANCE_ID:
@@ -280,7 +609,11 @@ def load_native_core_bridge_binding(manifest: Manifest, workdirs: list) -> Nativ
         if not isinstance(document, dict):
             raise _deny()
         requested = valid_id(document.get("bridge_id"))
-        if requested == DEFAULT_INSTANCE_ID:
+        expected_bridge = manifest.settings.get("bridge_id")
+        if requested == DEFAULT_INSTANCE_ID or (
+            manifest.settings.get("policy_mode") == "managed-shared"
+            and requested != expected_bridge
+        ):
             raise _deny()
         bridge = storage.load("bridge", requested)
         from serverfs_mcp.windows_cloudflare_security import _no_reparse_components
@@ -296,6 +629,8 @@ def load_native_core_bridge_binding(manifest: Manifest, workdirs: list) -> Nativ
             bridge_config.read_text("utf-8"), object_pairs_hook=_unique_pairs
         )
         verify_core_peer_bridge_owner(bridge, bridge_document, owner_home=home)
+        if bridge_document.get("managed_generation") != document.get("generation"):
+            raise _deny()
 
         def canonicalize(raw: str) -> Path:
             candidate = Path(raw)

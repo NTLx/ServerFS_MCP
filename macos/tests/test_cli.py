@@ -7,6 +7,7 @@ stdout/stderr discipline — doctor diagnostics never enter protocol stdout.
 from __future__ import annotations
 
 import io
+import json
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -77,6 +78,80 @@ class TestServe:
                 main(["serve", "--config", str(tmp_path / "absent.toml")])
         assert excinfo.value.code == 2
         assert "not found" in err.getvalue()
+
+
+class TestInstance:
+    @pytest.mark.parametrize("operation", ["config-path", "validate", "restart", "status"])
+    def test_instance_command_dispatches_to_managed_operator(self, monkeypatch, operation):
+        captured = {}
+
+        def fake_main(argv):
+            captured["argv"] = argv
+            return 5
+
+        monkeypatch.setattr("serverfs_mcp.instance_operator.main", fake_main)
+        assert main(["instance", operation, "--instance", "fixture"]) == 5
+        assert captured["argv"] == [operation, "--instance", "fixture", "--json"]
+
+    @pytest.mark.parametrize("operation", ["validate", "restart", "status"])
+    def test_instance_explicit_json_dispatch(self, monkeypatch, operation):
+        calls = []
+        monkeypatch.setattr(
+            "serverfs_mcp.instance_operator.main", lambda argv: calls.append(argv) or 0
+        )
+        assert main(["instance", operation, "--instance", "fixture", "--json"]) == 0
+        assert calls == [[operation, "--instance", "fixture", "--json"]]
+
+    def test_instance_command_requires_instance_id(self):
+        with pytest.raises(SystemExit):
+            main(["instance", "restart"])
+
+
+class TestOwner:
+    @pytest.mark.parametrize("operation", ["validate", "restart", "status"])
+    @pytest.mark.parametrize("changed", [False, True])
+    def test_owner_json_reports_native_observation(self, monkeypatch, capsys, operation, changed):
+        calls = []
+
+        def run(bridge_id, *, operation):
+            calls.append((bridge_id, operation))
+            return {
+                "configuration_changed": changed,
+                "owner_restarted": operation == "restart",
+                "effective_revision": "owner-revision",
+                "core_revisions": {"peer": "core-revision"},
+                "cores": ["peer"],
+            }
+
+        monkeypatch.setattr(
+            "serverfs_mcp.darwin_shared_owner_operator.restart_shared_owner", run
+        )
+        code = main(["owner", operation, "--bridge-id", "fixture", "--json"])
+        captured = capsys.readouterr()
+        report = json.loads(captured.out)
+        assert captured.err == ""
+        assert calls == [("fixture", operation)]
+        assert code == (5 if operation == "restart" and changed else 0)
+        assert report["configuration_state"] == ("pending" if changed else "applied")
+        assert report["target_kind"] == "bridge"
+        assert report["operation"] == operation
+        assert report["configured_revision"] == (None if changed else "owner-revision")
+        assert report["effective_revision"] == "owner-revision"
+        assert report["owner_restarted"] == (operation == "restart")
+        assert report["components"][1]["effective_revision"] == "core-revision"
+        assert bool(report["affected_components"]) == (operation != "status")
+
+    def test_owner_refusal_is_redacted(self, monkeypatch, capsys):
+        def refuse(*args, **kwargs):
+            raise ValueError("private fixture input")
+
+        monkeypatch.setattr(
+            "serverfs_mcp.darwin_shared_owner_operator.restart_shared_owner", refuse
+        )
+        assert main(["owner", "status", "--bridge-id", "fixture"]) == 3
+        captured = capsys.readouterr()
+        assert "private fixture input" not in captured.out + captured.err
+        assert json.loads(captured.out)["components"] == []
 
 
 class TestDoctor:

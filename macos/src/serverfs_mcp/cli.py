@@ -41,6 +41,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"serverfs {SERVER_VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    migration = sub.add_parser("migrate-v0270", help="Run a stopped v0.27 Core migration")
+    migration.add_argument("--instance", required=True)
+    migration.add_argument("--owned-bridge", action="store_true", help=argparse.SUPPRESS)
+    migration.add_argument("--publish-core-selectors", action="store_true", help=argparse.SUPPRESS)
+
+    owner = sub.add_parser("owner", help="Manage an installed independent Shared Bridge")
+    owner_sub = owner.add_subparsers(dest="owner_command", required=True)
+    for operation in ("validate", "restart", "status"):
+        command = owner_sub.add_parser(operation)
+        command.add_argument("--bridge-id", required=True)
+        command.add_argument("--json", action="store_true", help="JSON result (default)")
+
+    instance = sub.add_parser("instance", help="Manage a named managed Core instance")
+    instance_sub = instance.add_subparsers(dest="instance_command", required=True)
+    for operation in ("config-path", "validate", "restart", "status"):
+        command = instance_sub.add_parser(operation)
+        command.add_argument("--instance", required=True)
+        if operation != "config-path":
+            command.add_argument("--json", action="store_true", help="JSON result (default)")
+
     serve = sub.add_parser("serve", help="Run the ServerFS MCP service (native profile)")
     serve.add_argument(
         "--config",
@@ -56,6 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--port", "--http-port", dest="port", type=_http_port_arg, default=8765)
     serve.add_argument("--path", type=_http_path_arg, default="/mcp")
+    serve.add_argument("--macos-managed-instance", default=None, help=argparse.SUPPRESS)
     serve.add_argument(
         "--macos-instance",
         default=None,
@@ -522,7 +543,44 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
         status = darwin_platform_status()
         if not status.supported:
             return _fail(f"{UNSUPPORTED_CODE}: {status.reason}")
-    workdirs, native_settings = _load(args.config)
+    managed_instance = getattr(args, "macos_managed_instance", None)
+    legacy_root = None
+    if managed_instance is not None:
+        if (
+            args.transport != "streamable-http"
+            or args.path != "/mcp"
+            or getattr(args, "macos_instance", None) is not None
+            or getattr(args, "macos_shared_bridge", None) is not None
+            or getattr(args, "macos_agent_protocol", None) is not None
+            or agent_wiring_override is not None
+        ):
+            return _fail("managed file-only Core requires its pinned native HTTP launch")
+        from .darwin_instance_runtime import load_managed_file_policy
+        from .instance_identity import InstanceIdentity
+
+        try:
+            candidate = load_managed_file_policy(
+                InstanceIdentity(instance_id=managed_instance),
+                args.config,
+                args.port,
+                runtime_env=dict(os.environ),
+            )
+        except (ValueError, OSError):
+            return _fail("managed file-only Core policy preflight refused")
+        workdirs, native_settings = list(candidate.workdirs), candidate.settings
+    else:
+        if args.transport == "streamable-http" and not getattr(args, "macos_instance", None):
+            from .darwin_instance_runtime import legacy_file_launch_root
+
+            try:
+                legacy_root = legacy_file_launch_root(
+                    args.config, args.port, dict(os.environ)
+                )
+                if legacy_root is not None and args.path != "/mcp":
+                    raise ValueError("legacy named Core requires pinned HTTP path")
+            except (ValueError, OSError):
+                return _fail("legacy named Core policy preflight refused")
+        workdirs, native_settings = _load(args.config)
     if agent_wiring_override is not None:
         return _fail("native Bridge v2 Core owner wiring is invalid")
     named_instance = getattr(args, "macos_instance", None)
@@ -537,6 +595,9 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
     shared_wiring = None
     owned_wiring: tuple[str, Path] | None = None
     owned_v2_wiring: tuple[object, Path, Path] | None = None
+    owned_revision = None
+    shared_capture = None
+    managed_admission_check = None
     if named_instance and shared_bridge:
         if sys.platform != "darwin" or args.transport != "streamable-http":
             return _fail("named shared Bridge requires macOS Streamable HTTP")
@@ -558,8 +619,33 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
             workdir_alias, trusted_socket = resolve_shared_core_manifest(
                 identity, args.config, args.port
             )
+            from .darwin_instances import instance_service_home
             from .darwin_shared_agent_factory import prepare_shared_agent_adapter
             from .darwin_shared_mutation_lease import prepare_shared_mutation_lease
+
+            shared_root = instance_service_home(identity)
+            if args.config.resolve() == shared_root / "serverfs.toml":
+                from .darwin_managed_shared_core import capture_managed_shared_core
+                from .darwin_owned_v2_bootstrap import _read_private_json
+                from .managed_activation import require_activation
+
+                shared_manifest = _read_private_json(
+                    shared_root / "services.json", max_bytes=1_048_576
+                )
+                if shared_manifest.get("core", {}).get("policy_mode") == "managed-shared":
+                    if args.path != "/mcp":
+                        raise ValueError("managed Shared Core launch differs")
+                    shared_capture = capture_managed_shared_core(
+                        identity, shared_manifest, shared_root, allow_coordinated=True
+                    )
+                    if (
+                        tuple(workdirs) != shared_capture.candidate.workdirs
+                        or native_settings != shared_capture.candidate.settings
+                    ):
+                        raise ValueError("managed Shared Core policy changed")
+                    require_activation(shared_root, shared_capture.revision)
+                    workdirs = list(shared_capture.candidate.workdirs)
+                    native_settings = shared_capture.candidate.settings
 
             client = asyncio.run(
                 prepare_shared_agent_adapter(identity, Path(args.config), trusted_socket)
@@ -601,8 +687,17 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
                 bridge_mode="owned",
                 bridge_id=named_instance,
             )
-            adapter = asyncio.run(prepare_owned_v2_agent_adapter(identity, args.config))
+            adapter = asyncio.run(
+                prepare_owned_v2_agent_adapter(
+                    identity, args.config, expected_policy=(workdirs, native_settings)
+                )
+            )
             resources = named_owned_bridge_resources(identity)
+            owned_revision = getattr(adapter, "managed_core_revision", None)
+            if owned_revision is not None and (
+                args.port != adapter.managed_core_port or args.path != "/mcp"
+            ):
+                raise ValueError("managed owned Core launch differs from installation")
             owned_v2_wiring = (
                 adapter,
                 resources.socket_path,
@@ -617,7 +712,7 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
             return _fail("named owned Core requires an enabled Bridge policy")
         from .darwin_instance_owned_binding import (
             DarwinOwnedBindingError,
-            resolve_owned_core_binding,
+            resolve_owned_v1_startup,
         )
         from .instance_identity import InstanceIdentity, InstanceIdentityError
 
@@ -627,7 +722,16 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
                 bridge_mode="owned",
                 bridge_id=named_instance,
             )
-            owned_wiring = resolve_owned_core_binding(identity, args.config, args.port)
+            socket_path, lock_dir, v1_admission = resolve_owned_v1_startup(
+                identity, args.config, args.port,
+                expected_policy=(workdirs, native_settings),
+            )
+            owned_wiring = (socket_path, lock_dir)
+            if v1_admission is not None:
+                if args.path != "/mcp":
+                    raise DarwinOwnedBindingError("managed v1 Core requires /mcp")
+                owned_revision = v1_admission.revision
+                managed_admission_check = v1_admission.check
         except (DarwinOwnedBindingError, InstanceIdentityError) as exc:
             return _fail(f"named Core Bridge binding refused: {exc}")
     elif sys.platform == "darwin":
@@ -742,8 +846,82 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
         from .main import run_streamable_http
 
         try:
-            server = create_server(settings, registry, client, file_ingress_client)
-            run_streamable_http(server, settings, registry)
+            server = create_server(
+                settings, registry, client, file_ingress_client,
+                **({"managed_shared": True} if shared_capture is not None else {}),
+            )
+            if managed_instance is not None:
+                from .darwin_managed_readiness import publish
+                from .managed_activation import require_activation
+                from .managed_policy_input import file_core_revision
+
+                revision = file_core_revision(candidate)
+                require_activation(args.config.parent, revision)
+                publish(args.config.parent, revision)
+            elif shared_capture is not None:
+                from .darwin_managed_readiness import publish
+                from .managed_activation import (
+                    owner_generation_revision,
+                    require_shared_commit_admission,
+                    require_shared_probe_admission,
+                )
+
+                if capture_managed_shared_core(
+                    identity, shared_manifest, shared_root, allow_coordinated=True
+                ) != shared_capture:
+                    raise ValueError("managed Shared Core policy changed")
+                require_activation(shared_root, shared_capture.revision)
+                owner_revision = owner_generation_revision(
+                    shared_capture.binding.managed_generation
+                )
+
+                from .http_auth import managed_probe_token
+
+                def managed_admission_check(scope):
+                    probe_token = managed_probe_token(scope)
+                    if probe_token is not None:
+                        require_shared_probe_admission(
+                            shared_capture.owner_directory,
+                            shared_capture.owner_directory,
+                            shared_root,
+                            identity.instance_id,
+                            owner_revision,
+                            shared_capture.revision,
+                            probe_token,
+                        )
+                    else:
+                        require_shared_commit_admission(
+                            shared_capture.owner_directory,
+                            shared_capture.owner_directory,
+                            shared_root,
+                            identity.instance_id,
+                            owner_revision,
+                            shared_capture.revision,
+                        )
+
+                publish(shared_root, shared_capture.revision)
+            elif owned_revision is not None:
+                from .darwin_managed_readiness import publish
+                from .managed_activation import require_activation
+
+                require_activation(args.config.parent, owned_revision)
+                if managed_admission_check is not None:
+                    managed_admission_check(None)
+                publish(args.config.parent, owned_revision)
+            elif legacy_root is not None:
+                from .darwin_instance_runtime import require_legacy_file_unfenced
+
+                require_legacy_file_unfenced(legacy_root)
+
+                def managed_admission_check(_scope):
+                    require_legacy_file_unfenced(legacy_root)
+
+            run_streamable_http(
+                server,
+                settings,
+                registry,
+                managed_admission_check=managed_admission_check,
+            )
         except ValueError as exc:
             return _fail(f"Streamable HTTP configuration error: {exc}")
     else:
@@ -1264,6 +1442,86 @@ def cmd_service(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None, *, agent_wiring_override=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "migrate-v0270":
+        from .darwin_file_core_migration import migrate_file_only
+
+        if args.publish_core_selectors and not args.owned_bridge:
+            return _fail("Core selector publication requires an Owned Bridge migration")
+        try:
+            if args.owned_bridge:
+                from .darwin_managed_lifecycle import run_legacy_owned_worker
+
+                result = run_legacy_owned_worker(
+                    args.instance, publish_selector=args.publish_core_selectors
+                )
+            else:
+                result = migrate_file_only(args.instance)
+        except Exception:
+            return _fail("legacy migration refused")
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    if args.command == "owner":
+        from .darwin_shared_owner_operator import restart_shared_owner
+        from .managed_operator import _error
+
+        operation = args.owner_command
+        result = {
+            "schema_version": 1,
+            "target_kind": "bridge",
+            "target_id": args.bridge_id,
+            "operation": operation,
+            "outcome": "refused",
+            "configuration_state": "unknown",
+            "configured_revision": None,
+            "effective_revision": None,
+            "affected_components": [],
+            "components": [],
+            "reason_code": None,
+        }
+        try:
+            observed = restart_shared_owner(args.bridge_id, operation=operation)
+            changed = observed["configuration_changed"]
+            revision = observed["effective_revision"]
+            owner = {"kind": "bridge", "id": args.bridge_id}
+            cores = [{"kind": "core", "id": i} for i in observed["cores"]]
+            code = 5 if operation == "restart" and changed else 0
+            result.update(
+                outcome="refused" if code else "ok",
+                configuration_state="pending" if changed else "applied",
+                configured_revision=None if changed else revision,
+                effective_revision=revision,
+                affected_components=[owner, *cores] if operation != "status" else [],
+                components=[
+                    {**owner, "state": "ready", "effective_revision": revision},
+                    *(
+                        {
+                            **core,
+                            "state": "ready",
+                            "effective_revision": observed["core_revisions"][core["id"]],
+                        }
+                        for core in cores
+                    ),
+                ],
+                reason_code="CONFIG_CHANGED" if code else None,
+                cores=observed["cores"],
+                owner_restarted=observed["owner_restarted"],
+                configuration_changed=changed,
+            )
+        except Exception as exc:  # noqa: BLE001 - redact native and worker details
+            code, reason = _error(exc)
+            result.update(
+                outcome="failed" if code == 4 else "refused",
+                configuration_state=(
+                    "failed" if code == 4 else "pending" if code == 5 else "unknown"
+                ),
+                reason_code=reason,
+            )
+        print(json.dumps(result, sort_keys=True))
+        return code
+    if args.command == "instance":
+        from .instance_operator import main as instance_main
+
+        return instance_main([args.instance_command, "--instance", args.instance, "--json"])
     if args.command == "serve":
         return cmd_serve(args, agent_wiring_override=agent_wiring_override)
     if args.command == "doctor":

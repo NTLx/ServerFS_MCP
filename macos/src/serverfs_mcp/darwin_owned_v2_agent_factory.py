@@ -27,6 +27,7 @@ async def prepare_owned_v2_agent_adapter(
     *,
     home: Path | None = None,
     timeout_seconds: float = 5,
+    expected_policy: tuple | None = None,
 ) -> DarwinOwnedV2AgentAdapter:
     if (
         not isinstance(config_path, Path)
@@ -38,7 +39,8 @@ async def prepare_owned_v2_agent_adapter(
     try:
         _owned_identity(identity)
         clients = load_owned_v2_clients(
-            identity, config_path, home=home, timeout_seconds=timeout_seconds
+            identity, config_path, home=home, timeout_seconds=timeout_seconds,
+            expected_policy=expected_policy,
         )
         socket_path = named_owned_bridge_resources(identity, home=home).socket_path
         for client in clients.values():
@@ -51,11 +53,18 @@ async def prepare_owned_v2_agent_adapter(
                 require_repo_ops=client.repo_ops_enabled,
             ):
                 raise DarwinOwnedV2AgentFactoryError("owned Bridge client could not be verified")
-        return DarwinOwnedV2AgentAdapter(
+        adapter = DarwinOwnedV2AgentAdapter(
             clients,
             agent_aliases={alias for alias, client in clients.items() if client.agent_enabled},
             repo_aliases={alias for alias, client in clients.items() if client.repo_ops_enabled},
         )
+        revisions = {
+            (client.managed_core_revision, client.managed_core_port) for client in clients.values()
+        }
+        if len(revisions) != 1:
+            raise DarwinOwnedV2AgentFactoryError("owned Core admission differs across grants")
+        adapter.managed_core_revision, adapter.managed_core_port = revisions.pop()
+        return adapter
     except DarwinOwnedV2AgentFactoryError:
         raise
     except (DarwinOwnedV2BootstrapError, CoreBridgeClientV2Error, OSError, ValueError):

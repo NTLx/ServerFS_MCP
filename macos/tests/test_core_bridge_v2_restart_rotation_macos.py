@@ -101,7 +101,7 @@ async def _stop(config: BridgeConfig, shutdown: asyncio.Event, task: asyncio.Tas
 
 def test_explicit_grant_rotation_and_revoke_require_bridge_restart() -> None:
     with tempfile.TemporaryDirectory(prefix="sfs-rotate-", dir="/tmp") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
         root.chmod(0o700)
         workdir = root / "repo"
         workdir.mkdir(mode=0o700)

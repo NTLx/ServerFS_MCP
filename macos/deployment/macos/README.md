@@ -2,7 +2,7 @@
 
 Use Apple Silicon, native arm64, macOS 27.x and local APFS. ServerFS runs as the current user and respects macOS filesystem permissions and privacy controls. Persistent services use signed SMAppService / LaunchAgents, without Docker, Rosetta or a root LaunchDaemon.
 
-This runbook covers ServerFS MCP v0.27.0. Use matching artifacts and execute commands from the `macos/` platform root. Provision new named instances; an existing installation requires an explicit migration plan.
+This runbook covers ServerFS MCP v0.28.0 development. Until release, use the published v0.27.0 documentation for stable installations. Use matching artifacts and execute commands from the `macos/` platform root. Provision new named instances; an existing installation requires an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -27,7 +27,7 @@ PY="$(pwd -P)/.venv/bin/python"
 
 Keep the Core interpreter available at its original absolute path. Prepare a private configuration directory outside the checkout and all exposed workdirs.
 
-Save this minimal policy as `/absolute/private/blue.toml`, replacing the example with a real accessible APFS directory:
+Save this minimal policy as `/absolute/private/blue/serverfs.toml` (parent mode 0700, file mode 0600), replacing the example with a real accessible APFS directory:
 
 ```toml
 [[workdirs]]
@@ -36,7 +36,7 @@ path = "/Users/operator/ServerFS-data/docs"
 read_only = true
 ```
 
-For local stdio, this is sufficient: configure the MCP client to run the version-matched `serverfs serve --config /absolute/private/blue.toml`. No persistent HTTP service or Tunnel credential is needed.
+For local stdio, this is sufficient: configure the MCP client to run the version-matched `serverfs serve --config /absolute/private/blue/serverfs.toml`. No persistent HTTP service or Tunnel credential is needed.
 
 For persistent HTTP only, install Apple's native developer tools and build a signed template App in a fresh, private location. The build script replaces an App at the selected output path; never point it at an installed service App.
 
@@ -48,7 +48,7 @@ APP="$BUILD/ServerFSServiceManager.app"
 
 Named staging copies and signs the locally ad-hoc-signed template. Prepare an existing current-user-owned service base at `~/Library/Application Support/ServerFS` (mode 0700 for a new installation). Do not change ownership or permissions on an existing installation as a shortcut.
 
-Create a separate current-user-owned mode-0600 file `/absolute/private/blue.env` with only supported HTTP admission settings:
+Create a separate current-user-owned mode-0600 file `/absolute/private/blue/core.env` with only supported HTTP admission settings:
 
 ```text
 SERVERFS_HTTP_ALLOWED_HOSTS=mcp.example.invalid,127.0.0.1:18781
@@ -63,19 +63,22 @@ The examples below use Bash and the absolute `PY` and `APP` values from step 2. 
 
 ```bash
 blue=("$PY" -m serverfs_mcp.darwin_instance_cli --instance blue)
-"${blue[@]}" stage --config /absolute/private/blue.toml \
-  --env-file /absolute/private/blue.env --http-port 18781 \
+"${blue[@]}" stage --managed-policy --config /absolute/private/blue/serverfs.toml \
+  --env-file /absolute/private/blue/core.env --http-port 18781 \
   --hostname mcp.example.invalid --template-app "$APP"
-"${blue[@]}" status
-"${blue[@]}" start --component core
-"${blue[@]}" status
+"$PY" -m serverfs_mcp.cli instance validate --instance blue
+"$PY" -m serverfs_mcp.cli instance restart --instance blue
+"$PY" -m serverfs_mcp.cli instance status --instance blue
+"$PY" -m serverfs_mcp.cli instance config-path --instance blue
 ```
 
-Staging creates an inactive instance, including a signed App and pinned configuration under `~/Library/Application Support/ServerFS/instances/blue/service-manager/`. Starting registers the Core's Login Item. If macOS requires approval, use System Settings → General → Login Items; do not bypass it.
+Staging creates an inactive instance, including a signed App and pinned configuration under `~/Library/Application Support/ServerFS/instances/blue/service-manager/`. The managed restart performs first activation and registers the Core's Login Item. For later changes, edit the returned installed private TOML, validate and restart the same instance. The unflagged legacy stage/start procedure does not initialize managed state. If macOS requires approval, use System Settings → General → Login Items; do not bypass it.
 
 Connect your Streamable HTTP client to `http://127.0.0.1:18781/mcp` with the private bearer credential. Verify unauthorized requests are denied, authenticated initialize and tools/list work, and the expected workdir is readable but not writable. The basic surface is 11 tools when all optional capabilities are disabled. Named persistent Cores disable shared file-parameter ingress; do not assume the Linux sidecar path is available here.
 
 ## 4. Optional: owned Bridge
+
+The example below uses managed Owned v2. Managed Owned v1 explicitly selects `--agent-protocol v1` instead; neither path silently converts existing instances. Local fresh v1 native CLI acceptance and released-v1 migration acceptance passed. Migration retained the original signed v0.27 App and used candidate Core/Bridge runtimes. Do not replace or re-sign the installed App as part of that migration. Version-matched integrated artifact acceptance remains separate.
 
 Choose this path **instead of** file-only staging when a Core needs its own native Agent or Repo Ops. A fresh owned instance uses the same ID for Core and Bridge. Prepare disjoint writable roots and a separate locked Bridge environment:
 
@@ -96,22 +99,23 @@ repo_ops_enabled = true
 
 For Agent delegation, also configure `[agent]`, provider executables and the matching runtime allowlist using the native TOML schema in [Agent Bridge](../../agent_bridge/README.md). Keep provider credentials outside workdirs and in provider-native configuration. Do not copy fake-runtime test configurations. For Qoder, select a CLI compatible with the pinned SDK; the tested combination is SDK 1.0.15 with its bundled CLI 1.1.61. Set `qoder_bin` in `[agent.qoder]` to the verified absolute executable path when needed; do not overwrite or downgrade the user's installed CLI.
 
-Prepare a separate `owned.env` with a fresh key and exact hosts `mcp-owned.example.invalid,127.0.0.1:18782`.
+Prepare a private directory `/absolute/private/owned` (0700), its `serverfs.toml` and `owned.env` (0600), with a fresh key and exact hosts `mcp-owned.example.invalid,127.0.0.1:18782`.
 
 ```bash
 owned=("$PY" -m serverfs_mcp.darwin_instance_cli --instance blue-owned)
-"${owned[@]}" owned-preflight --config /absolute/private/owned.toml
-"${owned[@]}" owned-stage --config /absolute/private/owned.toml \
-  --env-file /absolute/private/owned.env --http-port 18782 \
+"${owned[@]}" owned-preflight --config /absolute/private/owned/serverfs.toml
+"${owned[@]}" owned-stage --managed-owned --agent-protocol v2 \
+  --config /absolute/private/owned/serverfs.toml \
+  --env-file /absolute/private/owned/owned.env --http-port 18782 \
   --hostname mcp-owned.example.invalid --template-app "$APP" \
   --bridge-python "$BRIDGE_PY"
-"${owned[@]}" owned-policy-check --config /absolute/private/owned.toml \
-  --bridge-python "$BRIDGE_PY"
-"${owned[@]}" owned-start --config /absolute/private/owned.toml --http-port 18782
-"${owned[@]}" owned-status
+INSTALLED_CONFIG="$HOME/Library/Application Support/ServerFS/instances/blue-owned/service-manager/serverfs.toml"
+"${owned[@]}" owned-start --config "$INSTALLED_CONFIG" --http-port 18782
+"$PY" -m serverfs_mcp.cli instance status --instance blue-owned
+"$PY" -m serverfs_mcp.cli instance config-path --instance blue-owned
 ```
 
-The example uses the default v1 protocol. To provision a **new** signed-v2 Owned Core, add `--agent-protocol v2` to `owned-stage`. Staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; signed-v2 continuation is unavailable. Submission retry is supported only for verified managed Codex when the current attachment and runtime advertise `signed_v2_idempotency`; follow the [Agent Bridge guide](../../agent_bridge/README.md).
+For subsequent policy edits, edit the installed TOML and use the instance validate/restart/status workflow. Omitting both staging flags retains the legacy v1 path, not the managed lifecycle. For v2, staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Managed v1 instead retains native private policy and generation-bound admission. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; signed-v2 continuation is unavailable. Submission retry is supported only for verified managed Codex when the current attachment and runtime advertise `signed_v2_idempotency`; follow the [Agent Bridge guide](../../agent_bridge/README.md).
 
 The preflight checks owner/writable-root isolation; staging derives the private Bridge policy from the TOML. Start registers Bridge then Core, not Connectors. Verify Core MCP and only the configured Agent/Repo Ops capabilities. The named Bridge uses a short, derived Unix socket in the user's native runtime directory; do not hardcode another instance's socket or modify its private state.
 
@@ -154,6 +158,77 @@ shared=("$PY" -m serverfs_mcp.darwin_instance_cli --instance shared-blue)
 
 Preflight is read-only; it checks the pinned runtime, signed App, private manifest, port and live grant. Verify each Core's admission, granted Agent behavior and rejection of foreign tasks. Owner restart/revocation is an owner operation, not a Shared Core lifecycle action.
 
+### v0.28.0 development: managed independent Shared Owner
+
+This unreleased path is distinct from the existing v0.27.0 Shared instructions
+above. It is create-only and limited to the fixed, generation-bound Shared
+topology. Use unique disposable IDs for acceptance; do not use these commands
+to adopt or overwrite a legacy or production owner.
+
+Prepare the canonical private owner `serverfs.toml` and `attachments.json`
+in a mode-0700 directory, with both files mode 0600. The owner policy must
+contain the Agent-enabled aliases granted to the attached Cores, with no
+Repo Ops. For example, the attachment request is:
+
+```json
+{
+  "attachments": [
+    {
+      "core_id": "shared-blue",
+      "aliases": ["Alpha"],
+      "methods": ["bridge.ping", "task.list", "task.get"]
+    },
+    {
+      "core_id": "shared-green",
+      "aliases": ["Beta"],
+      "methods": ["bridge.ping", "task.list", "task.get"]
+    }
+  ]
+}
+```
+
+Initial staging accepts 1–32 distinct new Core IDs and 1–16 aliases per Core,
+with exact coverage of the owner policy. The initial method scope requires
+`bridge.ping`, `task.get`, and `task.list`; `runtime.list` is optional.
+Task submission, Repo Ops, Codex and ACP profiles are not enabled by this
+installer. This is not general-purpose Agent execution acceptance.
+
+Using the pinned Core runtime above and a verified candidate Bridge interpreter:
+
+```bash
+owner=("$RUNTIME/bin/serverfs-core-python" -m serverfs_mcp.darwin_instance_cli --instance owner-bridge)
+"${owner[@]}" shared-owner-stage \
+  --config /absolute/private/owner/serverfs.toml \
+  --attachments-file /absolute/private/owner/attachments.json \
+  --template-app "$APP" \
+  --supervisor-python "$RUNTIME/bin/serverfs-core-python" \
+  --bridge-python /absolute/private/bridge/bin/python
+"${owner[@]}" shared-owner-start
+```
+
+Staging publishes a private owner ledger, per-Core initial binding artifacts,
+a blocked generation and the signed Bridge-only App; it does not register or
+start the owner. Start verifies the staged inventory, then registers only that
+owner and verifies authenticated per-alias readiness. The CLI returns the
+private initial binding directory, not credentials. Keep its mode-0600
+`<core-id>.json` files outside workdirs and logs; they are initial provisioning
+material, not live credentials to reuse after generation changes.
+
+For each declared Core use the `shared-stage` example above with its exact
+matching policy and owner-issued binding, adding `--managed-shared`. Then use
+`shared-preflight --managed-shared` and `shared-start --managed-shared` with
+the exact installed `serverfs.toml` (not the original input TOML) and staged
+HTTP port. Initial activation refuses a foreign path, wrong port, an already
+registered Core, or unverified owner. Later coordinated generation changes
+remain explicit owner operations. Do not force raw launchd starts, edit
+private grants, reset activation journals or reuse stale probe credentials.
+
+The native isolated fixture verifies this initial owner and two Core sequence,
+Core-only and coordinated restart, isolation and cleanup. Selected released
+Owned migration and Shared journal crash boundaries have separate native evidence;
+broader provider containment, actual public ingress and exact integrated artifact
+acceptance remain separate gates.
+
 ## 6. Optional: add a Connector
 
 Use this section for file-only or owned instances after checking Core readiness. The external Tunnel route and credentials are operator-managed. Target the Core's loopback port; preserve or set its exact configured Host authority. The Tunnel credential does not authenticate MCP callers.
@@ -194,4 +269,4 @@ To retire a named instance, stop ingress first, unstage the selected Connector i
 
 ## Acceptance
 
-Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for release evidence and limits.
+Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for candidate evidence and limits. The [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) remains the historical baseline.

@@ -265,7 +265,8 @@ def test_windows_native_http_uses_explicit_auth_and_loopback(tmp_path: Path, mon
     monkeypatch.delenv("SERVERFS_OAUTH_ENABLED", raising=False)
     observed = []
 
-    def capture(server, settings, registry):
+    def capture(server, settings, registry, *, managed_admission_check=None):
+        assert managed_admission_check is None
         observed.append((server, settings, registry))
 
     monkeypatch.setattr(native_main, "run_streamable_http", capture)

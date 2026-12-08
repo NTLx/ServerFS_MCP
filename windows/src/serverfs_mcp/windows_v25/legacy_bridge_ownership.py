@@ -68,7 +68,7 @@ def verified_legacy_claims() -> tuple[WorkdirClaim, ...]:
         raise _deny() from exc
 
 
-def assert_legacy_writable_roots_disjoint(manifest: Manifest) -> None:
+def assert_legacy_writable_roots_disjoint(manifest: Manifest, *, proposed=None) -> None:
     """Reject overlaps; allow disjoint independent Bridges with proven legacy owner.
 
     The already-installed v25 Bridge peers are checked separately by
@@ -83,7 +83,8 @@ def assert_legacy_writable_roots_disjoint(manifest: Manifest) -> None:
     if manifest.component != "bridge" or manifest.instance_id == DEFAULT_INSTANCE_ID:
         raise _deny()
     try:
-        proposed = load_owned_bridge_workdir_claims(manifest)
+        if proposed is None:
+            proposed = load_owned_bridge_workdir_claims(manifest)
         if not proposed:
             raise _deny()
         if not any(claim.writable for claim in proposed):
