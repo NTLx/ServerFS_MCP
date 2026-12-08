@@ -255,6 +255,7 @@ jobs:
     name: Documentation site gate
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml

@@ -27,13 +27,14 @@ on:
   workflow_dispatch:
     inputs:
       deploy_pages:
-        description: Deploy the built site after validation
+        description: Deploy from main after the version-matched stable Release succeeds
         required: false
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -47,6 +48,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -102,19 +105,51 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # A main push validates the next version but never publishes it. Require
+      # explicit Pages dispatch after the stable release workflow has succeeded.
+      - name: Verify stable publication before Pages deployment
+        if: github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_pages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("linux/pyproject.toml", "rb"))["project"]["version"])')"
+          tag="v$version"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag")"
+          release_sha="$(jq -er 'select(.object.type == "commit") | .object.sha' <<<"$ref")"
+          [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$release_sha" "$GITHUB_SHA"
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")"
+          jq -e --arg tag "$tag" --arg sha "$release_sha" '
+            .tag_name == $tag and .target_commitish == $sha
+            and .draft == false and .prerelease == false
+            and (.assets | length == 8)
+            and (.assets | all(.state == "uploaded" and (.digest | test("^sha256:[0-9a-f]{64}$"))))
+          ' <<<"$release" >/dev/null
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/wheel-release.yml/runs?head_sha=$release_sha&event=workflow_dispatch&status=success&per_page=100")"
+          jq -e --arg sha "$release_sha" '
+            .workflow_runs | any(.head_sha == $sha and .head_branch == "main"
+              and .event == "workflow_dispatch" and .conclusion == "success")
+          ' <<<"$runs" >/dev/null
+          echo "Verified stable release $tag at $release_sha; explicit Pages publication authorized"
+
       - name: Configure GitHub Pages
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages)
+        if: github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload Pages artifact
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages)
+        if: github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_pages
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
 
   deploy:
     name: Deploy site
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages)
+    if: github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_pages
     needs:
       - build
     runs-on: ubuntu-latest

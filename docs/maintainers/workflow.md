@@ -225,6 +225,8 @@ Stable publication is **dispatch-first, not tag-first**. Do not manually push a 
 6. Only the fully gated SHA may receive the lightweight stable tag. Existing conflicting tags are never moved or force-updated.
 7. Publication of the verified eight-asset bundle, GitHub Release, and stable GHCR tags is downstream of that tag creation. The workflow checks the retained bundle again and publishes its exact bytes, not rebuilt wheels. A failed publication step may be retried against the same immutable tag; existing conflicting asset bytes fail closed rather than being overwritten. A failed validation gate cannot create the tag.
 
+8. Pages builds on main pushes and in candidate/Release validation, but does not deploy on those triggers. After the stable Release workflow succeeds, explicitly dispatch `Pages` from current `main` with `deploy_pages=true`. The workflow verifies the version-matched immutable tag is an ancestor, the public release has eight uploaded digest-bearing assets, and the exact tag SHA has a successful stable Release run. This also permits separately authorized documentation-only corrections after a release; no untagged version is deployed.
+
 Publication channels:
 
 - `main` publishes only `:edge` through the ordinary Container workflow;

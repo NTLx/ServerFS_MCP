@@ -212,10 +212,14 @@ def test_release_gates_are_reusable_without_tag_push_side_effects() -> None:
     pages = text("pages.yml")
     assert "deploy_pages:" in on_block("pages.yml")
     side_effect_condition = (
-        "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
-        "(github.event_name == 'workflow_dispatch' && inputs.deploy_pages)"
+        "github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && "
+        "github.ref == 'refs/heads/main' && inputs.deploy_pages"
     )
-    assert pages.count(side_effect_condition) == 3
+    assert pages.count(side_effect_condition) == 4
+    assert "(github.event_name == 'push' && github.ref == 'refs/heads/main')" not in pages
+    dispatch = on_block("pages.yml").split("  workflow_dispatch:", 1)[1]
+    assert "default: false" in dispatch
+    assert "default: true" not in dispatch
 
     release = text("wheel-release.yml")
     linux_gate = release.split("  linux-gate:", 1)[1].split(
@@ -227,6 +231,33 @@ def test_release_gates_are_reusable_without_tag_push_side_effects() -> None:
     assert "pages: write" in pages_gate
     assert "id-token: write" in pages_gate
     assert "deploy_pages: false" in pages_gate
+
+
+def test_pages_publication_requires_verified_stable_release() -> None:
+    pages = text("pages.yml")
+    guard = pages.split("      - name: Verify stable publication before Pages deployment", 1)[
+        1
+    ].split("      - name: Configure GitHub Pages", 1)[0]
+    assert 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"' in guard
+    assert 'git ls-remote origin refs/heads/main' in guard
+    assert 'linux/pyproject.toml' in guard
+    assert 'git/ref/tags/$tag' in guard
+    assert 'select(.object.type == "commit")' in guard
+    assert 'git merge-base --is-ancestor "$release_sha" "$GITHUB_SHA"' in guard
+    assert 'releases/tags/$tag' in guard
+    assert '.target_commitish == $sha' in guard
+    assert '.draft == false and .prerelease == false' in guard
+    assert '(.assets | length == 8)' in guard
+    assert '.state == "uploaded"' in guard
+    assert 'actions/workflows/wheel-release.yml/runs?head_sha=$release_sha' in guard
+    assert '.head_sha == $sha and .head_branch == "main"' in guard
+    assert '.event == "workflow_dispatch" and .conclusion == "success"' in guard
+    assert "continue-on-error:" not in guard
+    assert "  actions: read" in pages
+    for name in ("integration-candidate.yml", "wheel-release.yml"):
+        gate = text(name).split("  pages-gate:", 1)[1].split("  release-assets:", 1)[0]
+        assert "actions: read" in gate
+        assert "deploy_pages: false" in gate
 
 
 def test_pages_pr_preview_is_not_a_publication_step() -> None:
@@ -584,10 +615,10 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
     pages = text("pages.yml")
     assert (
         pages.count(
-            "(github.event_name == 'push' && github.ref == 'refs/heads/main') || "
-            "(github.event_name == 'workflow_dispatch' && inputs.deploy_pages)"
+            "github.workflow == 'Pages' && github.event_name == 'workflow_dispatch' && "
+            "github.ref == 'refs/heads/main' && inputs.deploy_pages"
         )
-        == 3
+        == 4
     )
     assert (
         pages.count(

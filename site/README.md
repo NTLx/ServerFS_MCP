@@ -1,6 +1,6 @@
 # ServerFS website
 
-The v0.27.0 product website is a fully static Astro + Starlight site intended for GitHub Pages. All current product copy, installation paths and both language trees describe v0.27.0; historical evidence belongs in versioned repository records.
+The v0.28.0 product website is a fully static Astro + Starlight site intended for GitHub Pages. Current product copy, installation paths and both language trees describe v0.28.0; historical evidence belongs in versioned repository records. Main pushes and candidate/Release workflows validate the build only. After the version-matched stable Release succeeds, an explicitly authorized Pages dispatch from current main with `deploy_pages=true` checks publication evidence before deploying.
 
 ## Stack
 
