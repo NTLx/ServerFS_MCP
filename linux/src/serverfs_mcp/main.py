@@ -18,7 +18,11 @@ from . import logging as jsonlog
 from .agent_client import AgentBridgeClient
 from .config import Settings, settings_from_env
 from .file_ingress_client import FileIngressClient
-from .http_auth import PrivateHTTPResponseMiddleware, StaticAPIKeyMiddleware
+from .http_auth import (
+    PrivateHTTPResponseMiddleware,
+    StaticAPIKeyMiddleware,
+    restrict_managed_probe,
+)
 from .oauth_resource import OAuthIntrospectionVerifier
 from .tools import READ_IMPL, register_tools
 from .workdirs import (
@@ -96,6 +100,8 @@ def create_server(
     agent_client: AgentBridgeClient | None = None,
     file_ingress_client: FileIngressClient | None = None,
     token_verifier: TokenVerifier | None = None,
+    *,
+    managed_shared: bool = False,
 ) -> MCPServer:
     if settings.oauth_enabled:
         verifier = token_verifier or OAuthIntrospectionVerifier(
@@ -134,6 +140,7 @@ def create_server(
         extensions=extensions,
         auth=auth,
         token_verifier=verifier,
+        middleware=[restrict_managed_probe] if managed_shared else None,
     )
     register_tools(mcp, registry, settings, file_ingress_client)
     # Repo Ops reuses the host Bridge transport but is gated independently from Agent delegation.
@@ -200,11 +207,30 @@ def register_resource_template(mcp: MCPServer, registry, settings: Settings) -> 
         return result.content
 
 
-def run_api_key_streamable_http(mcp: MCPServer, settings: Settings, registry) -> None:
+def run_api_key_streamable_http(
+    mcp: MCPServer,
+    settings: Settings,
+    registry,
+    *,
+    managed_revision: str | None = None,
+    shared_commit: tuple[Path, str, str] | None = None,
+) -> None:
     """Serve the SDK Streamable HTTP app behind the static API Key boundary."""
     import uvicorn
 
     app = create_streamable_http_app(mcp, settings, registry)
+    if managed_revision is not None:
+        from .http_auth import ManagedActivationMiddleware
+        from .linux_managed_core import CORE_POLICY
+
+        app = ManagedActivationMiddleware(
+            app,
+            CORE_POLICY.parent,
+            managed_revision,
+            shared_commit=shared_commit,
+        )
+    elif shared_commit is not None:
+        raise ValueError("Shared commit gate requires a managed Core revision")
     protected_app = StaticAPIKeyMiddleware(app, settings.http_api_key)
     config = uvicorn.Config(
         protected_app,
@@ -256,8 +282,38 @@ def run_streamable_http(mcp: MCPServer, settings: Settings, registry) -> None:
 def main() -> int:
     try:
         settings = settings_from_env(os.environ)
+        policy_mode = os.environ.get("SERVERFS_CORE_POLICY_MODE", "")
+        managed_revision = None
+        managed_owner = None
+        shared_commit = None
+        if policy_mode == "managed-file-only":
+            from .linux_managed_core import managed_startup
+
+            settings, registry, managed_revision = managed_startup(settings, os.environ)
+            if not settings.http_api_key or settings.oauth_enabled:
+                raise WorkdirError("managed Core requires its installed API Key boundary")
+        elif policy_mode in {"managed-owned", "managed-shared"}:
+            from .linux_managed_core import managed_owned_startup
+
+            settings, registry, managed_revision, managed_owner = managed_owned_startup(
+                settings, os.environ
+            )
+            if policy_mode == "managed-shared":
+                from .linux_managed_core import OWNED_SOCKET
+                from .managed_activation import owner_generation_revision
+
+                shared_commit = (
+                    OWNED_SOCKET.parent,
+                    managed_owner.core_id,
+                    owner_generation_revision(managed_owner.generation),
+                )
+            if not settings.http_api_key or settings.oauth_enabled:
+                raise WorkdirError("managed Core requires its installed API Key boundary")
+        elif not policy_mode:
+            registry = build_registry_from_env(os.environ, settings)
+        else:
+            raise WorkdirError("unsupported Core policy mode")
         jsonlog.set_level(settings.log_level)
-        registry = build_registry_from_env(os.environ, settings)
         agent_enabled_workdirs = [w for w in registry.all_workdirs() if w.agent_mode != "disabled"]
         repo_ops_workdirs = [w for w in registry.all_workdirs() if w.policy.repo_ops_enabled]
         if agent_enabled_workdirs and not settings.agent_bridge_enabled:
@@ -292,6 +348,11 @@ def main() -> int:
                     bridge_id=os.environ.get("SERVERFS_LINUX_BRIDGE_ID", ""),
                     socket_path=settings.agent_bridge_socket,
                     workdirs=registry.all_workdirs(),
+                    **(
+                        {"expected_generation": managed_owner.generation}
+                        if managed_owner is not None
+                        else {}
+                    ),
                 )
                 # A transport outage must not prevent Core from starting. Keep the
                 # signed client; every Agent/Repo call still requires Bridge authorization.
@@ -300,6 +361,8 @@ def main() -> int:
                         verify_linux_core_client(client, Path(settings.agent_bridge_socket))
                     )
                 except LinuxCoreBridgeUnavailable:
+                    if managed_owner is not None:
+                        raise
                     jsonlog.warning("linux_bridge_unavailable_at_startup")
                 agent_client = create_linux_v0250_agent_adapter(client, alias)
             except LinuxCoreBindingError as exc:
@@ -320,8 +383,30 @@ def main() -> int:
         return 2
 
     log_startup(settings, registry)
-    mcp = create_server(settings, registry, agent_client, file_ingress_client)
-    if settings.http_api_key:
+    mcp = create_server(
+        settings,
+        registry,
+        agent_client,
+        file_ingress_client,
+        **({"managed_shared": True} if shared_commit is not None else {}),
+    )
+    if managed_revision is not None:
+        from .linux_managed_core import MountPlanError, publish_loaded_revision
+
+        try:
+            publish_loaded_revision(managed_revision)
+        except MountPlanError as exc:
+            jsonlog.error("startup_failed", reason=str(exc))
+            return 2
+    if managed_revision is not None:
+        run_api_key_streamable_http(
+            mcp,
+            settings,
+            registry,
+            managed_revision=managed_revision,
+            shared_commit=shared_commit,
+        )
+    elif settings.http_api_key:
         run_api_key_streamable_http(mcp, settings, registry)
     else:
         mcp.run(

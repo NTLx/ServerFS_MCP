@@ -72,6 +72,7 @@ class CoreBridgeClientV2:
         workdir_alias: str,
         policy_revision: str,
         timeout_seconds: float = 15.0,
+        managed_generation: str | None = None,
     ) -> None:
         if not sys.platform.startswith("linux"):
             raise ValueError("Core Bridge v2 client is available only on Linux")
@@ -97,6 +98,12 @@ class CoreBridgeClientV2:
         self._secret = secret
         self._workdir_alias = workdir_alias
         self._policy_revision = policy_revision
+        if managed_generation is not None and (
+            not isinstance(managed_generation, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", managed_generation)
+        ):
+            raise ValueError("invalid managed grant generation")
+        self._managed_generation = managed_generation
         self._timeout_seconds = float(timeout_seconds)
 
     def __repr__(self) -> str:
@@ -124,7 +131,7 @@ class CoreBridgeClientV2:
             "params": {**params, "workdir": self._workdir_alias},
             "policy_revision": self._policy_revision,
             "issued_at": int(time.time()),
-            "nonce": secrets.token_hex(16),
+            "nonce": (self._managed_generation or "") + secrets.token_hex(16),
         }
         try:
             signature = hmac.new(

@@ -92,7 +92,13 @@ def _open_private_parent(path: Path) -> int:
 
 
 def load_linux_core_client(
-    binding_file: str, *, instance_id: str, bridge_id: str, socket_path: str, workdirs: list[Any]
+    binding_file: str,
+    *,
+    instance_id: str,
+    bridge_id: str,
+    socket_path: str,
+    workdirs: list[Any],
+    expected_generation: str | None = None,
 ) -> tuple[CoreBridgeClientV2 | dict[str, CoreBridgeClientV2], str | None]:
     """Open a private v1 single-alias or v2 multi-alias Core grant, fail closed."""
     fd: int | None = None
@@ -147,9 +153,17 @@ def load_linux_core_client(
         if (
             (version == 1 and set(doc) != _FIELDS)
             or (version == 2 and set(doc) != _MULTI_FIELDS)
-            or version not in (1, 2)
+            or (version == 3 and set(doc) != _MULTI_FIELDS | {"generation"})
+            or version not in (1, 2, 3)
         ):
             raise _deny(stage)
+        generation = doc.get("generation")
+        if version == 3 and (
+            not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
+        ):
+            raise _deny(stage)
+        if expected_generation is not None and (version != 3 or generation != expected_generation):
+            raise _deny("generation-binding")
         stage = "grant-identity"
         if (
             valid_id(doc["instance_id"]) != instance_id
@@ -197,7 +211,7 @@ def load_linux_core_client(
             grant_path = Path(path_value)
             if not grant_path.is_absolute():
                 raise _deny(stage)
-            if version == 2:
+            if version in (2, 3):
                 if not _CONTAINER_SLOT.fullmatch(path_value) or path_value in slots:
                     raise _deny(stage)
                 slots.add(path_value)
@@ -221,6 +235,7 @@ def load_linux_core_client(
                 secret=bytes.fromhex(secret_hex),
                 workdir_alias=alias,
                 policy_revision=revision,
+                managed_generation=generation,
                 timeout_seconds=5,
             )
             for alias, (_, revision) in validated.items()
@@ -250,10 +265,30 @@ async def verify_linux_core_client(
     clients = tuple(client.values()) if isinstance(client, dict) else (client,)
     if not clients or any(c._socket_path != expected_socket for c in clients):
         raise _deny("socket-binding")
+    probe_token = None
+    marker_path = expected_socket.parent / "shared-commit.json"
+    try:
+        marker_path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        from .managed_activation import (
+            ActivationError,
+            read_shared_commit,
+            read_shared_probe_token,
+        )
+
+        try:
+            marker = read_shared_commit(expected_socket.parent)
+            if marker.phase == "pending":
+                _, probe_token = read_shared_probe_token(expected_socket.parent)
+        except ActivationError:
+            raise _deny("probe-token") from None
     try:
         async with asyncio.timeout(timeout_seconds):
             for signed_client in clients:
-                if await signed_client.call("bridge.ping", {}) != {"status": "ok"}:
+                params = {"managed_probe_token": probe_token} if probe_token is not None else {}
+                if await signed_client.call("bridge.ping", params) != {"status": "ok"}:
                     raise _deny("ping-response")
     except CoreBridgeRemoteError:
         raise _deny("ping-rejected") from None

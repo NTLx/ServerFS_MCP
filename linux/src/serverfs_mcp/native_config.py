@@ -48,6 +48,7 @@ from .workdirs import (
     ALIAS_RE,
     NATIVE_AGENT_RUNTIMES,
     PUBLIC_AGENT_RUNTIMES,
+    SLOT_COUNT,
     EffectiveWorkdirPolicy,
     Workdir,
 )
@@ -240,6 +241,30 @@ class NativeDefaults:
     allow_hidden: bool = False
     binary_transfer_enabled: bool = False
     max_binary_transfer_bytes: int = 8_388_608
+    disable_default_deny: bool = False
+    extra_deny_globs: tuple[str, ...] = ()
+
+
+def _deny_globs(where: str, value: object) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list) or any(
+        not isinstance(item, str) or not item.strip() or "\x00" in item for item in value
+    ):
+        raise NativeConfigError(f"{where}.extra_deny_globs must be an array of nonempty strings")
+    return tuple(dict.fromkeys(item.strip() for item in value))
+
+
+_MANAGED_WORKDIR_OVERRIDES = {
+    "allow_hidden",
+    "disable_default_deny",
+    "extra_deny_globs",
+    "max_read_bytes",
+    "max_read_lines",
+    "max_write_bytes",
+    "binary_transfer_enabled",
+    "max_binary_transfer_bytes",
+}
 
 
 def _require_strict_bool(section: str, key: str, value: object, default: bool) -> bool:
@@ -482,7 +507,7 @@ def _parse_agent(data: dict) -> NativeAgentSettings | None:
     )
 
 
-def _parse_defaults(data: dict) -> NativeDefaults:
+def _parse_defaults(data: dict, *, managed: bool = False) -> NativeDefaults:
     section = data.get("defaults")
     if section is None:
         return NativeDefaults()
@@ -496,6 +521,8 @@ def _parse_defaults(data: dict) -> NativeDefaults:
         "binary_transfer_enabled",
         "max_binary_transfer_bytes",
     }
+    if managed:
+        known |= _MANAGED_WORKDIR_OVERRIDES
     unknown = set(section) - known
     if unknown:
         raise NativeConfigError("unknown [defaults] keys: " + ", ".join(sorted(unknown)))
@@ -521,6 +548,10 @@ def _parse_defaults(data: dict) -> NativeDefaults:
             section.get("max_binary_transfer_bytes"),
             8_388_608,
         ),
+        disable_default_deny=_require_strict_bool(
+            "defaults", "disable_default_deny", section.get("disable_default_deny"), False
+        ),
+        extra_deny_globs=_deny_globs("defaults", section.get("extra_deny_globs")),
     )
 
 
@@ -703,6 +734,7 @@ def _parse_workdir(
     defaults: NativeDefaults,
     *,
     agent: NativeAgentSettings | None,
+    managed: bool = False,
 ) -> tuple[Workdir, tuple[NativeRepoAction, ...]]:
     """Validate one [[workdirs]] entry and build a platform-neutral Workdir."""
     where = f"workdirs[{index}]"
@@ -718,6 +750,8 @@ def _parse_workdir(
         "repo_ops_enabled",
         "repo_actions",
     }
+    if managed:
+        known |= _MANAGED_WORKDIR_OVERRIDES
     unknown = set(entry) - known
     if unknown:
         raise NativeConfigError(f"{where} has unknown keys: " + ", ".join(sorted(unknown)))
@@ -775,6 +809,8 @@ def _parse_workdir(
             f"{where}.agent_runtimes requires an agent_mode other than 'disabled'"
         )
 
+    local_globs = _deny_globs(where, entry.get("extra_deny_globs"))
+
     # Native workdirs carry no legacy slot (§6): the slot is an input-adapter
     # concept belonging to the Compose/env adapter alone.
     # The root is stored as a plain Path; on POSIX a Windows-shaped root is
@@ -785,14 +821,37 @@ def _parse_workdir(
         description=description,
         read_only=read_only,
         policy=EffectiveWorkdirPolicy(
-            allow_hidden=defaults.allow_hidden,
-            disable_default_deny=False,
-            extra_deny_globs=(),
-            max_read_bytes=defaults.max_read_bytes,
-            max_read_lines=defaults.max_read_lines,
-            max_write_bytes=defaults.max_write_bytes,
-            binary_transfer_enabled=defaults.binary_transfer_enabled,
-            max_binary_transfer_bytes=defaults.max_binary_transfer_bytes,
+            allow_hidden=_require_strict_bool(
+                where, "allow_hidden", entry.get("allow_hidden"), defaults.allow_hidden
+            ),
+            disable_default_deny=_require_strict_bool(
+                where,
+                "disable_default_deny",
+                entry.get("disable_default_deny"),
+                defaults.disable_default_deny,
+            ),
+            extra_deny_globs=tuple(dict.fromkeys((*defaults.extra_deny_globs, *local_globs))),
+            max_read_bytes=_require_positive_int(
+                where, "max_read_bytes", entry.get("max_read_bytes"), defaults.max_read_bytes
+            ),
+            max_read_lines=_require_positive_int(
+                where, "max_read_lines", entry.get("max_read_lines"), defaults.max_read_lines
+            ),
+            max_write_bytes=_require_positive_int(
+                where, "max_write_bytes", entry.get("max_write_bytes"), defaults.max_write_bytes
+            ),
+            binary_transfer_enabled=_require_strict_bool(
+                where,
+                "binary_transfer_enabled",
+                entry.get("binary_transfer_enabled"),
+                defaults.binary_transfer_enabled,
+            ),
+            max_binary_transfer_bytes=_require_positive_int(
+                where,
+                "max_binary_transfer_bytes",
+                entry.get("max_binary_transfer_bytes"),
+                defaults.max_binary_transfer_bytes,
+            ),
             repo_ops_enabled=repo_ops_enabled,
             agent_mode=agent_mode,
             agent_runtimes=agent_runtimes,
@@ -854,27 +913,50 @@ def load_native_config(path: Path) -> tuple[list[Workdir], NativeServerSettings]
         raise NativeConfigError(f"invalid TOML in {path}: {exc}") from exc
     except OSError as exc:
         raise NativeConfigError(f"cannot read configuration file {path}: {exc}") from exc
+    return _parse_config_data(data, managed=False)
 
+
+def parse_managed_config(raw: bytes) -> tuple[list[Workdir], NativeServerSettings]:
+    """Parse an already captured administrator policy snapshot.
+
+    This is only syntax and policy validation. The instance manager must
+    independently establish trusted file ownership, native root identity,
+    authorization and generation consistency before activation.
+    """
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeError, tomllib.TOMLDecodeError) as exc:
+        raise NativeConfigError("invalid managed TOML") from exc
+    _reject_unknown(data, {"server", "defaults", "workdirs", "agent"}, "configuration")
+    server = data.get("server", {})
+    if not isinstance(server, dict):
+        raise NativeConfigError("[server] must be a table")
+    _reject_unknown(server, {"log_level"}, "[server]")
+    return _parse_config_data(data, managed=True)
+
+
+def _parse_config_data(data: dict, *, managed: bool) -> tuple[list[Workdir], NativeServerSettings]:
     if not isinstance(data.get("server", {}), dict):
         raise NativeConfigError("[server] must be a table")
     agent = _parse_agent(data)
     server_settings = NativeServerSettings(
         log_level=_parse_log_level(data.get("server", {})), agent=agent
     )
-    defaults = _parse_defaults(data)
+    defaults = _parse_defaults(data, managed=managed)
 
     entries = data.get("workdirs", [])
     if not isinstance(entries, list):
         raise NativeConfigError("[[workdirs]] must be an array of tables")
     if not entries:
         raise NativeConfigError("at least one [[workdirs]] entry is required")
-    if len(entries) > MAX_NATIVE_WORKDIRS:
-        raise NativeConfigError(
-            f"too many workdirs: {len(entries)} exceeds the {MAX_NATIVE_WORKDIRS} limit"
-        )
+    # Named Compose deployments retain their existing physical slot ceiling.
+    limit = SLOT_COUNT if managed else MAX_NATIVE_WORKDIRS
+    if len(entries) > limit:
+        raise NativeConfigError(f"too many workdirs: {len(entries)} exceeds the {limit} limit")
 
     parsed_workdirs = [
-        _parse_workdir(entry, i, defaults, agent=agent) for i, entry in enumerate(entries)
+        _parse_workdir(entry, i, defaults, agent=agent, managed=managed)
+        for i, entry in enumerate(entries)
     ]
     workdirs = [workdir for workdir, _actions in parsed_workdirs]
     seen: dict[str, int] = {}
@@ -909,4 +991,5 @@ __all__ = [
     "NativeRepoAction",
     "NativeServerSettings",
     "load_native_config",
+    "parse_managed_config",
 ]

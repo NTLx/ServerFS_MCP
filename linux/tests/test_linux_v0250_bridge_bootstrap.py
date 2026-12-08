@@ -146,6 +146,36 @@ def test_invalid_binding_fails_closed(tmp_path, mutation):
         _load(path, doc, wds)
 
 
+def test_managed_binding_generation_is_mandatory_and_exact(tmp_path):
+    path, doc, workdirs = _fixture(tmp_path)
+    workdirs = [Workdir("Repo", Path("/workdirs/01"), None, agent_mode="review")]
+
+    def load(generation):
+        return load_linux_core_client(
+            str(path),
+            instance_id="core-a",
+            bridge_id="bridge-a",
+            socket_path=doc["socket_path"],
+            workdirs=workdirs,
+            expected_generation=generation,
+        )
+
+    with pytest.raises(LinuxCoreBindingError, match="generation-binding"):
+        load("a" * 32)
+    for key in ("workdir_alias", "workdir_path", "policy_revision"):
+        doc.pop(key)
+    doc.update(
+        schema_version=3,
+        generation="a" * 32,
+        workdirs=[{"alias": "Repo", "workdir_path": "/workdirs/01", "policy_revision": "b" * 64}],
+    )
+    path.write_text(json.dumps(doc))
+    client, alias = load("a" * 32)
+    assert alias == "Repo" and client._managed_generation == "a" * 32
+    with pytest.raises(LinuxCoreBindingError, match="generation-binding"):
+        load("c" * 32)
+
+
 def test_binding_diagnostics_are_fixed_and_fifo_is_rejected(tmp_path):
     path, doc, wds = _fixture(tmp_path)
     path.chmod(0o644)
@@ -278,3 +308,52 @@ def test_main_preserves_signed_client_during_unavailability(tmp_path, monkeypatc
         assert len(clients) == 1
         assert isinstance(clients[0], LinuxV0250BridgeAdapter)
         assert clients[0]._workdir_alias == "Repo"
+
+
+def test_verify_linux_core_client_uses_probe_token_only_while_commit_pending(tmp_path):
+    import asyncio
+    import os
+
+    from serverfs_mcp.linux_v0250_core_binding import verify_linux_core_client
+    from serverfs_mcp.managed_activation import (
+        SharedCommitRecord,
+        owner_generation_revision,
+        write_shared_commit,
+        write_shared_probe_token,
+    )
+
+    directory = tmp_path.resolve()
+    os.chmod(directory, 0o700)
+    sentinel = directory / "shared-commit.required"
+    sentinel.write_bytes(b"1")
+    os.chmod(sentinel, 0o600)
+    generation = "a" * 32
+    revision = owner_generation_revision(generation)
+    transaction = generation
+    socket_path = directory / "bridge.sock"
+    token = write_shared_probe_token(directory, transaction)
+
+    class Client:
+        def __init__(self):
+            self._socket_path = socket_path
+            self.calls = []
+
+        async def call(self, method, params):
+            self.calls.append((method, params))
+            return {"status": "ok"}
+
+    client = Client()
+    write_shared_commit(
+        directory,
+        SharedCommitRecord("pending", revision, ("core-a",), transaction),
+    )
+    asyncio.run(verify_linux_core_client(client, socket_path))
+    assert client.calls == [("bridge.ping", {"managed_probe_token": token})]
+
+    write_shared_commit(
+        directory,
+        SharedCommitRecord("committed", revision, ("core-a",), transaction),
+    )
+    client.calls.clear()
+    asyncio.run(verify_linux_core_client(client, socket_path))
+    assert client.calls == [("bridge.ping", {})]

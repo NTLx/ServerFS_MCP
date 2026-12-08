@@ -137,6 +137,48 @@ class TestParser:
         assert excinfo.value.code != 0
 
 
+class TestInstance:
+    @pytest.mark.parametrize("operation", ["config-path", "validate", "restart", "status"])
+    def test_instance_command_dispatches_to_managed_operator(self, monkeypatch, operation):
+        captured = {}
+
+        def fake_main(argv):
+            captured["argv"] = argv
+            return 5
+
+        monkeypatch.setattr("serverfs_mcp.instance_operator.main", fake_main)
+        assert main(["instance", operation, "--instance", "fixture"]) == 5
+        assert captured["argv"] == [operation, "--instance", "fixture", "--json"]
+
+    @pytest.mark.parametrize("operation", ["validate", "restart", "status"])
+    def test_instance_explicit_json_dispatch(self, monkeypatch, operation):
+        calls = []
+        monkeypatch.setattr(
+            "serverfs_mcp.instance_operator.main", lambda argv: calls.append(argv) or 0
+        )
+        assert main(["instance", operation, "--instance", "fixture", "--json"]) == 0
+        assert calls == [[operation, "--instance", "fixture", "--json"]]
+
+    def test_instance_command_requires_instance_id(self):
+        with pytest.raises(SystemExit):
+            main(["instance", "restart"])
+
+
+class TestOwner:
+    @pytest.mark.parametrize("operation", ["validate", "restart", "status"])
+    def test_owner_explicit_json_dispatch(self, monkeypatch, operation):
+        calls = []
+        monkeypatch.setattr(
+            "serverfs_mcp.linux_shared_owner_operator.main", lambda argv: calls.append(argv) or 0
+        )
+        assert main(["owner", operation, "--bridge-id", "fixture", "--json"]) == 0
+        assert calls == [[operation, "--bridge-id", "fixture", "--json"]]
+
+    def test_owner_restart_requires_bridge_id(self):
+        with pytest.raises(SystemExit):
+            main(["owner", "restart"])
+
+
 class TestDiagnostics:
     def test_snapshot_json_is_stdout_only_and_unavailable_is_explicit(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

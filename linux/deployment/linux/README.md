@@ -1,8 +1,57 @@
 # Linux Docker deployment
 
-This runbook covers ServerFS MCP v0.27.0 on Linux amd64/arm64. Use the matching release artifacts and execute commands from the `linux/` platform root. Provision new named deployments with independent identities, private inputs and disjoint writable roots; an existing installation requires an explicit migration plan.
+This runbook covers ServerFS MCP v0.28.0 development on Linux amd64/arm64, with the v0.27.0 legacy Compose procedure retained below. Use the published v0.27.0 documentation for stable installations until v0.28.0 is released. Use the matching release artifacts and execute commands from the `linux/` platform root. Provision new named deployments with independent identities, private inputs and disjoint writable roots; an existing installation requires an explicit migration plan.
 
-## 1. Choose the topology
+## Managed file-only installation (v0.28.0 candidate)
+
+Use a matching host Core CLI, a verified existing local Core image ID, Docker Compose, and an unused named instance and loopback port. Prepare an owner-private mode-0700 `~/.config/serverfs` directory if absent; do not change permissions on an existing foreign directory. Keep the source `serverfs.toml` in its own owner-private directory, mode 0700, with the file mode 0600. Use actual workdir paths outside all private runtime roots.
+
+```bash
+serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080
+serverfs instance validate --instance blue
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
+serverfs instance config-path --instance blue
+```
+
+Staging does not start Docker resources, pull/build an image, or configure a Bridge or Connector. It creates a private installation and generates its unique bearer credential in the private `.env`. Read that credential locally only for client configuration; never print it in logs. Connect to `http://127.0.0.1:18080/mcp` and verify authenticated MCP and denied writes for read-only workdirs.
+
+For subsequent changes, edit the installed TOML returned by `config-path`, then validate and restart the same instance. Description-only changes preserve the Core container; mount changes recreate only the selected Core as required. Existing IDs, conflicting Docker inventory and unsafe inputs are refused. Do not adopt or delete partial staging state automatically.
+
+### Managed Owned installation (v0.28.0 candidate)
+
+For a fresh direct-HTTP Core with a dedicated host Bridge, prepare the independent single-Core manifest and exact Bridge policy described in the owner provisioning section below. The Bridge policy must match the effective TOML projection (including defaulted runtime/limit fields); the binding slots must match the Core's initial mount plan. Do not manually edit generated grants. Provision using `linux_v0250_provision /absolute/private/manifest.json --managed-owned`, install and select the matching Bridge release, and install the systemd template. After operator-reviewed `systemctl --user daemon-reload`, leave the new owner **inactive and disabled**. Do not start it with the legacy manual start sequence.
+
+```bash
+serverfs stage-owned --instance core-blue --bridge-id bridge-blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080
+serverfs instance validate --instance core-blue
+serverfs instance restart --instance core-blue
+serverfs instance status --instance core-blue
+serverfs instance config-path --instance core-blue
+```
+
+The first restart validates both blocked journals, starts and verifies the dedicated owner, then activates the Core. Subsequent policy edits use the same instance restart path. A failed activation is not permission to rerun the create-only installer or manually start the Bridge. Local native acceptance uses an isolated transient user-systemd unit and a source-overlay image; the canonical installed template and exact candidate image still require release-gate evidence.
+
+### Managed Shared installation (v0.28.0 candidate)
+
+Prepare a new independent owner and the complete, explicitly authorized Core inventory using the manifest format below. Use `linux_v0250_provision /absolute/private/manifest.json --managed-shared` instead of the legacy provisioning command. Create the independent owner `serverfs.toml` (0600) once in the newly provisioned private owner root `~/.config/serverfs-agent-bridge/instances/bridge-blue/`. Its effective Bridge projection must match the provisioned owner policy. Do not overwrite existing installations or generated grants, bindings or attachments. Install/select the matching Bridge release and reload the installed systemd template as in the Owned procedure; leave this new owner inactive and disabled.
+
+```bash
+serverfs stage-shared --instance core-blue --bridge-id bridge-blue --config /absolute/private/blue/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080
+serverfs stage-shared --instance core-green --bridge-id bridge-blue --config /absolute/private/green/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18081
+serverfs owner validate --bridge-id bridge-blue
+serverfs owner status --bridge-id bridge-blue
+serverfs owner restart --bridge-id bridge-blue
+serverfs owner status --bridge-id bridge-blue
+```
+
+Stage every Core in the fixed owner inventory before first activation. Each has its own private HTTP credential and blocked policy record. Owner validate/status report pending and stopped before activation. Incomplete inventory is refused before starting services. Only the independent owner command starts the owner and commits all attached Cores together. Later metadata-only Core changes use the instance validate/restart/status workflow without restarting the owner or peers. Owner policy changes require the independent owner workflow. These commands do not attach a new Core to a running owner or adopt a failed installation.
+
+Local native acceptance proves the public Shared commands for two Repo Ops-only Cores, including incomplete-inventory and Core-initiated Owner activation refusal, using a transient systemd unit and current-source Docker overlay. Canonical installed template, provider execution and exact integrated artifact proof remain separate gates.
+
+These new entry points cover direct HTTP, file-only, dedicated Owned and independently provisioned fixed Shared topology. The following sections describe legacy Compose topology, not an alternative way to initialize managed state. Existing installations and Connector paths require their applicable explicitly verified migration or provisioning procedures.
+
+## 1. Choose the legacy Compose topology
 
 Each HTTP Core is a separate Docker Compose project. Direct HTTP is a Core publication option, not a Connector. The optional OpenAI and Cloudflare Connector services can target that Core independently. The optional Agent Bridge runs under a host login user through a named systemd user unit; the Core's container does not contain Agent executables or provider credentials.
 
@@ -346,6 +395,45 @@ Keep each Core's complete Compose selection, private env, image pin and host Bri
 - Bridge: stage/select versioned owner releases and use the named user unit. The same private state is retained across restart; check schema compatibility and use documented executable rollback. Never clear active locks or recovery guards to force progress. For shared ownership, determine every attached Core and coordinate with the actual owner before disrupting service.
 
 For retirement, stop the selected ingress first, then its Core. Remove only the intended disabled resources after verifying scope. Stop or retire a Bridge only with owner authorization and after its attached Cores and active work are accounted for. Do not issue a whole-project removal while unrelated components must remain available. Retain private state and credentials according to an explicit retention plan; no implicit deletion or global cleanup.
+
+## v0.28.0 development migration boundary
+
+This section describes unreleased development behavior, not the v0.27.0
+installation instructions above. Do not use it to upgrade production without
+a separate migration decision and release acceptance.
+
+The native `serverfs_mcp.cli migrate-v0270 --instance ID --image-id sha256:...`
+entry point (invoked with the installed candidate Python, `python -m`) stages
+a new private managed instance from a stopped legacy named Compose project.
+The local target image must already exist and carry the ServerFS identity.
+Supported file-only sources are the exact minimal direct-HTTP layout,
+the documented direct-HTTP overlays, and the published layouts with Cloudflare,
+non-proxy OpenAI HTTP, or both Connectors. The selected old containers must be
+stopped and match the inspected native inventory. The OpenAI source must use
+the published launcher and file-backed control-plane and Core bearer keys,
+with the supported default control-plane URL, startup timeout and logging
+settings. The planner refuses unrepresentable policies, unexpected mounts or
+network members, custom proxy or launcher settings, unsupported Connector
+layouts and Bridge-enabled sources.
+
+The private migration record retains old identities, effective slot mappings,
+pinned Connector images, hostname authorities and credential digests. Original
+credential files stay untouched; their exact bytes are staged in the new private
+configuration directory. OpenAI and dual-Connector migration use a schema-4
+backup and require the exact Core bearer credential match. The installation selector is published
+last. Retry of an interrupted stage requires the same inspected inventory and
+private inputs. The stage operation neither removes old containers nor starts
+new ones. Retirement of the old Compose project and activation of the managed
+Core are separate explicit operations, and the Connector is started separately
+through its selected Compose service. Preserve the old deployment and private
+records; never use broad Docker cleanup to force an upgrade.
+
+The isolated published-wheel fixture verifies these supported layouts with a
+local base image and dummy Connector executables, including retained credential
+bytes, authenticated local MCP origin routes, restart isolation and cleanup.
+Actual provider registration/public ingress, official release image migration,
+and Bridge topology migration remain separate acceptance gates. See the development evidence ledger at
+`docs/releases/v0.28.0-evidence.md`.
 
 ## Acceptance
 

@@ -166,6 +166,61 @@ def test_historical_docker_core_upgrade_and_rollback(tmp_path: Path) -> None:
             )
             images.append(image)
             print(f"DOCKER_ROLLBACK_IMAGE {label} {image}", flush=True)
+        # Exercise the actual candidate image, not a source overlay or old
+        # published image. Keep this managed project independent of rollback.
+        from serverfs_mcp.instance_identity import InstanceIdentity
+        from serverfs_mcp.instance_operator import LinuxOperator
+        from test_linux_legacy_migration import exercise_fresh_managed_file_only
+
+        managed_id = "v28fresh-" + suffix
+        managed_project = InstanceIdentity(managed_id).linux_compose_project()
+        managed_label = f"label=com.docker.compose.project={managed_project}"
+        managed_root = tmp_path / "fresh"
+        managed_root.mkdir(mode=0o700)
+        managed_base = managed_root / "instances"
+        managed_base.mkdir(mode=0o700)
+        (managed_root / "alpha").mkdir(mode=0o700)
+        managed_port = _port()
+        docker_command = LinuxOperator._docker
+        assert not docker_command("ps", "-aq", "--filter", managed_label)
+        assert not docker_command("network", "ls", "-q", "--filter", managed_label)
+        assert (
+            f"{managed_project}_default"
+            not in docker_command("network", "ls", "--format", "{{.Name}}").splitlines()
+        )
+        try:
+            exercise_fresh_managed_file_only(
+                managed_root, managed_id, images[1], managed_port, managed_base, managed_label
+            )
+        finally:
+            # This random project was absent before the test; never operate
+            # on the historical rollback project or remove the candidate image.
+            for container in docker_command("ps", "-aq", "--filter", managed_label).splitlines():
+                docker_command("rm", "-f", container)
+            for network in docker_command(
+                "network", "ls", "-q", "--filter", managed_label
+            ).splitlines():
+                docker_command("network", "rm", network)
+            assert not docker_command("ps", "-aq", "--filter", managed_label)
+            assert not docker_command("network", "ls", "-q", "--filter", managed_label)
+        assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
+        print("SAME_SHA_FRESH_MANAGED_DOCKER_ACCEPTANCE=PASS", flush=True)
+        from test_linux_fresh_owned_native import exercise_fresh_bridge_topology
+
+        for mode in ("owned", "shared"):
+            fixture_root = tmp_path / ("fresh-" + mode)
+            fixture_root.mkdir(mode=0o700)
+            with pytest.MonkeyPatch.context() as patch:
+                exercise_fresh_bridge_topology(
+                    fixture_root,
+                    patch,
+                    mode,
+                    images[1],
+                    overlay=False,
+                )
+            assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
+            print(f"SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS", flush=True)
+
         for step, index in enumerate((0, 1, 0)):
             config = json.loads(compose(index, "config", "--format", "json"))
             core = config["services"]["serverfs-mcp"]

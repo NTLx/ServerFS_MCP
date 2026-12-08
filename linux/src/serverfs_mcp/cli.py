@@ -323,6 +323,53 @@ def build_parser() -> argparse.ArgumentParser:
     service_run.add_argument("--config", required=True, type=Path, help=argparse.SUPPRESS)
     service_run.add_argument("--env-file", required=True, type=Path, help=argparse.SUPPRESS)
     service_sub.add_parser("_handover-cleanup", help=argparse.SUPPRESS)
+
+    stage_file = sub.add_parser(
+        "stage-file-only", help="Prepare a fresh private managed file-only Linux Core"
+    )
+    stage_owned = sub.add_parser(
+        "stage-owned", help="Prepare a fresh Core against its installed blocked Owned Bridge"
+    )
+    stage_shared = sub.add_parser(
+        "stage-shared", help="Stage an attachment to its blocked independent Shared Bridge"
+    )
+    for stage in (stage_file, stage_owned, stage_shared):
+        stage.add_argument("--instance", required=True)
+        stage.add_argument("--config", required=True, type=Path)
+        stage.add_argument("--image-id", required=True)
+        stage.add_argument("--http-port", required=True, type=_http_port_arg)
+    stage_owned.add_argument("--bridge-id", required=True)
+    stage_shared.add_argument("--bridge-id", required=True)
+
+    migrate = sub.add_parser("migrate-v0270", help="Run an offline named v0.27 migration")
+    migrate.add_argument("--instance", required=True)
+    migration_target = migrate.add_mutually_exclusive_group(required=True)
+    migration_target.add_argument("--image-id")
+    migration_target.add_argument(
+        "--bridge-mode", choices=("owned", "shared"), help=argparse.SUPPRESS
+    )
+    migrate.add_argument("--core-method", action="append", default=[], help=argparse.SUPPRESS)
+    migrate.add_argument("--bridge-image-id", help=argparse.SUPPRESS)
+    migrate.add_argument("--publish-core-selectors", action="store_true", help=argparse.SUPPRESS)
+
+    owner = sub.add_parser(
+        "owner",
+        help="Manage a named Shared Agent Bridge Owner",
+    )
+    owner_sub = owner.add_subparsers(dest="owner_command", required=True)
+    for operation in ("validate", "restart", "status"):
+        command = owner_sub.add_parser(operation)
+        command.add_argument("--bridge-id", required=True)
+        command.add_argument("--json", action="store_true", help="JSON result (default)")
+
+    instance = sub.add_parser("instance", help="Manage a named managed Core instance")
+    instance_sub = instance.add_subparsers(dest="instance_command", required=True)
+    for operation in ("config-path", "validate", "restart", "status"):
+        command = instance_sub.add_parser(operation)
+        command.add_argument("--instance", required=True)
+        if operation != "config-path":
+            command.add_argument("--json", action="store_true", help="JSON result (default)")
+
     return parser
 
 
@@ -448,6 +495,18 @@ def cmd_service(args: argparse.Namespace) -> int:
     return _fail("persistent native service management is unsupported on Linux; use Docker Compose")
 
 
+def cmd_owner(args: argparse.Namespace) -> int:
+    from .linux_shared_owner_operator import main as owner_main
+
+    return owner_main([args.owner_command, "--bridge-id", args.bridge_id, "--json"])
+
+
+def cmd_instance(args: argparse.Namespace) -> int:
+    from .instance_operator import main as instance_main
+
+    return instance_main([args.instance_command, "--instance", args.instance, "--json"])
+
+
 def main(argv: list[str] | None = None, *, agent_wiring_override=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -465,6 +524,50 @@ def main(argv: list[str] | None = None, *, agent_wiring_override=None) -> int:
         return cmd_agent_bridge(args)
     if args.command == "service":
         return cmd_service(args)
+    if args.command in {"stage-file-only", "stage-owned", "stage-shared"}:
+        from .linux_managed_install import stage_file_only, stage_owned, stage_shared
+
+        try:
+            inputs = (args.instance, args.config, args.image_id, args.http_port)
+            if args.command == "stage-file-only":
+                result = stage_file_only(*inputs)
+            else:
+                stage = stage_owned if args.command == "stage-owned" else stage_shared
+                result = stage(*inputs, args.bridge_id)
+        except Exception:
+            return _fail("fresh managed installation refused")
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    if args.command == "migrate-v0270":
+        from .linux_legacy_migration import run_legacy_bridge_worker, stage_legacy_file_core
+
+        try:
+            if args.bridge_mode is not None:
+                if args.publish_core_selectors != (args.bridge_image_id is not None):
+                    return _fail("Core selector publication requires an explicit Bridge image ID")
+                result = run_legacy_bridge_worker(
+                    args.instance,
+                    mode=args.bridge_mode,
+                    core_methods=args.core_method,
+                    target_image=args.bridge_image_id,
+                    publish_core_selectors=args.publish_core_selectors,
+                )
+            elif (
+                args.core_method or args.publish_core_selectors or args.bridge_image_id is not None
+            ):
+                return _fail(
+                    "legacy method authority and Core selectors require a Bridge migration"
+                )
+            else:
+                result = stage_legacy_file_core(args.instance, args.image_id)
+        except Exception:
+            return _fail("legacy migration refused")
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    if args.command == "owner":
+        return cmd_owner(args)
+    if args.command == "instance":
+        return cmd_instance(args)
     parser.error(f"unknown command {args.command!r}")
 
 

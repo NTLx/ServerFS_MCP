@@ -67,6 +67,19 @@ def _load(file, workdirs):
     )
 
 
+def test_managed_binding_carries_generation_to_each_client(tmp_path):
+    file, document, workdirs = _fixture(tmp_path)
+    document.update(schema_version=3, generation="c" * 32)
+    file.write_text(json.dumps(document), encoding="utf-8")
+    clients, alias = _load(file, workdirs)
+    assert alias is None
+    assert all(client._managed_generation == "c" * 32 for client in clients.values())
+    document["generation"] = "invalid"
+    file.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(LinuxCoreBindingError):
+        _load(file, workdirs)
+
+
 def test_two_aliases_bind_distinct_slots_and_policy_revisions(tmp_path: Path) -> None:
     file, document, workdirs = _fixture(tmp_path)
     clients, alias = _load(file, workdirs)
