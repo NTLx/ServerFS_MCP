@@ -8,6 +8,8 @@ on:
       - main
       - feat/v0.27.0-platform-split
       - feat/v0.27.0-linux
+      - feat/v0.28.0-contract
+      - feat/v0.28.0-linux
     paths:
       - "linux/**"
       - "contracts/**"
@@ -35,6 +37,7 @@ on:
       - main
       - feat/v0.27.0-platform-split
       - integration/v0.27.0
+      - integration/v0.28.0
     paths:
       - "linux/**"
       - "contracts/**"

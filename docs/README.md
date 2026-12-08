@@ -1,8 +1,11 @@
 # ServerFS documentation
 
-Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). The current documentation scope is ServerFS MCP v0.27.0. See the [release notes](releases/v0.27.0.md) and [release checklist](v0.27.0-release-checklist.md) for product capabilities and actual acceptance/publication status.
+Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). The development documentation targets ServerFS MCP v0.28.0; the published baseline remains v0.27.0 until publication is independently verified. See the [v0.28.0 release notes](releases/v0.28.0.md) and [release checklist](v0.28.0-release-checklist.md) for the target scope and actual acceptance/publication status.
 
 ## Architecture and release scope
+
+- [v0.28.0 configuration/deployment ADR](architecture/v0.28.0-configuration-deployment-decoupling.md), [configuration lifecycle contract](../contracts/v0.28.0/configuration-lifecycle.md) and [development plan](plans/dev_plan_v0.28.0.md) — managed instance policy and native reconciliation.
+- [v0.28.0 evidence ledger](releases/v0.28.0-evidence.md) — observed development results, not final candidate acceptance.
 
 - [Accepted platform independence ADR](architecture/v0.27.0-platform-independence.md) — the three independent platform implementation boundaries.
 - [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — engineering plan and release gates.
@@ -13,6 +16,7 @@ Start at [AGENTS.md](../AGENTS.md). The owning platform trees are [Linux](../lin
 
 ## Operations
 
+- [Managed instance configuration and restart](managed-instance-operations.md) — local `serverfs instance` and Shared Owner restart commands.
 - [Linux Docker deployment](../linux/deployment/linux/README.md), [macOS native deployment](../macos/deployment/macos/README.md), [Windows native deployment](../windows/deployment/windows/native-operations.md).
 - [Windows Cloudflare](windows-cloudflare-tunnel.md), [Cloudflare Connector](cloudflare-tunnel.md).
 - [Static API Key](api-key.md), [OAuth](oauth.md), [Linux Bridge](../linux/agent_bridge/README.md), [macOS Bridge](../macos/agent_bridge/README.md), [Windows Bridge](../windows/agent_bridge/README.md), [operational Skills](../skills/README.md).

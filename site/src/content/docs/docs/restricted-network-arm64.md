@@ -3,7 +3,7 @@ title: Restricted-network ARM64 Deployment
 description: Prepare a version-matched Linux ARM64 image set for a restricted or offline host.
 ---
 
-This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows build amd64 and arm64 images. Select the exact v0.27.0 image and matching source. Use the verified published ARM64 image and matching checkout; an independently built local image is a separate artifact.
+This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows build amd64 and arm64 images. Select the exact version-matched image and source; use the published v0.27.0 path for stable legacy installations and the managed path only with verified v0.28.0 artifacts. Use the verified published ARM64 image and matching checkout; an independently built local image is a separate artifact.
 
 ## 1. Separate image acquisition from runtime networking
 
@@ -67,7 +67,9 @@ Stop if the checksum fails, the architecture is not `linux/arm64`, or the image 
 
 ## 4. Start only the selected Core without pulling or rebuilding
 
-Follow [Getting Started](../getting-started/) to prepare a new private env, actual workdir, nonroot UID/GID, unused port, Host allowlist and caller authentication. Set `SERVERFS_IMAGE` to the exact locally loaded tag. Do not add Tunnel or Bridge settings unless those components are required. From the `linux/` platform root of the v0.27.0 checkout, for a direct-HTTP file-only deployment:
+For a fresh v0.28.0 managed file-only Core, use the locally loaded, verified image ID (not just its mutable tag) and matching host CLI. Prepare the private TOML and unused loopback port as in [Getting Started](../getting-started/), then use `serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080` and `serverfs instance restart --instance blue`. Staging does not pull or build the image; verify `instance status` and authenticated MCP. Use the [v0.28.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for the supported managed topology.
+
+For the legacy v0.27.0 path only, follow [Getting Started](../getting-started/) to prepare a new private env, actual workdir, nonroot UID/GID, unused port, Host allowlist and caller authentication. Set `SERVERFS_IMAGE` to the exact locally loaded tag. Do not add Tunnel or Bridge settings unless those components are required. From the `linux/` platform root of the v0.27.0 checkout, for a direct-HTTP file-only deployment:
 
 ```bash
 ENV_FILE=/absolute/private/blue.env

@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - integration/v0.27.0
+      - integration/v0.28.0
   workflow_dispatch:
 
 permissions:
@@ -79,6 +80,26 @@ jobs:
           unset DBUS_SESSION_BUS_ADDRESS
           linux/agent_bridge/.venv/bin/python -I -B deployment/native/check_linux_upgrade.py --persistent-systemd --online
 
+      - name: Canonical installed Bridge unit lifecycle and stop proof
+        working-directory: linux/agent_bridge
+        shell: bash
+        env:
+          SERVERFS_MANAGED_CANONICAL_UNIT_ACCEPTANCE: "1"
+        run: |
+          set -euo pipefail
+          unset DBUS_SESSION_BUS_ADDRESS
+          report="$RUNNER_TEMP/linux-canonical-unit.xml"
+          .venv/bin/python -B -m pytest -o addopts='' -p no:cacheprovider -q -rs --tb=short \
+            tests/test_linux_managed_canonical_unit_acceptance.py --junitxml="$report"
+          .venv/bin/python -I -B - "$report" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse(sys.argv[1]).iter("testcase"))
+          assert len(cases) == 1
+          assert cases[0].get("name") == "test_installed_canonical_template_starts_and_stops_exact_owner"
+          assert all(cases[0].find(k) is None for k in ("failure", "error", "skipped"))
+          PY
+
   linux-docker-rollback:
     name: Linux historical Docker Core rollback
     runs-on: ubuntu-latest
@@ -101,6 +122,25 @@ jobs:
         working-directory: linux
         run: uv sync --frozen
 
+      - name: Sync candidate host Bridge for fresh topology acceptance
+        working-directory: linux/agent_bridge
+        run: uv sync --frozen
+
+      - name: Require hosted runner user manager for disposable fresh Bridge topologies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          unset DBUS_SESSION_BUS_ADDRESS
+          if ! systemctl --user show --property=Version >/dev/null 2>&1; then
+            sudo systemctl start "user@$(id -u).service"
+          fi
+          systemctl --user show --property=Version
+          printf 'XDG_RUNTIME_DIR=%s\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+
       - name: Verify historical and candidate installed Docker images with shared workspace
         working-directory: linux
         shell: bash
@@ -108,6 +148,7 @@ jobs:
           SERVERFS_LINUX_DOCKER_ROLLBACK: "1"
         run: |
           set -euo pipefail
+          unset DBUS_SESSION_BUS_ADDRESS
           report="$RUNNER_TEMP/linux-docker-rollback.xml"
           .venv/bin/python -B -m pytest -q -rs -s -o addopts='' \
             tests/test_linux_v27_docker_core_rollback.py --junitxml="$report"
@@ -182,6 +223,30 @@ jobs:
           Write-Output $coverage
           $coverage | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+          # The same private-owner requirement applies to the Shared journals.
+          # Never weaken the ACL check to obtain a hosted crash-test PASS.
+          if ($sid.EndsWith("-500")) {
+            $coverage = "Shared journal crash acceptance NOT EXECUTED under hosted built-in Administrator. Separate ordinary-user same-candidate evidence required for release."
+          } else {
+            $report = Join-Path $env:RUNNER_TEMP "windows-shared-crash.xml"
+            .venv/Scripts/python.exe -B -m pytest -q -rs -o addopts='' -p no:cacheprovider tests/test_shared_commit_crash.py tests/test_shared_commit_gate.py "--junitxml=$report"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            [xml]$xml = Get-Content -Raw -LiteralPath $report
+            $cases = @($xml.SelectNodes("//testcase"))
+            $crashCases = @($cases | Where-Object { $_.GetAttribute("name").StartsWith("test_fresh_process_shared_commit_fence[") })
+            $expected = @("alpha", "beta", "owner", "none") | ForEach-Object { "test_fresh_process_shared_commit_fence[$_]" }
+            $actual = @($crashCases | ForEach-Object { $_.GetAttribute("name") })
+            if ($crashCases.Count -ne 4 -or @(Compare-Object $expected $actual).Count -ne 0 -or $cases.Count -le 4) {
+              throw "Incomplete Shared commit acceptance inventory"
+            }
+            if ($xml.SelectSingleNode("//testcase/failure|//testcase/error|//testcase/skipped")) {
+              throw "Required Shared commit acceptance did not pass"
+            }
+            $coverage = "Windows Shared journal crash and gate acceptance executed"
+          }
+          Write-Output $coverage
+          $coverage | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
   macos-gate:
     name: macOS Native gate
     uses: ./.github/workflows/macos-native.yml
@@ -198,8 +263,19 @@ jobs:
 
   release-assets:
     name: Release asset gate
-    needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]
+    if: github.ref_name == 'integration/v0.27.0' || github.ref_name == 'integration/v0.28.0'
+    needs:
+      - linux-gate
+      - linux-systemd-rollback
+      - linux-docker-rollback
+      - windows-native-gate
+      - windows-agent-gate
+      - windows-scheduler-rollback
+      - macos-gate
+      - pages-gate
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/release-assets.yml
+    with:
+      release_tag: ${{ github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}

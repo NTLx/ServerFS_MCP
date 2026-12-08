@@ -111,7 +111,23 @@ systemctl status serverfs-status.service --no-pager
 
 ## 通过 ServerFS 发布
 
-选择空闲 workdir slot；此例使用 02，为其他用途保留 01。在所选 Core 的私有 env 文件中：
+对于 v0.28.0 Managed Core，使用 `serverfs instance config-path --instance <id>` 找到已安装的私有 TOML，新增唯一的只读 workdir，并显式关闭可选执行及二进制能力：
+
+```toml
+[[workdirs]]
+alias = "host-status"
+path = "/srv/serverfs-status"
+description = "Approved host status snapshots"
+read_only = true
+allow_hidden = false
+binary_transfer_enabled = false
+agent_mode = "disabled"
+repo_ops_enabled = false
+```
+
+按[配置](../configuration/)流程校验、重启并验证所选 Core。Managed 部署不编辑 env slot。
+
+仅对于旧版 v0.27.0 env-slot 部署，选择空闲 workdir slot（此例使用 02），在所选 Core 的私有 env 文件中：
 
 ```dotenv
 WORKDIR_02_ALIAS=host-status
@@ -125,7 +141,7 @@ WORKDIR_02_AGENT_RUNTIMES=
 WORKDIR_02_REPO_OPS_ENABLED=false
 ```
 
-纯文件 Core 选择禁用 Bridge overlay；若已使用签名 Bridge，此额外纯文件 slot 不得与授权 Bridge 根目录重叠。按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)执行 Core 范围内的部署与配置变更；新增 bind mount 需重建所选 Core，不重启无关 Connector 或 Bridge owner。
+旧版纯文件 Core 选择禁用 Bridge overlay；若已使用签名 Bridge，此额外纯文件 slot 不得与授权 Bridge 根目录重叠。按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)执行 Core 范围内的部署与配置变更；新增 bind mount 需重建所选 Core，不重启无关 Connector 或 Bridge owner。
 
 检查实际暴露目录，包括意外条目和符号链接：
 

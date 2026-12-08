@@ -111,7 +111,23 @@ A user's cron entry can be used instead, not in addition. Timer status alone is 
 
 ## Publish through ServerFS
 
-Choose a free workdir slot; the example uses slot 02, leaving slot 01 available for other purposes. In the selected Core's private env file:
+For a v0.28.0 managed Core, locate its installed private TOML with `serverfs instance config-path --instance <id>`. Add a unique read-only workdir, explicitly disabling optional execution and binary capability:
+
+```toml
+[[workdirs]]
+alias = "host-status"
+path = "/srv/serverfs-status"
+description = "Approved host status snapshots"
+read_only = true
+allow_hidden = false
+binary_transfer_enabled = false
+agent_mode = "disabled"
+repo_ops_enabled = false
+```
+
+Follow [Configuration](../configuration/) to validate, restart and verify the selected Core. Do not edit env slots in a managed deployment.
+
+For legacy v0.27.0 env-slot deployments only, choose a free workdir slot; the example uses slot 02. In the selected Core's private env file:
 
 ```dotenv
 WORKDIR_02_ALIAS=host-status
@@ -125,7 +141,7 @@ WORKDIR_02_AGENT_RUNTIMES=
 WORKDIR_02_REPO_OPS_ENABLED=false
 ```
 
-For a file-only Core, select the disabled Bridge overlay. In a signed Bridge deployment, this extra file-only slot must remain disjoint from the authorized Bridge root. Follow the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for Core-scoped deployment/configuration; adding a bind mount requires recreating the selected Core, not restarting unrelated Connectors or Bridge owners.
+For a legacy file-only Core, select the disabled Bridge overlay. In a signed Bridge deployment, this extra file-only slot must remain disjoint from the authorized Bridge root. Follow the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for Core-scoped deployment/configuration; adding a bind mount requires recreating the selected Core, not restarting unrelated Connectors or Bridge owners.
 
 Verify the exact exposed directory, including unexpected entries and symlinks:
 

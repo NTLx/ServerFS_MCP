@@ -14,16 +14,18 @@ ServerFS runs on Apple Silicon, native arm64, macOS 27.x and local APFS, with th
 | Owned Bridge | A Core needs its own Agent or Repo Ops execution boundary |
 | Shared Bridge | Multiple Cores need an existing owner-managed v2 Bridge; each Core supports 1–16 owner-bound Agent workdirs, with Repo Ops disabled |
 
-File-only and owned Cores support optional OpenAI and Cloudflare Connectors. Shared Cores have no Connector staging interface. An Owned pair defaults to v1 private native socket and policy checks. New Owned instances may explicitly use `owned-stage --agent-protocol v2` for signed per-alias Agent/Repo Ops grants; do not switch an existing instance in place. Shared attachment uses individual signed v2 grants.
+File-only and owned Cores support optional OpenAI and Cloudflare Connectors. Shared Cores have no Connector staging interface. Legacy Owned staging defaults to v1 private native socket and policy checks. Managed Owned staging requires an explicit v1 or signed v2 selection; do not switch an existing instance in place. Shared attachment uses individual signed v2 grants.
 
 ## Deploy
 
-Follow the [complete macOS runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/macos/deployment/macos/README.md) for the exact commands and copyable configuration examples.
+For stable v0.27.0 installations use the [v0.27.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/macos/deployment/macos/README.md). The managed lifecycle below requires matching v0.28.0 artifacts and the [v0.28.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md); it does not implicitly migrate legacy state.
 
-1. From the `macos/` platform root, prepare v0.27.0 Core (and, if needed, Bridge) environments and build a signed template App.
-2. Create a minimal native TOML defining the intended workdirs. For persistent HTTP, prepare a distinct port and a private API Key or OAuth configuration. The Host allowlist must exactly match the configured hostname followed by the loopback authority.
-3. Use the named CLI (`python -m serverfs_mcp.darwin_instance_cli --instance <id>`) to stage the selected mode, then start it explicitly. A Shared Core also requires a verified independent runtime and an owner-issued binding; run its preflight before activation.
+1. From the `macos/` platform root, prepare the version-matched Core (and optional Bridge) environments and build a signed template App in a fresh private location.
+2. Prepare a private native TOML, a distinct loopback port and private HTTP admission input. The Host allowlist must exactly match the configured hostname followed by the loopback authority.
+3. Use the named CLI (`python -m serverfs_mcp.darwin_instance_cli --instance <id>`). For file-only, use `stage --managed-policy`, then `serverfs instance restart --instance <id>`. For Owned, use `owned-stage --managed-owned --agent-protocol v1` or `v2` and the runbook's initial start procedure. For Shared, use the exact owner-issued binding and pinned runtime; managed staging and activation use `--managed-shared`. The new managed Shared Owner installer supports a fixed initial discovery/readiness scope, not general Agent submission; follow the runbook's explicit limits.
 4. Approve the Login Item in System Settings if required. Verify the Core before starting optional Connectors.
+
+For later managed Core policy changes, follow [Configuration](../configuration/): locate the installed TOML using `serverfs instance config-path --instance <id>`, edit locally, then use `instance restart` and `instance status`. Owner-level changes are separate. Do not rerun staging, replace/re-sign the installed App or edit generated grants to apply ordinary policy.
 
 For same-provider additional Connector IDs, predeclare them at file-only/owned staging. OpenAI HTTP uses separate control-plane and static Core bearer files; Tunnel credentials never replace caller authentication.
 
@@ -31,4 +33,4 @@ For same-provider additional Connector IDs, predeclare them at file-only/owned s
 
 Check anonymous denial, authenticated MCP initialization, safe workdir access and any explicitly enabled Agent/Repo Ops tools. A registered job does not prove public reachability. Operate each Connector by its exact identity; check that unrelated components remain running and reinitialize the session after restart.
 
-Stop Connectors before stopping their Core or owned pair. Shared Core operations never manage the owner Bridge. The named staging commands create new instances; use an explicit migration or rollback plan for existing deployments. Release-level acceptance and current limitations are tracked in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md).
+Stop Connectors before stopping their Core or owned pair. Shared Core operations never manage the owner Bridge. The named staging commands create new instances; use an explicit migration or rollback plan for existing deployments. Release-level acceptance and limitations for the managed lifecycle are tracked in the [v0.28.0 checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).

@@ -81,4 +81,4 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 - **Agent 委托：** 原生 Codex、Claude、Qoder 或显式配置的 ACP profile；Provider 原生认证与权限继续有效。见 [Agent Bridge](../agent-bridge/)与 [ACP](../acp/)。
 - **Jev：** 可选建议能力，永远不获得执行或审批权。见 [Jev Advisors](../jev-advisors/)。
 
-策略详见[配置](../configuration/)、[安全](../security/)与 [HTTP 认证](../api-key/)。发布级源码/构建门禁与真实原生、公网验收均单独记录在[发布清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md)中。
+策略详见[配置](../configuration/)、[安全](../security/)与 [HTTP 认证](../api-key/)。发布级源码/构建门禁与真实原生、公网验收均单独记录在[v0.28.0 发布清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md)中。

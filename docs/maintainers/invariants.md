@@ -140,6 +140,12 @@ Agent execution is asynchronous and normalized behind the Bridge contract. Prese
 
 Agent tools talk to the Bridge RPC contract; the MCP package does not import provider SDKs/adapters.
 
+### Private authority publication
+
+- New activation journals, Core grants, Owner installation/scope records, Core bindings, Shared commit/probe markers and migration artifacts are create-only when their target is absent.
+- Replacing a record is permitted only when the prior record was captured and validated as an existing private object under the current serialized manager transaction. The absent-target path must use the platform's native no-replace primitive; if a target appears after the absence check, fail closed and preserve it.
+- Do not use a general replace operation for first publication. Keep staged files in the same private directory, verify the published bytes and retain the existing owner/activation fence. A leftover private temporary file after interruption is recoverable debris, not authority.
+
 ### Human interaction
 
 Approvals and questions remain provider-neutral but human-controlled:

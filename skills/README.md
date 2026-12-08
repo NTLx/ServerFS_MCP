@@ -14,7 +14,7 @@ Select **one Skill for the current objective**. Load another only when the task 
 
 ## Agent loading contract
 
-1. Read the selected SKILL.md. Resolve platform, installed version, exact component and instance identity. These Skills describe v0.27.0. Verify that the installed component and trusted source/artifacts match this version; otherwise stop at diagnosis and resolve the version mismatch before applying operations.
+1. Read the selected SKILL.md. Resolve platform, installed version, exact component and instance identity. These Skills describe v0.28.0. Verify that the installed component and trusted source/artifacts match this version; otherwise stop at diagnosis and resolve the version mismatch before applying operations.
 2. Load only the matching platform reference and relevant authoritative config/schema or runbook section. Repository paths refer to the version-matched checkout, not the Plugin ZIP.
 3. Prefer bounded inspection: status and effective policy first, exact tool schemas and relevant file ranges next. Follow pagination when necessary for correctness; never substitute a search hit for a required full review.
 4. Retain a compact working state: target IDs, scope, desired change, observations, failed checks and next action. Do not repeatedly load historical reports, dump credentials, large logs, raw binary/base64 or unrelated platform procedures.

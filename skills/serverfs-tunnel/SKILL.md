@@ -31,7 +31,7 @@ Linux supplied overlays provide one service per provider per project. macOS name
 
 ## Authoritative sources
 
-Use the [v0.27.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.27.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
+Use the [v0.28.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.28.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.28.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
 Packaged reference links are relative to this Skill; source paths follow the platform-root rule above. Read the relevant runbook section, actual client help and `site/src/content/docs/docs/tunnel-diagnostics.md` for failures; do not assume historical client flags still apply.
 

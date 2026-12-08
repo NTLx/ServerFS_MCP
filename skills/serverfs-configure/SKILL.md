@@ -23,25 +23,25 @@ Do not widen permissions without authorization, reveal credentials, expose priva
 
 ## Procedure
 
-1. Inspect relevant existing entries and inherited defaults; retain the original configuration privately.
-2. Make the smallest guarded edit. Preserve unrelated read-only, hidden, deny and runtime policy.
-3. Keep Repo Ops and Agent separate. Repo Ops needs authorized Bridge IPC, not Agent execution. A Shared Core cannot modify owner grants.
-4. Validate the actual deployment selection before applying. Staged native configurations may be pinned; do not edit private manifests to bypass create-only or integrity guards. Coordinate required grant changes with the owner.
-5. Apply only the authorized component change. Verify before expanding scope.
+1. Identify whether the named Core is already managed or still uses legacy configuration. Do not assume the new lifecycle is available on a legacy instance. For managed instances read `docs/managed-instance-operations.md`; for legacy instances use the version-matched runbook or a separately authorized migration.
+2. On the owning host run `serverfs instance config-path --instance <id>` to locate the authoritative editable policy. Retain the original privately and make the smallest guarded edit. Preserve unrelated read-only, hidden, deny and runtime policy. Do not edit derived grants, bindings, manifests or private deployment metadata.
+3. Keep Repo Ops and Agent separate. Repo Ops needs authorized Bridge IPC, not Agent execution. If a Shared Core change affects owner-backed policy, stop for explicit owner authority; use the separate owner-level workflow only when authorized.
+4. Apply ordinary managed policy with `serverfs instance restart --instance <id>`; optional `serverfs instance validate --instance <id>` is read-only and restart revalidates. Inspect `serverfs instance status --instance <id>` for actual applied state and relevant component readiness. A pending, invalid or failed change is not applied. Do not force restart after an interrupted Shared transaction.
+5. Identity, endpoint/port, caller auth, Connector, installation and credential changes are separate operations. Do not reinstall, re-register, recreate unrelated services or clear task/lease state to apply ordinary policy.
 
 ## Platform branches
 
 | Platform | Read only the applicable source | Key constraint |
 | --- | --- | --- |
-| Linux | `.env.example`, `deployment/linux/README.md` | Slot overrides; supports 1–16 explicitly granted Agent/Repo Ops slots. |
+| Linux | `serverfs.toml.example`, `.env.example`, `deployment/linux/README.md` | Managed policy is TOML; `.env` selects deployment. Mount source/flag changes may recreate only the selected Core using the existing image. Legacy env slots require the documented migration path. |
 | macOS | `serverfs.toml.example`, `deployment/macos/README.md` | Shared Core: 1–16 owner-bound Agent workdirs; no Shared Repo Ops. New Owned v2 supports per-alias Agent/Repo Ops grants; native staging is create-only. |
 | Windows | `serverfs.toml.example`, `deployment/windows/native-operations.md` | Initial helper is create-only; shared grant policy must match owner; supports explicit named runtime/ACP proxy opt-in; use the matching runbook. |
 
-Native TOML uses shared `[defaults]` for file/binary limits; it does not accept Linux slot overrides.
+Native TOML uses shared `[defaults]` for file/binary limits; it does not accept Linux-specific per-workdir slot controls. Use the platform parser and examples for supported fields.
 
 ## Authoritative sources
 
-Use the [v0.27.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.27.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
+Use the [v0.28.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.28.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.28.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
 Resolve source paths using the platform-root convention above, not relative to the Skill archive. Locate matching source and installed CLI/help; open relevant sections only. For unresolved policy semantics, read `site/src/content/docs/docs/configuration.md` and the single applicable capability topic. Avoid historical reports unless investigating a specific regression.
 

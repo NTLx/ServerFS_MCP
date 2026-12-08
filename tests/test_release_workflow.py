@@ -48,9 +48,16 @@ def test_platform_specific_acceptance_drivers_have_one_owner() -> None:
 
 def test_common_distribution_gate_is_independent_of_product_runtime() -> None:
     workflow = text("container.yml")
-    assert on_block("container.yml").count('      - "deployment/native/check_distribution.py"') == 2
+    assert (
+        on_block("container.yml").count(
+            '      - "deployment/native/check_distribution.py"'
+        )
+        == 2
+    )
     assert "python -I -B ../deployment/native/check_distribution.py" in workflow
-    gate = (ROOT / "deployment/native/check_distribution.py").read_text(encoding="utf-8")
+    gate = (ROOT / "deployment/native/check_distribution.py").read_text(
+        encoding="utf-8"
+    )
     assert '"--noconftest"' in gate
     assert "sys.modules[package] = None" in gate
 
@@ -77,10 +84,14 @@ def test_stable_release_is_dispatch_first_not_tag_first() -> None:
 
 def test_release_calls_every_exact_sha_gate_before_tag_creation() -> None:
     release = text("wheel-release.yml")
-    metadata_check = 'deployment/native/release_metadata.py --root . --tag "$RELEASE_TAG"'
+    metadata_check = (
+        'deployment/native/release_metadata.py --root . --tag "$RELEASE_TAG"'
+    )
     assert metadata_check in release
     prepare = release.split("  linux-gate:", 1)[0]
-    assert prepare.index(metadata_check) < prepare.index("git fetch --prune origin main --tags")
+    assert prepare.index(metadata_check) < prepare.index(
+        "git fetch --prune origin main --tags"
+    )
     for workflow in (
         "container.yml",
         "windows-native.yml",
@@ -109,7 +120,9 @@ def test_release_calls_every_exact_sha_gate_before_tag_creation() -> None:
 def test_release_artifacts_are_downstream_of_validated_tag() -> None:
     release = text("wheel-release.yml")
     wheel = release.split("  wheel:", 1)[1].split("  container-release:", 1)[0]
-    container = release.split("  container-release:", 1)[1].split("  verify-publication:", 1)[0]
+    container = release.split("  container-release:", 1)[1].split(
+        "  verify-publication:", 1
+    )[0]
     verify = release.split("  verify-publication:", 1)[1]
     assert "needs: create-tag" in wheel
     assert "release-bundle-$GITHUB_SHA" in wheel
@@ -118,7 +131,7 @@ def test_release_artifacts_are_downstream_of_validated_tag() -> None:
     assert "uv build" not in wheel and "maturin build" not in wheel
     assert "--clobber" not in wheel
     assert '--verify-tag --target "$GITHUB_SHA"' in wheel
-    assert '.assets | any(.name == $name and .digest == $digest' in wheel
+    assert ".assets | any(.name == $name and .digest == $digest" in wheel
     assert "needs: wheel" in container
     assert "release_tag: ${{ inputs.release_tag }}" in container
     assert "- wheel" in verify
@@ -140,8 +153,11 @@ def test_release_bundle_gate_is_shared_by_integration_and_stable() -> None:
     assert 'gh run download "$GITHUB_RUN_ID"' in bundle
     assert '--name "$artifact-$GITHUB_SHA"' in bundle
     for prefix in (
-        "linux-core-wheel", "linux-bridge-wheel",
-        "macos-core-wheel", "macos-bridge-wheel", "windows-agent-wheels",
+        "linux-core-wheel",
+        "linux-bridge-wheel",
+        "macos-core-wheel",
+        "macos-bridge-wheel",
+        "windows-agent-wheels",
     ):
         assert prefix in bundle
     assert 'test "${#wheels[@]}" -eq 7' in bundle
@@ -149,10 +165,35 @@ def test_release_bundle_gate_is_shared_by_integration_and_stable() -> None:
     assert "release-bundle-${{ github.sha }}" in bundle
     assert "sha256sum --strict -c" in bundle
     assert "gh release " not in bundle and "git push" not in bundle
-    for name in ("wheel-release.yml", "integration-candidate.yml"):
-        source = text(name)
-        assert "uses: ./.github/workflows/release-assets.yml" in source
-        assert "needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]" in source
+    stable = text("wheel-release.yml")
+    assert "uses: ./.github/workflows/release-assets.yml" in stable
+    assert (
+        "needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]"
+        in stable
+    )
+
+    candidate = text("integration-candidate.yml")
+    assert "uses: ./.github/workflows/release-assets.yml" in candidate
+    release_assets = candidate.split("  release-assets:", 1)[1]
+    assert (
+        "if: github.ref_name == 'integration/v0.27.0' || "
+        "github.ref_name == 'integration/v0.28.0'"
+    ) in release_assets
+    for gate in (
+        "linux-gate",
+        "linux-systemd-rollback",
+        "linux-docker-rollback",
+        "windows-native-gate",
+        "windows-agent-gate",
+        "windows-scheduler-rollback",
+        "macos-gate",
+        "pages-gate",
+    ):
+        assert f"      - {gate}" in release_assets
+    assert (
+        "release_tag: ${{ github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}"
+        in release_assets
+    )
 
 
 def test_release_gates_are_reusable_without_tag_push_side_effects() -> None:
@@ -177,7 +218,9 @@ def test_release_gates_are_reusable_without_tag_push_side_effects() -> None:
     assert pages.count(side_effect_condition) == 3
 
     release = text("wheel-release.yml")
-    linux_gate = release.split("  linux-gate:", 1)[1].split("  windows-native-gate:", 1)[0]
+    linux_gate = release.split("  linux-gate:", 1)[1].split(
+        "  windows-native-gate:", 1
+    )[0]
     assert "packages: write" in linux_gate
 
     pages_gate = release.split("  pages-gate:", 1)[1].split("  create-tag:", 1)[0]
@@ -228,7 +271,9 @@ def test_linux_ci_and_publication_use_the_same_platform_local_context() -> None:
         assert "context: .\n" not in source
     assert "../deployment/registry/validate.py" in container
     assert "../deployment/native/check_distribution.py" in container
-    gate = (ROOT / "deployment/native/check_distribution.py").read_text(encoding="utf-8")
+    gate = (ROOT / "deployment/native/check_distribution.py").read_text(
+        encoding="utf-8"
+    )
     assert '"tests/test_release_workflow.py"' in gate
 
 
@@ -242,7 +287,9 @@ def test_stable_container_publish_verifies_tag_points_to_candidate_sha() -> None
     assert "$IMAGE_NAME:latest" in publish
 
 
-def test_integration_pr_triggers_validation_without_expanding_push_publication() -> None:
+def test_integration_pr_triggers_validation_without_expanding_push_publication() -> (
+    None
+):
     for workflow, platform in (
         ("container.yml", "linux"),
         ("macos-native.yml", "macos"),
@@ -258,8 +305,12 @@ def test_integration_pr_triggers_validation_without_expanding_push_publication()
             assert f'      - "{platform}/**"\n' in block
             assert '      - "contracts/**"\n' in block
         assert "      - integration/v0.27.0\n" in pr
+        assert "      - integration/v0.28.0\n" in pr
         assert "integration/v0.27.0" not in push
+        assert "integration/v0.28.0" not in push
         assert f"      - feat/v0.27.0-{platform}\n" in push
+        assert "      - feat/v0.28.0-contract\n" in push
+        assert f"      - feat/v0.28.0-{platform}\n" in push
         for other in {"linux", "macos", "windows"} - {platform}:
             assert f'      - "{other}/**"\n' not in triggers
     assert "integration/v0.27.0" not in on_block("wheel-release.yml")
@@ -287,19 +338,27 @@ def test_native_ci_uses_platform_local_paths() -> None:
     assert "path: windows/native/windows/target/wheels/*.whl" in native
     agent = text("windows-agent.yml")
     assert "python ../deployment/native/wheel_release.py version-gate" in agent
-    assert "--platform windows --wheel $native --wheel $product --wheel $bridge" in agent
+    assert (
+        "--platform windows --wheel $native --wheel $product --wheel $bridge" in agent
+    )
     assert "windows/dist/serverfs_mcp-*.whl" in agent
     assert "windows/dist/serverfs_agent_bridge-*.whl" in agent
     assert "tests/test_agent_deployment.py" not in agent
 
 
 def test_platform_wheels_are_retained_with_candidate_sha() -> None:
-    for workflow, platform in (("container.yml", "linux"), ("macos-native.yml", "macos")):
+    for workflow, platform in (
+        ("container.yml", "linux"),
+        ("macos-native.yml", "macos"),
+    ):
         source = text(workflow)
         for component in ("core", "bridge"):
-            assert f"name: {platform}-{component}-wheel-" + "${{ github.sha }}" in source
             assert (
-                "path: ${{ runner.temp }}/" + f"serverfs-{platform}-{component}-wheels/*.whl"
+                f"name: {platform}-{component}-wheel-" + "${{ github.sha }}" in source
+            )
+            assert (
+                "path: ${{ runner.temp }}/"
+                + f"serverfs-{platform}-{component}-wheels/*.whl"
             ) in source
         assert source.count("if-no-files-found: error") >= 2
     assert "name: windows-agent-wheels-${{ github.sha }}" in text("windows-agent.yml")
@@ -310,16 +369,28 @@ def test_platform_ci_runs_frozen_contract_comparison() -> None:
         source = text(workflow)
         triggers = on_block(workflow)
         assert triggers.count('      - "deployment/native/check_mcp_contract.py"') == 2
-        assert triggers.count('      - "docs/diagnostics/v0270-capture-v026-contract.py"') == 2
+        assert (
+            triggers.count('      - "docs/diagnostics/v0270-capture-v026-contract.py"')
+            == 2
+        )
         assert "-I -B ../deployment/native/check_mcp_contract.py .." in source
 
 
 def test_platform_ci_builds_outside_the_repository() -> None:
     for workflow in ("container.yml", "macos-native.yml", "windows-agent.yml"):
         source = text(workflow)
-        assert on_block(workflow).count('      - "deployment/native/platform_isolation.py"') == 2
-        assert source.count("../deployment/native/platform_isolation.py . --online") == 1
-        assert source.count("Verify standalone platform source and installed wheels") == 1
+        assert (
+            on_block(workflow).count(
+                '      - "deployment/native/platform_isolation.py"'
+            )
+            == 2
+        )
+        assert (
+            source.count("../deployment/native/platform_isolation.py . --online") == 1
+        )
+        assert (
+            source.count("Verify standalone platform source and installed wheels") == 1
+        )
 
 
 def test_macos_platform_assertions_do_not_depend_on_unchecked_out_subtree() -> None:
@@ -345,37 +416,98 @@ def test_integration_requires_historical_linux_systemd_rollback() -> None:
     assert 'if [ -n "$conflicts" ]; then' in job
     assert "check_linux_upgrade.py --systemd --online" in job
     assert "check_linux_upgrade.py --persistent-systemd --online" in job
+    assert "Canonical installed Bridge unit lifecycle and stop proof" in job
+    assert 'SERVERFS_MANAGED_CANONICAL_UNIT_ACCEPTANCE: "1"' in job
+    assert "tests/test_linux_managed_canonical_unit_acceptance.py" in job
+    assert 'report="$RUNNER_TEMP/linux-canonical-unit.xml"' in job
+    assert '--junitxml="$report"' in job
+    assert "assert len(cases) == 1" in job
+    assert (
+        'cases[0].get("name") == "test_installed_canonical_template_starts_and_stops_exact_owner"'
+        in job
+    )
+    assert '"failure", "error", "skipped"' in job
     assert "continue-on-error:" not in job
-    driver = (ROOT / "deployment/native/check_linux_upgrade.py").read_text(encoding="utf-8")
+    driver = (ROOT / "deployment/native/check_linux_upgrade.py").read_text(
+        encoding="utf-8"
+    )
     assert "test_actual_release_systemd_upgrade_rollback" in driver
     assert "test_actual_release_persistent_systemd_upgrade_rollback" in driver
     assert '"failure", "error", "skipped"' in driver
     assert "SERVERFS_LINUX_BASELINE_BRIDGE_SOURCE" in driver
+    canonical = (
+        ROOT
+        / "linux/agent_bridge/tests/test_linux_managed_canonical_unit_acceptance.py"
+    ).read_text(encoding="utf-8")
+    assert 'os.environ.get("GITHUB_ACTIONS") != "true"' in canonical
+    assert 'os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"' in canonical
+    assert "install_template(source_template)" in canonical
+    assert "require_inactive_owner(bridge_id)" in canonical
 
 
 def test_integration_requires_historical_linux_docker_core_rollback() -> None:
     gate = text("integration-candidate.yml")
-    job = gate.split("  linux-docker-rollback:\n", 1)[1].split("  windows-native-gate:", 1)[0]
+    job = gate.split("  linux-docker-rollback:\n", 1)[1].split(
+        "  windows-native-gate:", 1
+    )[0]
     assert "runs-on: ubuntu-latest" in job
     assert "fetch-depth: 0" in job and "persist-credentials: false" in job
     assert 'SERVERFS_LINUX_DOCKER_ROLLBACK: "1"' in job
     assert "tests/test_linux_v27_docker_core_rollback.py" in job
-    assert 'cases[0].get("name") == "test_historical_docker_core_upgrade_and_rollback"' in job
+    assert (
+        'cases[0].get("name") == "test_historical_docker_core_upgrade_and_rollback"'
+        in job
+    )
     assert '"failure", "error", "skipped"' in job
     assert "continue-on-error:" not in job
     fixture = (ROOT / "linux/tests/test_linux_v27_docker_core_rollback.py").read_text(
         encoding="utf-8"
     )
     assert 'os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"' in fixture
-    assert 'enumerate((0, 1, 0))' in fixture
+    assert "enumerate((0, 1, 0))" in fixture
     assert '"--no-build", "--pull", "never"' in fixture or '"--no-build",\n' in fixture
     assert 'inspect["Image"] == images[index]' in fixture
     assert "LINUX_HISTORICAL_DOCKER_CORE_ROLLBACK_PASS" in fixture
 
 
+def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image() -> (
+    None
+):
+    gate = text("integration-candidate.yml")
+    job = gate.split("  linux-docker-rollback:\n", 1)[1].split(
+        "  windows-native-gate:", 1
+    )[0]
+    assert "working-directory: linux/agent_bridge" in job
+    assert 'test "$RUNNER_ENVIRONMENT" = github-hosted' in job
+    assert "systemctl --user show --property=Version" in job
+    fixture = (ROOT / "linux/tests/test_linux_v27_docker_core_rollback.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'for mode in ("owned", "shared"):' in fixture
+    assert "fixture_root, patch, mode, images[1], overlay=False," in " ".join(
+        fixture.split()
+    )
+    assert "SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS" in fixture
+    assert fixture.index("exercise_fresh_bridge_topology(") < fixture.index(
+        "enumerate((0, 1, 0))"
+    )
+    native = (ROOT / "linux/tests/test_linux_fresh_owned_native.py").read_text(
+        encoding="utf-8"
+    )
+    assert "if not overlay:" in native
+    assert 'os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"' in native
+    assert "assert original_image == base" in native
+    assert (
+        'assert all(record["Image"] == image for record in native.values())' in native
+    )
+    assert 'if overlay and docker("image", "ls", "-q", tag):' in native
+
+
 def test_integration_requires_historical_windows_scheduler_rollback() -> None:
     gate = text("integration-candidate.yml")
-    job = gate.split("  windows-scheduler-rollback:\n", 1)[1].split("  macos-gate:", 1)[0]
+    job = gate.split("  windows-scheduler-rollback:\n", 1)[1].split("  macos-gate:", 1)[
+        0
+    ]
     assert "runs-on: windows-latest" in job
     assert "fetch-depth: 0" in job and "persist-credentials: false" in job
     assert 'SERVERFS_WINDOWS_SCHEDULER_ROLLBACK: "1"' in job
@@ -384,14 +516,33 @@ def test_integration_requires_historical_windows_scheduler_rollback() -> None:
     assert "tests/test_windows_v27_scheduler_hosted_identity.py" in job
     assert "actual rollback NOT EXECUTED" in job
     assert "Separate ordinary-user native evidence required for release." in job
-    assert "$cases[0].GetAttribute(\"name\") -ne $case" in job
+    assert '$cases[0].GetAttribute("name") -ne $case' in job
     assert 'SelectSingleNode("failure|error|skipped")' in job
+    crash = job.split(
+        "# The same private-owner requirement applies to the Shared journals.", 1
+    )[1]
+    assert 'if ($sid.EndsWith("-500"))' in crash
+    assert "Shared journal crash acceptance NOT EXECUTED" in crash
+    assert (
+        "Separate ordinary-user same-candidate evidence required for release." in crash
+    )
+    assert "tests/test_shared_commit_crash.py tests/test_shared_commit_gate.py" in crash
+    assert '"windows-shared-crash.xml"' in crash
+    assert "$crashCases.Count -ne 4" in crash
+    assert '@("alpha", "beta", "owner", "none")' in crash
+    assert "Compare-Object $expected $actual" in crash
+    assert (
+        'SelectSingleNode("//testcase/failure|//testcase/error|//testcase/skipped")'
+        in crash
+    )
     assert "continue-on-error:" not in job
     fixture = (
         ROOT / "windows/tests/test_windows_v27_scheduler_core_rollback.py"
     ).read_text(encoding="utf-8")
     assert 'os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"' in fixture
-    assert "for index, release in enumerate((baseline, candidate, baseline)):" in fixture
+    assert (
+        "for index, release in enumerate((baseline, candidate, baseline)):" in fixture
+    )
     assert 'scheduler.uninstall(manifest)["registered"] is False' in fixture
     assert "GetInstances(0)" in fixture and "InstanceGuid" in fixture
     assert "LastRunTime" not in fixture
@@ -407,7 +558,10 @@ def test_integration_requires_historical_windows_scheduler_rollback() -> None:
 
 def test_exact_integration_sha_gate_is_validation_only() -> None:
     gate = text("integration-candidate.yml")
-    assert "  push:\n    branches:\n      - integration/v0.27.0\n" in gate
+    assert (
+        "  push:\n    branches:\n      - integration/v0.27.0\n"
+        "      - integration/v0.28.0\n"
+    ) in gate
     assert "workflow_dispatch:" in gate
     assert "paths:" not in gate and "paths-ignore:" not in gate
     for workflow in (
@@ -422,7 +576,9 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
     assert "container-publish.yml" not in gate and "wheel-release.yml" not in gate
     container = text("container.yml")
     publish = container.split("  publish:", 1)[1]
-    assert "if: github.event_name == 'push' && github.ref == 'refs/heads/main'" in publish
+    assert (
+        "if: github.event_name == 'push' && github.ref == 'refs/heads/main'" in publish
+    )
     check = container.split("  container-check:", 1)[1].split("  publish:", 1)[0]
     assert "\n    if:" not in check
     pages = text("pages.yml")
@@ -436,7 +592,9 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
     assert (
         pages.count(
             "if: github.event_name == 'pull_request' || "
-            "(github.event_name == 'push' && github.ref == 'refs/heads/integration/v0.27.0')"
+            "(github.event_name == 'push' && "
+            "(github.ref == 'refs/heads/integration/v0.27.0' || "
+            "github.ref == 'refs/heads/integration/v0.28.0'))"
         )
         == 2
     )

@@ -1,8 +1,8 @@
 # ServerFS MCP v0.28.0 — Configuration & Deployment Decoupling
 
-> Status: **APPROVED DESIGN / DEVELOPMENT PLAN — IMPLEMENTATION NOT STARTED / NOT RELEASE-AUTHORIZED** (2026-12-02). The maintainer approved the configuration/deployment decoupling design and requested this plan, Linux-led repository-wide work, direct ChatGPT authorship and parallel native platform development. Detailed interfaces below are development targets, not existing capabilities or acceptance evidence.
+> Status: **CONTRACT FROZEN / SELECTED FRESH AND MIGRATION NATIVE ACCEPTANCE / GATES B AND C OPEN / NOT RELEASE-AUTHORIZED** (2026-12-08). Gate A is complete. Selected native migration and fresh lifecycle acceptance passes on all three platforms for the recorded topologies. Fresh macOS managed Owned v1 and released-v1 migration (live released Owner/stopped released Core to candidate runtimes, retaining the signed released App) pass. The old full-pair startup and signed App replacement EX_CONFIG remain separate unresolved observations; do not infer their internal cause. macOS Shared normal restart and all three journal crash boundaries have positive native evidence, with an earlier intermittent Core-only refusal still unexplained. Windows Owned and Shared dual dummy Connector lifecycle acceptance pass. All three platforms' recursive Python format/lint gates passed. Final independent Core/Bridge source repeats pass across all three platforms (11927 passed, 515 skipped, zero failures); misplaced macOS Core-only socket namespace tests were moved unchanged to Core. Fresh macOS managed Owned v2 native repeat passes. Root workflow regressions pass (25). Local Pages build blocked by native Astro compiler SIGILL, exact hosted Pages gate required. Main push auto-deploys Pages before tag creation; resolve publication sequencing before main merge. Real provider/public ingress, canonical Linux installed unit, ordinary-user same-candidate Windows and exact integrated SHA gates remain open. Detailed interfaces below remain binding targets; evidence is recorded in the [release checklist](../v0.28.0-release-checklist.md) and [ledger](../releases/v0.28.0-evidence.md).
 >
-> Release baseline: GitHub `main` and `v0.27.0` tag both resolve to `666cc04e015ae2cca908cfbf1a6008fbda046d17` (verified when drafting). VPS checkout was clean `integration/v0.27.0` at `28ddfb47fa96f55a10bdde6180730f0dac651bff`, not the release baseline. The plan was initially written there as an untracked file, then preserved during the verified switch to local `feat/v0.28.0-contract` at the release commit. Do not develop on the old integration branch. Recheck all host checkouts and remote state first. No installed version, test result or native acceptance is implied by source inspection.
+> Release baseline: GitHub `main` and `v0.27.0` tag use the published baseline `666cc04e015ae2cca908cfbf1a6008fbda046d17`. Frozen common contract `c1ac26ba2f86ea286beb5b0556c20ee9668d7678` is the common platform-branch base. On 2026-12-08 the maintainer requested continuation into the scoped development commits, pushes and integration CI; Linux Core/Bridge and Windows Core/Bridge commits have been created, Windows pushed and remote path scope verified. The exact integration SHA and subsequent CI results must be recorded separately. No main merge, stable tag/publication or production deployment is authorized by this continuation.
 >
 > Binding constraints: [AGENTS.md](../../AGENTS.md), [invariants](../maintainers/invariants.md), [workflow](../maintainers/workflow.md), [platform independence ADR](../architecture/v0.27.0-platform-independence.md), [v0.27.0 release notes](../releases/v0.27.0.md), [release checklist](../v0.27.0-release-checklist.md), [approved scope](../../contracts/v0.27.0/release-scope-review.md). These links target the release baseline, not necessarily the older VPS checkout. Preserve historical release evidence.
 
@@ -13,6 +13,8 @@
 A local trusted administrator edits the instance's authoritative policy file and invokes one supported instance restart. ServerFS validates, derives internal policies, reconciles only affected components, and verifies actual readiness and effective revision. No manual grant/digest synchronization, repeated initial provisioning, runtime installation, credential regeneration or whole-project redeployment for ordinary policy changes.
 
 This is a third independent architectural axis: v0.25.0 separated component lifecycles; v0.27.0 separated platform implementations; v0.28.0 separates installation, administrator configuration and runtime state. One product and release, three independently implemented native projects. No new shared runtime implementation.
+
+**Native-first implementation rule (maintainer clarification, 2026-12-03):** Prefer the host's existing service manager, process containment, IPC, filesystem permissions and atomic file operations over application-level substitutes. Reuse existing platform-specific rendering and lifecycle code. Simplicity and efficiency are consequences of choosing native mechanisms, not reasons to remove required behavior or safety. Apply this rule to the entire design, implementation, test strategy and deployment workflow; add another abstraction or persistent record only when an observable requirement cannot be met by the existing native mechanisms.
 
 | ID | Mandatory P0 deliverable | Owner/workspace |
 | --- | --- | --- |
@@ -79,7 +81,7 @@ The supported path is edit + restart. Validate is optional; restart runs mandato
 
 Validate against the effective diff, not raw text: metadata-only changes must not unnecessarily restart Bridge. Native permissions/TCC grants and installed provider availability remain prerequisites. No-op restart may use a normal scoped restart; never rebuild or rotate identities merely because text changed. Preserve existing workdir/owner/grant limits; increasing them needs separate justification. Rename/rebind is identity-sensitive; old task authority never follows alias alone.
 
-**Gate A:** ADR, contract, representative valid/invalid policy fixtures and acceptance matrix reviewed by ChatGPT; exact base and platform ownership recorded. No production implementation before contract freeze. No new shared runtime source.
+**Gate A: COMPLETE — local contract freeze (2026-12-02).** ADR, configuration lifecycle contract, representative valid/invalid fixtures and acceptance vectors were reviewed and committed together at `c1ac26ba`. VPS, WorkPC and Mac platform branches were subsequently verified at that exact base. ChatGPT has reviewed the committed contract and found no blocking ambiguity in the change classes, authorization boundary, restart transaction or refusal semantics. Remote tracking status was checked on WorkPC and Mac; VPS has no upstream configured. This is a local design freeze, not a release authorization. No new shared runtime source.
 
 ## 4. P0-02/P0-03 — independent platform tracks after Gate A
 
@@ -178,28 +180,196 @@ Repository-wide coordination is based on Linux/VPS workdir ServerFS: public ADR/
 | Windows | feat/v0.28.0-windows | windows/** | WorkPC |
 | Integration | integration/v0.28.0 | reviewed branch merges + common release work | VPS |
 
-Names are proposed; inspect remote/local refs and outstanding work before creating branches. Start from one verified release/main base; freeze and distribute contract commit before platform implementation. Linux common work and Linux native track need isolated checkout/worktree or serialized changes to avoid branch collisions; do not switch a dirty checkout or overwrite another track. Local contract branch preparation is complete; no commit or push has occurred. Commit, push, PR merge, tag, publish and deployment require explicit authorization per AGENTS.md; prior version approval is not blanket authority.
+Branch names are now established: `feat/v0.28.0-linux` (VPS), `feat/v0.28.0-windows` (WorkPC), and `feat/v0.28.0-macos` (Mac). All three were verified at the frozen contract base `c1ac26ba`. VPS has no upstream configured; WorkPC and Mac track their matching `origin/feat/v0.28.0-*` refs with no reported ahead/behind at the last status check. Each worktree contains local, unstaged implementation changes; do not switch, reset, overwrite or merge a dirty checkout. Keep platform implementations in their native worktrees. Commit, push, PR merge, tag, publish and deployment require explicit authorization per AGENTS.md; prior version approval is not blanket authority.
 
 **Authorship and execution:** ChatGPT personally designs, reads actual sources, writes every source/test/script/document change, reviews diffs and decides acceptance. Prefer direct ServerFS deterministic file/Repo Ops tools and GitHub read tools; use local native execution for analysis when appropriate. Host Agents may only execute exact ChatGPT-authored commands that cannot be executed via available deterministic interfaces (Git/worktree, tests/builds, native service probes); no source/test/doc generation, fixes, refactors, design decisions or autonomous implementation. For necessary generated artifacts, use an explicitly reviewed deterministic generator, not Agent authorship. Require scoped commands, no unrelated mutations, exact output/exit code and inspect resulting state/diff; if verification fails, ChatGPT diagnoses and writes the correction. Never delegate reasoning or use Agent as a generic shell bypass. Do not call an Agent when direct MCP operations suffice.
 
 **Parallel cadence:** after Gate A, progress each reachable native track independently; batch direct read/edit/review calls and run platform-native verification concurrently where interfaces allow. Share only contract/evidence. If one host is unavailable, continue others and keep its gate blocked. Report at meaningful milestones or material blockers, not after every edit; record durable task status/evidence to resume safely across chats. No simulated background work or fabricated command output.
 
 **Phase order and checkpoints:**
-- A0: verify refs and host reachability; preserve this plan when moving to new branch. Status: VPS contract branch aligned and all three hosts reachable; macOS/Windows source status inspected; native development branches pending distribution of the frozen contract commit.
-- A1: freeze contract/ADR, security/change matrix, fixtures and ownership; Gate A. Status: authored and locally reviewed; commit/distribution and final branch alignment pending authorization.
-- B1: parallel file-only policy/restart vertical slices L1-L2/M1/W1; deterministic tests and real restart proof. Status: pending.
-- B2: parallel Owned/Shared lifecycle and revocation/state safety L3/M2/W2; task/fault/negative proof. Status: pending.
-- B3: native lifecycle/ingress, migration and real acceptance L4/M3-M4/W3-W4; Gate B per platform. Status: pending.
-- C1: integrate and review, update current documentation/Skills/site and release artifacts, same-SHA gates; Gate C. Status: pending.
-- D1: explicit release/deployment authorization, publication and separate production verification; Gate D. Status: pending.
+- A0: **complete**. Release baseline and local refs checked; VPS, WorkPC and Mac branches verified at the same contract base. Mac ServerFS connectivity is intermittent and must be rechecked before each native operation.
+- A1: **complete locally**. ADR, contract, security/change matrix, fixtures and vectors reviewed and committed at `c1ac26ba`; platform branches aligned to that commit. No release authorization implied.
+- B1: **in progress**. Mutable policy and Core restart slices exist in the local platform worktrees. Linux targeted operator/activation suite: 75 passed. Windows first Core-focused suite: 145 passed before the latest transaction-lock/status hardening; expanded regression is running. Mac native baseline suite is running. None is a full platform acceptance.
+- B2: **in progress / incomplete**. Linux Shared attachment/operator path and Windows managed Shared Core binding/restart path are being implemented. Shared Owner activation/update orchestration is not yet wired end-to-end; keep managed Shared provisioning entrypoints gated. macOS still needs mutable Shared manifest and Core-only restart integration.
+- B3: pending native lifecycle/ingress, migration and real acceptance L4/M3-M4/W3-W4; Gate B per platform.
+- C1: pending integration/review, current documentation/Skills/site and release artifacts, same-SHA gates; Gate C.
+- D1: pending explicit release/deployment authorization, publication and separate production verification; Gate D.
 
 Each checkpoint must record exact SHA, changed files, executed checks/results, unresolved risk, next action and whether authorization is needed. Maintain a concise versioned evidence ledger under docs/releases/ once implementation begins; do not prepopulate PASS. Stop and diagnose after repeated equivalent failure rather than random edits. Keep all changes surgical, native-first and reproducible.
 
-## 10. Immediate next action
+## 10. Current implementation checkpoint
 
-### 2026-12-02 A0/A1 checkpoint
+### 2026-12-03 — contract aligned; Shared Core vertical slices under verification
 
-- GitHub main and release tag baseline: `666cc04e015ae2cca908cfbf1a6008fbda046d17`. VPS direct Repo Ops verified switch from `integration/v0.27.0` (`28ddfb47...`) to local `feat/v0.28.0-contract` at that release commit, no upstream. Git-only command output reported identical SHA-256 for this plan before/after switch (`a6b8cb8816a804a4fcd54351d1fcbe5344b843726420984d10c407c0cc1b8535` before subsequent intentional checkpoint edits).
-- macOS: Git-only read-only probe reported clean `integration/v0.27.0`, HEAD `69b090d834d4039cdbe14ca257880dccda608a45`, release commit available locally, two existing detached scratchpad worktrees; preserve them. Windows: MCP connectivity recovered; direct Repo Ops verified clean `integration/v0.27.0` at release commit. No native branch switched yet.
-- A1 artifacts: [ADR](../architecture/v0.28.0-configuration-deployment-decoupling.md), [contract](../../contracts/v0.28.0/configuration-lifecycle.md), [vectors](../../contracts/v0.28.0/configuration-lifecycle-vectors.json). Directly authored by ChatGPT; read-back verified, JSON parsed and 17 unique C01-C17 IDs confirmed; no product tests or native acceptance run. Host Agents only executed scoped Git commands; no code/doc authorship.
-- Next: obtain explicit commit/push authorization for common contract baseline, review final diff and publish it on the new contract branch. Align three platform branches to the same contract commit without discarding existing work. Start B1 in parallel, do not wait for Linux implementation. No production instance changes, tag, release or deployment.
+- **Common baseline:** contract commit `c1ac26ba`; Linux, Windows and macOS platform branches all checked out at that exact SHA. The release baseline remains `666cc04e015ae2cca908cfbf1a6008fbda046d17`. No platform implementation commit, merge, push, tag or deployment was performed in this continuation.
+- **Linux:** `LinuxOperator` now refuses a Shared attachment with no enabled Agent/Repo Ops capability using the stable `OWNER_AUTH_REQUIRED` refusal, and uses the read-only Shared owner inspection path for exact attachment/generation proof. Focused Ruff + pytest: **75 passed**. Managed Core mount planning still refuses binary transfer; this is an explicit open P0 compatibility gap, not a feature silently declared supported.
+- **Windows:** internal managed Shared Core manifest binding, pinned Bridge ID, generation-bound owner admission, Core-only activation/restart, and fail-closed status checks are implemented in the local worktree. The provisioning CLI's `--managed-shared` entrypoint remains deliberately gated: the full Shared Owner activation/update lifecycle is not yet wired. The earlier focused suite passed 145 tests; generation-transaction and owner-lock regression tests were then added, and the expanded root/Bridge regression suite is pending. Root lint/format, Bridge lint/format and native Rust format checks now pass.
+- **macOS:** `feat/v0.28.0-macos` is aligned to `c1ac26ba`; read-only Git audit found 33 modified and 25 untracked files, no staged changes, and no local/remote divergence at last status check. Existing Owned lifecycle and Shared-v2 binding/owner-state work is present in the local worktree. Focused baseline Ruff/pytest is running. Managed Shared mutable policy and Core-only restart are not yet implemented.
+- **Shared Owner boundary:** Shared Core must never stop/restart or mutate its owner. Core-only restart must lock/revalidate the owner activation generation and prove the owner process/binding is unchanged. Owner-authorized scope changes must be coordinated by the owner across the affected attachment set. Until this is implemented and tested end-to-end on a platform, its managed Shared provisioning/activation entrypoint stays hidden.
+- **Current next actions:** finish the Windows expanded regression and verify the new generation/lock tests; finish Mac baseline tests and implement its native Shared Core-only lifecycle; investigate Linux binary-ingress/mount parity; then implement and test Shared Owner activation/reconciliation before enabling any managed Shared provisioning CLI. Run full platform suites and native disposable-instance acceptance only after the relevant vertical slices pass.
+- **Safety/authorization:** all implementation changes remain local and uncommitted. No production services, live connectors, installed versions, release tags or remote branches were changed. Commit/push/PR/release/deployment remain gated by explicit authorization.
+
+## 11. Linux Shared Owner — cross-invocation stop proof and recovery acceptance (2026-12-04)
+
+**Decision for the next development slice, not an implemented or accepted feature.** Keep `serverfs owner validate --bridge-id ID` read-only. Do not expose or invoke a production restart/recover operation. Windows approval and macOS endpoint/registration blockers remain independent; do not resubmit or approve their tasks.
+
+### 11.1 Problem and scope
+
+`linux_managed_owner_process.py` currently captures a running systemd invocation, main PID, live pidfd and cgroup-v2 path/device/inode; `require_owner_stopped` verifies that exact process exit and the empty or removed cgroup. `publish_stopped_shared_update` requires this live evidence. The existing `[shared-update]` Docker/systemd fixture preserves it in one Python ExitStack across failure and recovery. A subsequent independent manager cannot inherit that pidfd. A failed activation journal, no socket, PID 0, absent /proc entry or successful stop exit code alone does not establish historical quiescence. The existing installed template has Restart=on-failure; also prove no queued/automatic activation.
+
+First supported slice: same boot, same trusted user systemd manager, named installed fixed Shared topology with unchanged installation/endpoint and already-supported providers; the failed transaction's complete prepared artifacts are coherent and every affected Core and Owner was fenced and demonstrably stopped. No attach/detach, root replacement, widening, mixed/partial publication repair, lost stop-proof reconstruction, boot or manager replacement recovery in this slice. Refuse those cases without making them worse. A never-admitted candidate is not an old running Owner, and a committed dormant Owner is not an interrupted active Owner.
+
+### 11.2 Selected mechanism — durable stop receipt, not a serialized pidfd
+
+Retain the existing one-shot native manager and activation journals. Add at most one manager-private versioned stop-proof record per named Owner (proposed `bridge/state/recovery-stop.json`); no central manager, service keeper, new daemon, remote operation, or protocol changes. Only the local trusted coordinator may publish it after real native proof. A missing, invalid or consumed receipt means NOT_VERIFIED; do not infer stop from the activation phase. Do not persist an fd integer or treat a new pidfd opened for a recorded numeric PID as evidence for the old process.
+
+A receipt is an attestation of an observation already made, not a capability or proof of current state by itself. Its validity depends on the installation's existing trusted-control-plane assumptions; it cannot resist arbitrary writes by unrestricted same-UID code. Require the existing provider containment proof separately. Do not add a signing secret accessible to the same principal merely to claim stronger isolation.
+
+Minimum receipt contents (private, bounded, strict schema; final field names follow native implementation review):
+- Owner installation/Bridge ID, state-directory and installed service/interpreter identity, host boot ID, user identity and native user-manager incarnation (verify a stable native identity across independent invocations; do not use just the manager PID). Exact unit identity and pinned effective registration, including template, executable, config and relevant stop/restart/delegation settings.
+- Failed transaction ID, actual last admitted Owner generation and captured invocation ID, observed main PID for diagnostics only, old cgroup native identity, and the fact that same-process pidfd exit plus recursive cgroup quiescence was verified. Track all possible start attempts within the transaction: the receipt may cover the final stopped invocation only if all earlier invocations were proved stopped before any subsequent start, and no attempted startup has unknown identity or exit.
+- Final post-stop native snapshot: loaded exact unit, inactive/dead, MainPID=ControlPID=0, no unit job, no pending automatic activation, same old cgroup absent or same identity recursively empty, endpoint absent; retain available native invocation and monotonic state/exec timestamps as continuity checks. A missing/replaced/unobservable registration or ambiguous continuity (including cleared native history) refuses initial-slice recovery.
+- Complete independently discovered affected Core set and installation IDs, exact stopped container identities, failed Owner/Core journal revisions/transactions, and fingerprints of the coherent prepared private config, Owner Ledger, grants, bindings and Core derived/Compose records. Distinguish prepared and last actually admitted generations. Do not bind administrator TOML to the old receipt as an immutable policy; freshly capture/validate current requests at recovery.
+- Private evidence only; no raw secrets, provider data, private roots, process arguments or credential-derived fingerprints in public status/logs. Use existing secure directory/file readers, strict duplicate-field/size/type checks, 0600 single-link file, same-directory atomic replace and file + parent fsync; verify readback. Keep locks and guard files intact. Do not use log/journalctl history as the sole proof.
+
+### 11.3 Ordering and acceptance invariants
+
+1. **Before a transition:** independently pin all installed affected Cores and the Owner. Revalidate under the existing stable Core-ID lock order then Owner lock. Capture current policy, native identities, task/lease/guard state and stop evidence; an invalid preflight must not disrupt the running topology. Durably invalidate any prior stop receipt before any new activation mutation or authorization that might permit a start. Failure to persist invalidation refuses the operation.
+2. **Fence and stop:** write the complete blocked/failed admission state, stop only the pinned Cores and Owner, capture the exact running invocation before each stop (including a newly attempted generation). Require live pidfd exit, exact cgroup absent or recursively empty, native stopped state and endpoint absence. Confirm each Core container is stopped (not restarting) with matching install/container identity and no replacement. Hold/recheck relevant leases and durable task/approval/recovery guards. Provider escape/unknown process identity is a blocker, not resolved by cgroup proof. Do not remove sockets, clear locks, change unit policies or kill by numeric PID to manufacture evidence.
+3. **Receipt publication on failed transaction:** only after all affected journals durably record the same failed transaction, all relevant processes are stopped, all prepared records agree and all stop/idle proofs still hold under locks, atomically publish the receipt. If a start may have occurred after the last verified stop, a stop failed, publication is partial, or any record cannot be proved, leave receipt missing/invalid. Crash before atomic receipt publication is intentionally nonrecoverable by this first slice. A crash after rename but before the writer's final fsync/return is different: on the same boot a complete visible record may be independently revalidated, but cannot prove the prior writer returned from fsync. A future mutation must durably establish/invalidate that record under locks before authorization. Missing, torn or unverifiable records refuse; reboot is out of scope. A writer reporting fsync failure must not report a completed receipt or continue activation.
+4. **Independent recovery preflight:** a new process opens all original private records and locks anew, with no inherited pidfd, Python object or supervisor. Require exact failed transaction + coherent artifact fingerprints, same boot/manager/registration, stable post-stop systemd snapshot, no queued job, same cgroup absence/identity and emptiness, no socket, exact stopped Core set/containers, and renewed lease/task/provider safety. Recheck native and record identities before returning an admissible decision and again at the mutation boundary. A receipt alone, even if syntactically valid, is insufficient. No action on unknown, changed, busy or unsupported state; use existing redacted refusal categories (NOT_VERIFIED, OWNER_AUTH_REQUIRED, UNSAFE_TASK_STATE, BUSY, CONFIG_CHANGED as applicable).
+5. **Future recovery transaction (not exposed now):** consume/invalidate the receipt durably under all locks before a new generation can be authorized. Recapture administrator inputs, require no authority widening and coherent previous state, generate a new transaction and generation, and retain existing credential/task ownership/lease/guard identities. Never authorize either failed or superseded generation. Verify all authenticated Core HTTP and signed IPC behavior, exact mount/permission changes and peer/independent Owner isolation before committing applied state. A new failure needs newly established stop proof, never the consumed receipt. Core-only operations cannot mint or consume an Owner receipt.
+
+The first-slice refusal on native unit garbage collection, reboot, user-manager replacement or partial publication is intentional. It trades availability for a narrow proof. In particular, systemd can unload inactive units and reset observable history: test whether the installed template retains enough evidence after the original manager exits and a realistic delay, without a live helper or test-only hold. If not, do not ship this slice as ordinary restart recovery; revisit whether durable stop proof + strictly verified no intervening admission can safely allow the unloaded-unit case. Do not silently weaken continuity checks or change unit retention policy to make a test pass.
+
+### 11.4 Acceptance matrix (all planned; no new PASS)
+
+| ID | Evidence or injected counterexample | Required observable result |
+| --- | --- | --- |
+| R01 | Real named synthetic service, child in new POSIX session but same cgroup; A holds real pidfds, fences, stops, verifies, persists receipt, exits; B starts independently with close_fds and no inherited evidence | B can independently verify receipt and native stopped topology; child exit independently observed by test harness; both journals remain failed until separately authorized fresh activation. |
+| R02 | Stop returns success but old pidfd not exited; main dead but cgroup populated by descendant | No receipt; refuse; no grant/derived publication. |
+| R03 | A is killed before stop, during stop, after native proof before receipt rename, or around write/rename/fsync | B refuses missing/torn/unverifiable evidence even with inactive unit/socket absent. If the complete atomically published record is visible on the same boot, B independently revalidates it as R04; it does not infer that A completed fsync. No automatic stop or restart. |
+| R04 | A exits after receipt rename, before or after fsync/normal return | B verifies complete visible receipt without memory/FD handoff; receipt valid only with all remaining conditions. Future consumption must be durably recorded before authorization. |
+| R05 | Receipt missing, malformed, duplicated fields, oversized, wrong mode/owner/link, replaced parent, wrong Owner/transaction/generation/Core set or artifact fingerprints; replay consumed receipt | Refuse without creating/repairing/deleting authority records; preserve guards. |
+| R06 | Old numeric PID reused by unrelated process; cgroup inode replaced or populated, redirected/missing ancestor, native unit identity differs | PID reuse never authenticates old exit or targets unrelated process; reject changed/ambiguous cgroup or registration; positive receipt is not dependent on old numeric PID remaining unused. |
+| R07 | Same unit started again after stop, restart job pending, auto-restart backoff, unit state changes during capture; boot/user-manager incarnation changes; history cleared by unload/reload | Refuse stale/ambiguous receipt or unstable observation; no change to production systemd manager. |
+| R08 | Crash after receipt invalidation and before publish/authorize, during each partial artifact publication, during Owner startup, after first Core starts, or mid-commit | No old receipt authorizes recovery; mixed/incomplete records cannot be admitted by this recovery verifier. Only a subsequent complete stop proof can produce a new valid receipt. Independently test actual admission fencing at each crash point (see R12). |
+| R09 | Lease held by separate process; active/recovery guard, unsafe durable task/approval/session state, escaped or unsupported provider | Refuse regardless of native stop receipt; never clear task state or guards. |
+| R10 | Missing/additional/foreign Core, running/restarting/replaced stopped container, changed image/mount/endpoint, pending config changed during verification, conflicting Core-only manager | Refuse or report busy/config changed; no unrelated service changes. |
+| R11 | Real fixed two-Core topology failed after readiness, complete stop proof; independent B verifies then fixture-only future recovery | Fresh generation, old/failed generation signed requests denied, peer binding/credential identity retained, permission narrowing effective, independent Owner/Connector unchanged; all fixture cleanup verified. |
+| R12 | Partial commit leaves some applied journals, or failure cleanup cannot prove stop for a newly attempted Owner | No admissible receipt; no stale process authorization via recovery; report unresolved state, not applied. Linux apply_shared_activation commits Owner first, then individual Cores; do not assume all already-applied journals are fenced on hard process death. Native crash-admission behavior at this boundary is a separate mandatory gate before exposing a mutation entry; fix the actual invariant if it fails, not the test. |
+
+### 11.5 Isolation and execution sequence
+
+- Stage 1: pure schema/state-machine and fault injection tests, no native operations. Include every receipt publication/invalidation boundary and concurrent lock/refusal case. Exercise separate OS processes, not only exception simulation; check byte-for-byte unmodified journals/grants/state on rejected read-only verification.
+- Stage 2: opt-in native process proof with an explicit random fixture unit, private temporary state, synthetic non-provider child (including new session), same host UID; harness A/B are fresh interpreters with closed inherited descriptors, only private fixture files passed. Fixture parent may hold child pidfds solely as an independent ground-truth observer, not share them with B. Use actual systemd/cgroup/pidfd, not mocks for positive proof. Use a pinned fixture registration and test actual installed-template-like behavior after normal unit GC delay. Do not touch the production unit template, restart the shared user manager, reboot host or deliberately escape a process into a production cgroup; use mocks for those negatives here and a disposable VM/host for native boot/manager/escape coverage if separately authorized. If native identity/history cannot be captured reliably, report the blocker; no substitute PASS.
+- Stage 3: extend existing opt-in `test_linux_managed_joint_acceptance.py` with fresh A/B processes and a separately pinned synthetic Owner service, two real HTTP Core containers, independent Owner and unrelated fixture witness. Reuse the local pinned image, unique IDs and private HOME; no new images pulled, production units/containers modified, permission expansion, or production restart/recover. Only fixture-only internal transaction callbacks may exercise recovery after Stage 1/2 pass and explicit scope remains satisfied. Verify before/after native identities, journals, grant behavior, task/lease artifacts, all cleanup. Record exact exit codes and test counts, distinguish skipped/mocked scenarios from native acceptance.
+- Stop criterion for this design checkpoint: approved-scope acceptance conditions, negatives and test topology recorded; no implementation or test PASS claimed here. Next implementation must prove the receipt writer/consumer and actual native continuity feasibility before exposing any mutation entry. Preserve the existing formal read-only validate command; no production restart/recover and no Git commit/push/release. Full per-platform and same-SHA release gates remain separate.
+
+### 11.6 Native systemd evidence review (2026-12-04)
+
+Official D-Bus documentation confirms that the Manager interface exposes
+`UserspaceTimestampMonotonic`, `NJobs`, `NInstalledJobs`, `NFailedJobs`
+and `ListJobs`. The Unit interface exposes the current `Job`, `InvocationID`,
+`CollectMode`, `NeedDaemonReload`, `FragmentPath` and `DropInPaths`; the
+Service interface exposes `NRestarts`, `ExecMainStartTimestampMonotonic`,
+`ExecMainExitTimestampMonotonic` and `ControlGroupId`. These are candidate
+evidence fields, not yet an accepted receipt schema. Verify that the user
+manager reports a nonzero, stable `UserspaceTimestampMonotonic` before relying
+on it. The current prototype's manager tuple (boot ID, UID, bus ID, systemd1
+unique name, manager PID and /proc start time) is stronger than PID alone and
+remains the fallback candidate if the Manager timestamp is unavailable.
+
+The installed template `linux/deployment/linux/serverfs-agent-bridge@.service`
+currently specifies `Restart=on-failure`, `RestartSec=2s`,
+`TimeoutStopSec=45s`, `KillMode=control-group`, and
+`WantedBy=default.target`. The receipt must pin the effective registration,
+not only these selected values: include a digest of the exact FragmentPath and
+all DropInPaths plus a digest of the effective executable/configuration
+properties, without persisting raw process arguments or environment secrets.
+Also capture and validate `NRestarts`, `CollectMode`, `RestartUSec`,
+`TimeoutStopUSec`, `UnitFileState`, activation/dependency edges
+(`TriggeredBy`, `Triggers`, `OnFailure`, `OnSuccess`, `Refs`) and the
+target Unit's current Job. Use `ListJobs` as an independent check for a
+currently queued job. Do not require a globally unchanged `NInstalledJobs`
+without accepting its false-refusal effect on unrelated user units.
+
+Systemd may garbage-collect an inactive Unit when it is no longer referenced;
+unloading loses its execution result and runtime statistics. Therefore B must
+perform a non-loading `GetUnit` lookup first and refuse if the exact loaded
+object, old `InvocationID`, monotonic execution history, or registration
+identity is absent or changed. Never call `LoadUnit` to reconstruct history.
+The default `CollectMode=inactive` must remain unchanged; do not add a live
+helper, test-only pin, or retention override to make the test pass.
+
+Prototype gaps to close before a recovery PASS:
+- `_linux_stop_receipt_prototype.py` currently allows an empty/zero
+  post-stop `InvocationID`; require exact equality with the captured old
+  invocation and reject cleared history.
+- It records FragmentPath/DropInPaths and selected settings, but not their
+  content digests, `NRestarts`, `CollectMode`, the full effective
+  executable/configuration fingerprint, or automatic activation edges.
+- Its A/B native experiment waits only 3 seconds. Repeat after at least a
+  60-second no-helper/no-hold delay for both transient and runtime-file
+  fixture registrations; if Unit GC clears the evidence, the result is
+  `NOT_VERIFIED`, not a reason to alter production retention.
+- `test_linux_admission_continuity_prototype.py` explicitly demonstrates that
+  the existing activation baseline is receipt-blind. The Shared commit marker
+  now fences new Core HTTP requests and Bridge signed IPC while a Shared
+  transaction is pending/failed, but it is not the stop receipt and does not
+  prove old provider execution has terminated. Receipt invalidation must be
+  checked by every future mutation/admission path before any recovery entry is
+  exposed.
+
+Linux implementation-order verification (2026-12-07): source inspection confirms
+`apply_shared_activation` writes Owner `applied` first, then Core `applied`
+journals in sorted Core ID order, and only then atomically writes the global
+`committed` marker. This matches R12; no product order change is warranted.
+Fresh-process crash tests now terminate the transaction child with `os._exit`
+after Owner `applied`, after the first Core `applied`, and after the final Core
+`applied` but before global commit. New interpreters exercise the real Core HTTP
+middleware and Bridge `owner_admission`: pending/failed markers deny both, and
+a committed marker admits only after all journals are applied. This proves the
+journal-boundary admission fence; it does not prove old provider execution has
+terminated or validate receipt invalidation/recovery. Keep those as separate
+gates.
+
+Cross-platform journal-boundary verification (2026-12-07): macOS and Windows
+intentionally publish the sorted Core `applied` journals before Owner `applied`,
+then the global `committed` marker. Native `test_shared_commit_crash.py` tests
+hard-exit after each of those three publications and exercise the normal commit
+positive control in separate interpreters. Both real Core HTTP middleware and
+Bridge owner admission deny pending/failed state and admit committed state;
+invalid API keys remain denied and the dead process releases both lock types.
+macOS: 13 combined crash/gate tests passed in 1.76s; Windows: 18 in 9.36s.
+Ruff lint and format checks passed on both new files. Preserve the existing
+platform-native ordering; the shared invariant is global commit before ordinary
+admission. These fixture callbacks do not prove native provider stop or receipt
+recovery.
+
+Native semantics references: [pidfd_open(2)](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), [cgroup v2, populated](https://docs.kernel.org/admin-guide/cgroup-v2.html), [systemd.kill](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html), [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html), [systemd D-Bus unit state, timestamps and jobs](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).
+
+## 12. B3 native migration acceptance checkpoint (2026-12-07)
+
+This checkpoint supplements the earlier B1/B2 implementation notes. It records selected B3 migration and lifecycle evidence only; it does not declare Gate B complete.
+
+### Native acceptance completed
+
+- **Windows Owned + dual Connector migration:** all migration/restart/cleanup markers PASS using the actual v0.27 runtime and real Windows Task Scheduler with local dummy WindowsApplication providers. The worker did not expose a separately verifiable numeric exit code; retain the marker evidence without overstating that detail.
+- **Windows File-only + dual Connector migration:** exit 0, 21/21 markers PASS. SHA-pinned published v0.27.0 wheels, real Task Scheduler, active-Connector refusal, interrupted migration protection, retry, durable manifest/credential retention, Core/Connector restart isolation and exact cleanup.
+- **macOS Owned + dual Connector migration:** exit 0, one isolated worker passed. Real published v0.27 wheels, signed App/LaunchAgents and local dummy Cloudflare/OpenAI processes; identity, credential, App and cleanup checks PASS.
+- **macOS File-only + dual Connector migration:** exit 0. Published v0.27 Core wheel SHA verified; signed App/LaunchAgents, migration refusal/retry, Connector manifest/credential preservation, Core restart isolation and fixture cleanup PASS.
+- **Linux Owned native migration:** exit 0, one isolated worker passed. Docker candidate image, random Compose project and transient user systemd Owner; migration, activation fence, no legacy adoption and cleanup markers PASS.
+- **Linux Owned + dual Connector managed restart:** exit 0, one native Docker/systemd test passed in 219.78s. Core-only, mount change, coordinated restart, kernel RO, Owner alias revocation/restoration, disable/re-enable and cleanup markers PASS. Run this test from the Linux Core .venv, not agent_bridge/.venv, because its authenticated Core probe requires the pinned mcp==2.3.0 dependency.
+- **Linux File-only + dual Connector migration:** one native Compose migration test passed in 65.93s; all migration, credential/image/host authority retention, Connector restart isolation and cleanup markers PASS. The runner did not separately print the numeric exit code; no failure was reported under pipefail.
+- Final targeted Ruff checks for the Linux acceptance/migration harnesses, macOS migration harness and Windows Scheduler harness all exit 0.
+
+All provider processes in these migration fixtures were local dummies. No actual Cloudflare/OpenAI provider traffic, production service changes, vote project changes or Git writes occurred.
+
+### Remaining Gate B / Gate C work
+
+- Canonical installed Linux `serverfs-agent-bridge@.service` lifecycle proof remains open. The new opt-in fixture now installs the exact shipped template through the production installer, verifies two starts/stops with PIDFD/cgroup evidence, and is restricted to a clean GitHub-hosted runner; it is wired into `integration-candidate.yml` after the persistent rollback test. Local safe-default collection skips before host access. CI now requires a single named non-skipped successful JUnit case. The gate remains open until the hosted candidate workflow passes; never force it onto the shared development/production user manager.
+- Windows candidate workflow now explicitly runs the four Shared crash cases and the adjacent gate suite when the runner has an ordinary-user SID; the existing hosted built-in Administrator ACL refusal branch explicitly reports that neither Scheduler rollback nor crash acceptance ran. Separate ordinary-user same-candidate evidence remains mandatory in that case. Do not relax private-owner checks to obtain a green hosted run.
+- Actual external ingress/provider acceptance remains open. Local dummy Connector lifecycle tests do not prove a live Cloudflare/OpenAI route.
+- GitHub refs feat/v0.28.0-contract, feat/v0.28.0-linux, feat/v0.28.0-macos and feat/v0.28.0-windows all compare identical to frozen contract commit c1ac26ba2f86ea286beb5b0556c20ee9668d7678. No v0.28.0 PR, combined status check or push-triggered workflow run exists. VPS and WorkPC local worktrees remain dirty and unstaged; current platform changes are not on GitHub and have no same-SHA CI evidence.
+- Integration branch, candidate metadata, full cross-platform CI and same-SHA conformance remain Gate C. Commit, push, PR, workflow dispatch, tag, publication and deployment still require explicit authorization.

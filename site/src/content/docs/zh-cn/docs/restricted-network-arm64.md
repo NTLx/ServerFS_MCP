@@ -3,7 +3,7 @@ title: 受限网络 ARM64 部署
 description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的镜像组合。
 ---
 
-本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。选择 v0.27.0 对应的精确镜像及源码。使用经过验证的正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
+本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。选择版本匹配的精确镜像及源码；稳定旧版使用已发布的 v0.27.0 路径，Managed 路径仅使用经过验证的 v0.28.0 产物。使用经过验证的正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
 
 ## 1. 区分镜像获取与运行时网络
 
@@ -67,7 +67,9 @@ checksum 失败、架构不是 `linux/arm64` 或镜像 ID 不符合可信记录�
 
 ## 4. 仅启动所选 Core，不拉取、不构建
 
-按照[快速开始](../getting-started/)准备新的私有 env、实际 Workdir、非 root UID/GID、空闲端口、Host 白名单和调用方认证。将 `SERVERFS_IMAGE` 设为本地已加载的精确 tag。未需要 Tunnel 或 Bridge 时不要增加对应设置。在 v0.27.0 的 `linux/` 平台根目录，以直接 HTTP 纯文件部署为例：
+对于新建 v0.28.0 Managed 纯文件 Core，使用本地已加载且经过验证的镜像 ID（不是可变 tag）与匹配的宿主机 CLI。按[快速开始](../getting-started/)准备私有 TOML 和空闲 loopback 端口，然后执行 `serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080` 和 `serverfs instance restart --instance blue`。Staging 不拉取、不构建镜像；检查 `instance status` 和认证后的 MCP。支持的 Managed 拓扑见 [v0.28.0 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。
+
+仅对于旧版 v0.27.0 路径，按照[快速开始](../getting-started/)准备新的私有 env、实际 Workdir、非 root UID/GID、空闲端口、Host 白名单和调用方认证。将 `SERVERFS_IMAGE` 设为本地已加载的精确 tag。未需要 Tunnel 或 Bridge 时不要增加对应设置。在 v0.27.0 的 `linux/` 平台根目录，以直接 HTTP 纯文件部署为例：
 
 ```bash
 ENV_FILE=/absolute/private/blue.env

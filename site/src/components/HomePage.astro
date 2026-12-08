@@ -20,7 +20,7 @@ const copy = {
     languageLabel: '切换到简体中文',
     themeToLight: 'Switch to light theme',
     themeToDark: 'Switch to dark theme',
-    release: 'v0.27.0',
+    release: 'v0.28.0',
     heroEyebrow: 'SECURE MCP FOR LINUX · WINDOWS · MACOS WORKDIRS',
     headline: ['Give AI access.', 'Keep the boundary explicit.'],
     lede:
@@ -217,7 +217,7 @@ const copy = {
     languageLabel: 'Switch to English',
     themeToLight: '切换到浅色主题',
     themeToDark: '切换到深色主题',
-    release: 'v0.27.0',
+    release: 'v0.28.0',
     heroEyebrow: '面向 Linux · Windows · macOS Workdir 的安全 MCP',
     headline: ['让 AI 访问服务器。', '让边界始终明确。'],
     lede:
@@ -494,12 +494,12 @@ const canonicalUrl = isZh
         <div class="hero-copy">
           <a
             class="release-pill"
-            href={`https://github.com/NTLx/ServerFS_MCP/releases/tag/${c.release}`}
+            href="https://github.com/NTLx/ServerFS_MCP/releases"
             target="_blank"
             rel="noreferrer"
           >
             <span class="live-dot"></span>
-            {c.release}
+            {isZh ? '文档 ' : 'Docs '}{c.release}
             <span aria-hidden="true">→</span>
           </a>
 
@@ -908,7 +908,7 @@ const canonicalUrl = isZh
       <div>
         <a href={local('docs/')}>{c.footerDocs}</a>
         <a href="https://github.com/NTLx/ServerFS_MCP">{c.footerSource}</a>
-        <a href={`https://github.com/NTLx/ServerFS_MCP/releases/tag/${c.release}`}>{c.footerReleases}</a>
+        <a href="https://github.com/NTLx/ServerFS_MCP/releases">{c.footerReleases}</a>
       </div>
     </footer>
 

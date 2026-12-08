@@ -13,9 +13,29 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 | Apple Silicon macOS 27、APFS | [macOS 原生部署](../macos-native/) |
 | Windows 11 x64、NTFS | [Windows 原生部署](../windows-native/) |
 
-使用 v0.27.0 对应的源码和经过验证的安装产物。不得隐式迁移已有实例。
+稳定版 v0.27.0 部署使用对应源码和经过验证的安装产物。下方 v0.28.0 managed 生命周期要求匹配的 v0.28.0 产物，不得混用两种部署模型或隐式迁移已有实例。
 
-## 2. Linux：直接 HTTP 的纯文件 Core
+### Linux managed 纯文件安装（v0.28.0）
+
+新建实例时，准备经过验证的本地 Core 镜像、匹配的宿主机 CLI、未占用的 loopback 端口，以及所有者私有 0700 目录内权限为 0600 的 TOML。Workdir 必须真实存在且不与私有服务根目录重叠。策略示例：
+
+```toml
+[[workdirs]]
+alias = "docs"
+path = "/srv/serverfs-blue/docs"
+read_only = true
+```
+
+```sh
+serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
+serverfs instance config-path --instance blue
+```
+
+Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状态，在私有 `.env` 中生成唯一 bearer 凭据，仅在本地读取并配置客户端，禁止输出到日志。后续修改 `config-path` 返回的已安装 TOML，再重启同一实例。这不是旧版迁移命令。Owned/Shared 配置及支持的入口以 [v0.28.0 Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) 为准。
+
+## 2. Linux：直接 HTTP 的旧版纯文件 Core（v0.27.0）
 
 安装 Docker 与 Compose v2.24+。获取目标版本经过验证的镜像（或使用独立 scratch tag 在本机构建）。使用真实存在的目录，并选择能够读取该目录的非 root 容器 UID/GID。在 Git 和全部暴露目录之外创建权限为 0600 的私有 env 文件，参考下列配置；替换占位值，并在本地生成独立高熵 bearer key。
 
@@ -77,4 +97,4 @@ core=(docker compose -p serverfs-blue --env-file "$ENV_FILE"
 - Agent 委托或确定性 [Repo Ops](../repo-ops/)：部署已授权的[宿主机 Bridge](../agent-bridge/)，明确 Core 身份和 Workdir/方法范围。不要仅为启用 Repo Ops 而启动 Agent Provider。
 - [二进制传输](../binary-transfer/)：显式启用能力；可选文件入口采用独立 sidecar。
 
-完整配置、Connector 独立生命周期、签名 Bridge provision、回滚和退役步骤见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。其他平台使用各自原生手册，不直接翻译 Docker 命令。
+旧版 Compose 部署的完整配置、Connector 独立生命周期、签名 Bridge provision、回滚和退役步骤见 [v0.27.0 Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。其他平台使用各自原生手册，不直接翻译 Docker 命令。

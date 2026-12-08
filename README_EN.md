@@ -6,11 +6,11 @@
 
 - [Website](https://ntlx.github.io/ServerFS_MCP/)
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
-- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)
+- [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**Version: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).**
+**Development target: v0.28.0. Published baseline: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).**
 
-Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.27.0.md) and [release checklist](docs/v0.27.0-release-checklist.md).
+Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.28.0.md) and [release checklist](docs/v0.28.0-release-checklist.md).
 
 ServerFS MCP is a cross-platform, self-hosted MCP filesystem service. It exposes explicitly configured local directories (workdirs) to AI clients, with read-only defaults and revision-guarded writes. Optional binary transfer, deterministic repository operations (Repo Ops) and host Agent delegation extend its capabilities. There is no shell or general command-execution interface.
 
@@ -37,6 +37,18 @@ Persistent deployments can contain multiple named Cores (`instance_id`), their i
 | shared | Explicit attachment to an existing independently managed Bridge on the same host |
 
 A Shared Core does not own the Bridge lifecycle or gain extra authority from a shared user or IPC endpoint. Independent Bridges must not claim overlapping writable roots. Independent component lifecycles still have dependencies: start and retire components according to platform readiness, active-task and stop-safety checks.
+
+## Configure an existing managed instance
+
+v0.28.0 separates installation, administrator policy and runtime state. On the owning host, locate the private policy, edit it locally, and apply it without reinstalling the service:
+
+```sh
+serverfs instance config-path --instance <id>
+serverfs instance restart --instance <id>
+serverfs instance status --instance <id>
+```
+
+Optional `validate` is read-only; restart always validates. Linux mount changes may recreate only the selected Core container using its existing image. Shared owner changes require separately authorized owner-level coordination. Installation, identity, HTTP admission, credential rotation and legacy migration remain distinct operations. See [Managed instance operations](docs/managed-instance-operations.md).
 
 ## Choose a platform
 
@@ -72,4 +84,4 @@ Begin with a minimal file-only instance; verify MCP file access, then add Connec
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use documentation, source and installation artifacts matching the target version; do not implicitly migrate existing instances. [Release notes](docs/releases/v0.27.0.md) and the [release checklist](docs/v0.27.0-release-checklist.md) record actual acceptance and remaining gates. Historical evidence remains in `docs/releases/`, `docs/diagnostics/` and architecture decision records.
+Use documentation, source and installation artifacts matching the target version; do not implicitly migrate existing instances. [Release notes](docs/releases/v0.28.0.md) and the [release checklist](docs/v0.28.0-release-checklist.md) record actual acceptance and remaining gates. Historical evidence remains in `docs/releases/`, `docs/diagnostics/` and architecture decision records.

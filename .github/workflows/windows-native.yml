@@ -14,6 +14,8 @@ on:
       - main
       - feat/v0.27.0-platform-split
       - feat/v0.27.0-windows
+      - feat/v0.28.0-contract
+      - feat/v0.28.0-windows
     paths:
       - "windows/**"
       - "contracts/**"
@@ -23,6 +25,7 @@ on:
       - main
       - feat/v0.27.0-platform-split
       - integration/v0.27.0
+      - integration/v0.28.0
     paths:
       - "windows/**"
       - "contracts/**"

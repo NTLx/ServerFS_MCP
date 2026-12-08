@@ -5,7 +5,7 @@ description: Start with a file-only Core; choose optional ingress and host execu
 
 ServerFS MCP gives AI clients controlled access to explicitly configured local directories (workdirs). Read-only is the default; writes require explicit policy and revision checks. Optional capabilities add bounded binary transfer, deterministic Repo Ops and host Agent delegation without exposing a general shell.
 
-**Version: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).** Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, artifacts and platform runbooks.
+Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. The v0.28.0 managed configuration lifecycle separates installation from ordinary policy edits; the [releases page](https://github.com/NTLx/ServerFS_MCP/releases) determines which version is published. For v0.27.0 installations, use the matching [legacy documentation](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0).
 
 ## Start here
 
@@ -49,4 +49,4 @@ Committed partial results can be read by snapshot. Signed-v2 retry is restricted
 
 ## Operate and maintain
 
-Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md).
+Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [v0.28.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).

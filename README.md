@@ -6,11 +6,11 @@
 
 - [官网](https://ntlx.github.io/ServerFS_MCP/zh-cn/)
 - [文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
-- [Releases](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)
+- [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**版本：[v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)。**
+**开发目标：v0.28.0；已发布基线：[v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)。**
 
-Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.27.0.md)与[发布验收清单](docs/v0.27.0-release-checklist.md)。
+Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.28.0.md)与[发布验收清单](docs/v0.28.0-release-checklist.md)。
 
 ServerFS MCP 是一个跨平台、自托管的 MCP 文件系统服务。它将明确配置的本地目录（Workdir）开放给 AI 客户端，默认只读，写入具有 revision 保护；按需增加二进制传输、确定性仓库操作（Repo Ops）和宿主机 Agent 委托。不提供 Shell 或通用命令执行接口。
 
@@ -37,6 +37,18 @@ MCP 客户端 ── 直接 HTTP / 可选 Tunnel Connector ── MCP Core ─�
 | shared | 多个 Core 显式接入同一宿主机上已有的独立 Bridge owner |
 
 Shared Core 不拥有 Bridge owner 的生命周期，也不能通过共享用户或 IPC 获得额外授权。独立 Bridge 不得占用重叠的可写根目录。组件独立不意味着没有依赖：启动与退役须符合各平台就绪、活动任务和停止门禁。
+
+## 修改已有 managed 实例的配置
+
+v0.28.0 将安装、管理员策略与运行状态分离。在所属宿主机定位私有策略文件、使用本地编辑器修改，然后应用配置，无需重新安装服务：
+
+```sh
+serverfs instance config-path --instance <id>
+serverfs instance restart --instance <id>
+serverfs instance status --instance <id>
+```
+
+可选的 `validate` 是只读预检，restart 始终重新校验。Linux 挂载变化可能使用已有镜像仅重建目标 Core 容器。Shared Owner 策略变更须独立授权并协调附属 Core。安装、身份、HTTP 准入、凭据轮换与旧版迁移仍属于独立操作。详见[Managed 实例运维指南](docs/managed-instance-operations.md)。
 
 ## 选择平台
 
@@ -71,4 +83,4 @@ Workdir 限制、deny/reserved 路径策略、revision 检查与写入授权不�
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/agent-bridge/) · [Agent Skills](skills/README.md)（七个 Skills 与仅包含 Skills 的 Plugin）
 - [仓库文档索引](docs/README.md) · [维护者指南](docs/maintainers/README.md)
 
-使用与目标版本匹配的源码、文档及安装产物，避免隐式迁移现有实例。[发布说明](docs/releases/v0.27.0.md)与[发布清单](docs/v0.27.0-release-checklist.md)记录实际验收及未完成门禁，历史证据保留于 `docs/releases/`、`docs/diagnostics/` 和架构决策记录。
+使用与目标版本匹配的源码、文档及安装产物，避免隐式迁移现有实例。[发布说明](docs/releases/v0.28.0.md)与[发布清单](docs/v0.28.0-release-checklist.md)记录实际验收及未完成门禁，历史证据保留于 `docs/releases/`、`docs/diagnostics/` 和架构决策记录。

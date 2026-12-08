@@ -19,7 +19,7 @@ description: 分别诊断 Core 可达、Connector 注册、公网 MCP 与响应�
 
 ## 2. 检查所选组件
 
-在 `linux/` 平台根目录操作，使用目标 project 已有的完整 env、overlay 和 profile。在 Bash 中保留 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)所述完整 Compose 命令数组，下方以 `deployment` 表示。不要为了诊断另建不完整的部署组合。
+在 `linux/` 平台根目录操作，使用目标 project 的实际安装配置，不另造旧版 env。对于 Managed Core，先检查 `serverfs instance status --instance <id>`，按 [v0.28.0 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)确认支持的 Connector/迁移流程。对于旧版 Compose project，使用其已有的完整 env、overlay 和 profile。在 Bash 中保留 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)所述完整 Compose 命令数组，下方以 `deployment` 表示。不要为了诊断另建不完整的部署组合。
 
 ```bash
 # 根据实际部署选择 openai-tunnel 或 cloudflared。

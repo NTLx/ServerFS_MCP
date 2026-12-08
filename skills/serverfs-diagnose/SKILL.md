@@ -19,7 +19,7 @@ Identify affected endpoint, exact component IDs, installed versions, effective d
 
 ## Procedure
 
-1. Core: verify actual listener/transport, exact Host and caller admission, then authenticated initialize/tools/list and one safe read. Direct HTTP has no Connector. Registration/TCP health alone is insufficient.
+1. Core: for a managed instance first use `serverfs instance status --instance <id>` on the owning host and distinguish configured from applied state (`docs/managed-instance-operations.md`). Verify actual listener/transport, exact Host and caller admission, then authenticated initialize/tools/list and one safe read. Direct HTTP has no Connector. Registration/TCP health alone is insufficient.
 2. Missing/denied tool: inspect effective workdir and capability policy. Binary, Agent and Repo Ops are independent; don't widen policy to make a probe pass. Do not submit an Agent task as a fallback for a missing or denied Repo Ops action.
 3. Ingress: after local Core succeeds, check selected Connector, provider route/DNS/TLS, remote authenticated MCP, then response delivery/SSE. Cloudflare origin is Linux service DNS or native loopback; OpenAI control-plane poll is not response delivery.
 4. Bridge: verify exact owner, IPC/grant and workdir mapping, runtime discovery, then the specific task/interaction/lease. Use scoped `list_agent_tasks` on supporting signed-v2 attachments to recover authorized task IDs; do not confuse discovery with continuation. File tools can survive Bridge outage. Terminal status is not proof of writer stop; unresolved recovery guard fails closed. Never blindly retry an uncertain v2 submission. A retained exact expiring key may be retried only when current attachment/runtime negotiation proves `signed_v2_idempotency`; otherwise discover the task without re-execution. Strict signed-v2 native continuation remains unavailable.
@@ -35,7 +35,7 @@ Identify affected endpoint, exact component IDs, installed versions, effective d
 
 ## Authoritative sources
 
-Use the [v0.27.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.27.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
+Use the [v0.28.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.28.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.28.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
 Resolve source paths using the platform-root convention above, not relative to the Skill archive. Read only the applicable runbook section; for ingress details use `site/src/content/docs/docs/tunnel-diagnostics.md`, for task recovery `site/src/content/docs/docs/agent-bridge.md`, for admission the specific API Key/OAuth guide. Generic `serverfs diagnostics snapshot/task` needs a compatible local endpoint; it is not a signed named attachment proof. Use actual CLI help for available flags/routes.
 

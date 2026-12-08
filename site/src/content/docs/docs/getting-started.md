@@ -13,9 +13,29 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Apple Silicon macOS 27, APFS | [macOS native deployment](../macos-native/) |
 | Windows 11 x64, NTFS | [Windows native deployment](../windows-native/) |
 
-Use verified v0.27.0 artifacts and matching source. Never implicitly migrate an existing instance.
+For stable v0.27.0 installations, use verified v0.27.0 artifacts and matching source. The v0.28.0 managed lifecycle below requires matching v0.28.0 artifacts; do not mix the two deployment models or implicitly migrate an existing instance.
 
-## 2. Linux: a file-only Core with direct HTTP
+### Linux managed file-only installation (v0.28.0)
+
+For a fresh instance, prepare a verified local Core image, a matching host CLI, an unused loopback port, and a private mode-0600 TOML in an owner-private mode-0700 directory. The workdir must exist and must not overlap private service roots. Example policy:
+
+```toml
+[[workdirs]]
+alias = "docs"
+path = "/srv/serverfs-blue/docs"
+read_only = true
+```
+
+```sh
+serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
+serverfs instance config-path --instance blue
+```
+
+Staging does not pull/build the image or start services. It creates private installation state and a unique bearer credential in the private `.env`; read it locally for client configuration, never print it in logs. For later policy changes, edit the installed TOML returned by `config-path`, then restart the same instance. This is not a legacy migration command. Follow the [v0.28.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for Owned/Shared provisioning and supported ingress.
+
+## 2. Linux: a legacy file-only Core with direct HTTP (v0.27.0)
 
 Install Docker and Compose v2.24+. Obtain a verified image for the intended version (or locally build under a distinct scratch tag). Use an actual existing directory and a nonroot container UID/GID that can read it. In a private mode-0600 env file outside Git and every exposed directory, configure the following example values, replacing placeholders and choosing a unique high-entropy bearer key locally.
 
@@ -77,4 +97,4 @@ A running container or TCP healthcheck is not enough. Confirm initialize and too
 - Agent delegation or deterministic [Repo Ops](../repo-ops/): deploy an authorized [host Bridge](../agent-bridge/), with the exact Core identity and allowed workdir/method scope. Do not start a provider runtime just to enable Repo Ops.
 - [Binary transfer](../binary-transfer/): enable the capability explicitly; optional file ingress is a separate sidecar path.
 
-See the [complete Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for configuration, Connector-specific lifecycle, signed Bridge provision, rollback and retirement. If operating another platform, use its native runbook rather than translating these Docker commands.
+For legacy Compose deployments, see the [v0.27.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for configuration, Connector-specific lifecycle, signed Bridge provision, rollback and retirement. If operating another platform, use its native runbook rather than translating these Docker commands.
