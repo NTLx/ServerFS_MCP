@@ -412,11 +412,29 @@ def _exercise_scheduler_bridge(
                     },
                 )
                 task_id = row["task_id"]
+                stage = "task.get"
+                previous_status = None
                 try:
                     deadline = asyncio.get_running_loop().time() + (110 if real_provider else 10)
                     while asyncio.get_running_loop().time() < deadline:
+                        stage = "task.get"
                         task = await own.call("task.get", {"workdir": "Repo", "task_id": task_id})
-                        if task["status"] == "succeeded":
+                        status = task["status"]
+                        if real_provider and status != previous_status:
+                            assert status in {
+                                "queued",
+                                "running",
+                                "succeeded",
+                                "failed",
+                                "cancelled",
+                                "interrupted",
+                                "starting",
+                                "waiting_for_approval",
+                                "waiting_for_question",
+                            }
+                            print(f"PROVIDER_STATUS={status}", flush=True)
+                            previous_status = status
+                        if status == "succeeded":
                             response = task["final_response"]
                             if (
                                 not isinstance(response, str)
@@ -434,6 +452,7 @@ def _exercise_scheduler_bridge(
                                 assert task["final_response_truncated"] is False
                                 cursor, count = 0, 0
                                 for _ in range(20):
+                                    stage = "task.events"
                                     page = await own.call(
                                         "task.events",
                                         {
@@ -467,12 +486,25 @@ def _exercise_scheduler_bridge(
                         await asyncio.sleep(0.5 if real_provider else 0.05)
                     else:
                         pytest.fail("installed Bridge task did not finish")
-                finally:
-                    if real_provider and task_id not in retained:
-                        try:
-                            await own.call("task.cancel", {"workdir": "Repo", "task_id": task_id})
-                        except AgentBridgeRemoteError:
-                            pass
+                except BaseException as primary:
+                    if real_provider:
+                        # Preserve the first failure, even if the best-effort
+                        # cancellation RPC cannot reach the disposable owner.
+                        print(
+                            f"PROVIDER_PRIMARY_FAILURE stage={stage} type={type(primary).__name__}",
+                            flush=True,
+                        )
+                        if task_id not in retained:
+                            try:
+                                await own.call(
+                                    "task.cancel", {"workdir": "Repo", "task_id": task_id}
+                                )
+                            except Exception as cleanup:
+                                print(
+                                    f"PROVIDER_CANCEL_FAILURE type={type(cleanup).__name__}",
+                                    flush=True,
+                                )
+                    raise
             history = await own.call("task.list", {"workdir": "Repo", "status": "all"})
             assert {task["task_id"] for task in history["tasks"]} == set(retained)
 
