@@ -289,7 +289,9 @@ def test_read_only_attachment_validates_native_pins_and_owner_policy(
         document["workdirs"][0]["read_only"] = False
         document["workdirs"][0]["agent_mode"] = "workspace-write"
         document["workdirs"][0]["agent_runtimes"] = ["codex", "claude"]
-        document["codex"] = {"enabled": True}
+        codex_home = tmp_path / "fixture-codex-home"
+        codex_home.mkdir()
+        document["codex"] = {"enabled": True, "codex_home": str(codex_home)}
         document["claude"] = {"enabled": True}
     path.unlink()
     _create_json(home, "bridge.json", document)
