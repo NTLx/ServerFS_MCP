@@ -68,6 +68,24 @@ def _write(fixture, value: str) -> None:
     path.chmod(0o600)
 
 
+def test_managed_binding_requires_generation(private_binding):
+    document = dict(private_binding[4])
+    document.update(schema_version=3, generation="c" * 32)
+    document["workdirs"] = [
+        {
+            "alias": document.pop("workdir_alias"),
+            "path": document.pop("workdir_path"),
+            "policy_revision": document.pop("policy_revision"),
+        }
+    ]
+    _write(private_binding, json.dumps(document))
+    assert _load(private_binding).managed_generation == "c" * 32
+    document["generation"] = "invalid"
+    _write(private_binding, json.dumps(document))
+    with pytest.raises(DarwinSharedBindingError):
+        _load(private_binding)
+
+
 def test_loads_exact_private_binding_without_exposing_secret(private_binding) -> None:
     binding = _load(private_binding)
     assert binding.grant.bridge_id == "shared-bridge"

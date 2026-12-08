@@ -136,6 +136,7 @@ def stage_instance_app(
     *,
     connector_ids: dict[str, list[str] | tuple[str, ...]] | None = None,
     shared_core_python: Path | None = None,
+    bridge_only: bool = False,
 ) -> Path:
     """Stage one app with an instance-qualified bundle and launchd identity.
 
@@ -151,6 +152,10 @@ def stage_instance_app(
         shared_core_python = _validate_shared_core_python(Path(shared_core_python))
     elif shared_core_python is not None:
         raise DarwinInstanceError("Core Python pin is only valid for shared bridge mode")
+    if type(bridge_only) is not bool or (
+        bridge_only and (identity.bridge_mode != "owned" or connector_ids)
+    ):
+        raise DarwinInstanceError("Bridge-only bundle requires a named owner without Connectors")
     connector_ids = {} if connector_ids is None else connector_ids
     if not isinstance(connector_ids, dict) or not set(connector_ids).issubset(
         {"cloudflare", "openai"}
@@ -205,7 +210,9 @@ def stage_instance_app(
         for component, service_id in _COMPONENTS.items():
             old_label = InstanceIdentity().macos_label(component)
             old_path = agents / f"{old_label}.plist"
-            if component == "bridge" and identity.bridge_mode != "owned":
+            if (bridge_only and component != "bridge") or (
+                component == "bridge" and identity.bridge_mode != "owned"
+            ):
                 old_path.unlink()
                 continue
             spec = _read_plist(old_path)

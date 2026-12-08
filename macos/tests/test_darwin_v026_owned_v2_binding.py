@@ -149,9 +149,11 @@ def test_owned_v2_binding_refuses_scope_mismatch_and_never_overwrites(tmp_path) 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="native macOS staging only")
 @pytest.mark.parametrize("workdir_collection", [list, tuple])
+@pytest.mark.parametrize("managed_owned", [False, True])
 def test_owned_v2_staging_passes_material_to_bridge_helper_and_persists_binding(
-    tmp_path, monkeypatch, workdir_collection
+    tmp_path, monkeypatch, workdir_collection, managed_owned
 ) -> None:
+    tmp_path = tmp_path.resolve()
     bridge_src = Path(__file__).resolve().parents[1] / "agent_bridge" / "src"
     if str(bridge_src) not in sys.path:
         sys.path.insert(0, str(bridge_src))
@@ -228,6 +230,7 @@ def test_owned_v2_staging_passes_material_to_bridge_helper_and_persists_binding(
     )
 
     def fake_bridge_subprocess(_argv, *, input, **_kwargs):
+        assert ("--managed-owned" in _argv) is managed_owned
         envelope = json.loads(input)
         result = stage_named_owned_v2_config(
             identity.instance_id,
@@ -235,6 +238,7 @@ def test_owned_v2_staging_passes_material_to_bridge_helper_and_persists_binding(
             envelope["policy"],
             envelope["grant_materials"],
             allow_test_fake=True,
+            managed_owned=managed_owned,
         )
         return SimpleNamespace(returncode=0, stdout=json.dumps(result))
 
@@ -256,6 +260,7 @@ def test_owned_v2_staging_passes_material_to_bridge_helper_and_persists_binding(
         Path(sys.executable),
         workdirs,
         home=home,
+        managed_owned=managed_owned,
     )
 
     assert result["protocol_mode"] == "v2"
@@ -263,6 +268,18 @@ def test_owned_v2_staging_passes_material_to_bridge_helper_and_persists_binding(
     binding = json.loads(binding_path.read_text())
     assert {entry["alias"] for entry in binding["workdirs"]} == {"repo"}
     assert binding["core_id"] == binding["bridge_id"] == identity.instance_id
+    if managed_owned:
+        from serverfs_agent_bridge.managed_owner_state import read_owner_state
+
+        config = json.loads(resources.config_path.read_text())
+        ledger = read_owner_state(resources.config_path.parent, owner_id=identity.instance_id)
+        assert binding["schema_version"] == 3
+        assert binding["generation"] == result["generation"] == config["managed_generation"]
+        assert ledger.prepared_generation == binding["generation"]
+        assert ledger.credentials[0].secret.hex() == binding["workdirs"][0]["secret_hex"]
+        assert not resources.socket_path.exists()
+    else:
+        assert binding["schema_version"] == 1 and "generation" not in binding
 
 
 def test_owned_v2_loader_fails_closed_for_missing_binding_and_foreign_instance(
@@ -472,6 +489,49 @@ def test_owned_v2_loader_rejects_legacy_or_missing_task_list(
         )
         assert set(load_owned_v2_clients(identity, core_config, home=home)) == {"repo"}
 
+        original_binding = json.loads(binding_path.read_text())
+        original_bridge = json.loads(bridge_config.read_text())
+        managed = {**original_binding, "schema_version": 3, "generation": "c" * 32}
+        binding_path.write_text(json.dumps(managed))
+        with pytest.raises(DarwinOwnedV2BootstrapError):
+            load_owned_v2_clients(identity, core_config, home=home)
+        bridge_config.write_text(json.dumps({**original_bridge, "managed_generation": "c" * 32}))
+        # Unlike the legacy fixture, managed startup parses the same actual
+        # bytes whose digest was pinned by the installed manifest.
+        original_config = core_config.read_bytes()
+        manifest_path = root / "services.json"
+        original_manifest_bytes = manifest_path.read_bytes()
+        core_config.write_text(
+            "[agent]\nenabled = true\n"
+            f"[[workdirs]]\nalias = 'repo'\npath = '{repo}'\n"
+            "agent_mode = 'review'\nread_only = true\n"
+        )
+        manifest = json.loads(original_manifest_bytes)
+        manifest["core"]["sha256"] = hashlib.sha256(core_config.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        from serverfs_mcp.native_config import parse_managed_config
+
+        expected = parse_managed_config(core_config.read_bytes())
+        clients = load_owned_v2_clients(identity, core_config, home=home, expected_policy=expected)
+        assert clients["repo"]._managed_generation == "c" * 32
+        changed_config = core_config.read_bytes().replace(
+            b"read_only = true", b"read_only = false"
+        )
+        earlier = parse_managed_config(changed_config)
+        with pytest.raises(DarwinOwnedV2BootstrapError):
+            load_owned_v2_clients(identity, core_config, home=home, expected_policy=earlier)
+        # Simulate an edit after the CLI's initial parse. Even a valid TOML
+        # snapshot cannot be consumed without matching the pinned digest.
+        core_config.write_bytes(changed_config)
+        with pytest.raises(DarwinOwnedV2BootstrapError):
+            load_owned_v2_clients(identity, core_config, home=home, expected_policy=expected)
+        core_config.write_bytes(original_config)
+        manifest_path.write_bytes(original_manifest_bytes)
+        binding_path.write_text(json.dumps(original_binding))
+        with pytest.raises(DarwinOwnedV2BootstrapError):
+            load_owned_v2_clients(identity, core_config, home=home)
+        bridge_config.write_text(json.dumps(original_bridge))
+
         # Connector-capable v2 must reuse the original manifest safety checks.
         manifest_path = root / "services.json"
         original_manifest = json.loads(manifest_path.read_text())
@@ -590,8 +650,9 @@ def test_owned_v2_agent_adapter_keeps_alias_scope_and_refuses_unsupported_submit
         asyncio.run(repo_only.call("task.get", {"task_id": "agt_test"}))
 
 
+@pytest.mark.parametrize("managed_owned", [False, True])
 def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, managed_owned
 ) -> None:
     import serverfs_mcp.darwin_instance_bridge_identity as bridge_identity
     import serverfs_mcp.darwin_instance_owned_runtime as owned_runtime
@@ -601,15 +662,29 @@ def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
     home = tmp_path / "user"
     base = home / "Library" / "Application Support" / "ServerFS"
     base.mkdir(parents=True)
-    config = tmp_path / "serverfs.toml"
-    config.write_text("[server]\n")
-    env_file = tmp_path / ".env"
-    env_file.write_text("SERVERFS_HTTP_API_KEY=test\n")
-    template = tmp_path / "ServerFS.app"
-    bridge_python = Path(sys.executable)
+    if managed_owned and sys.platform != "darwin":
+        pytest.skip("native Darwin private policy required")
+    source = tmp_path / "source"
+    source.mkdir(mode=0o700)
+    config = source / "serverfs.toml"
     workdir = tmp_path / "repo"
     workdir.mkdir()
-    workdirs = (SimpleNamespace(alias="Repo", root=workdir, agent_mode="review"),)
+    config.write_text(
+        "[agent]\nenabled = true\n"
+        f"[[workdirs]]\nalias = 'Repo'\npath = '{workdir}'\n"
+        "agent_mode = 'review'\nread_only = true\n"
+    )
+    config.chmod(0o600)
+    env_dir = tmp_path / "private"
+    env_dir.mkdir(mode=0o700)
+    env_file = env_dir / ".env"
+    env_file.write_text(
+        "SERVERFS_HTTP_API_KEY=test\n"
+        "SERVERFS_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1:8765\n"
+    )
+    env_file.chmod(0o600)
+    template = tmp_path / "ServerFS.app"
+    bridge_python = Path(sys.executable)
     resources = SimpleNamespace(
         config_path=base
         / "instances"
@@ -623,32 +698,6 @@ def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
     )
     staged_scopes = []
     monkeypatch.setattr(owned_runtime, "_assert_available_port", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(
-        owned_runtime,
-        "_prepare_file_only",
-        lambda *_args, **_kwargs: (
-            {
-                "services": {
-                    "http-origin": {
-                        "arguments": [
-                            "-m",
-                            "serverfs_mcp.cli",
-                            "serve",
-                            "--transport",
-                            "streamable-http",
-                            "--config",
-                            str(config),
-                            "--http-port",
-                            "8765",
-                            "--macos-instance",
-                            identity.instance_id,
-                        ]
-                    }
-                }
-            },
-            b"{}",
-        ),
-    )
     monkeypatch.setattr(owned_runtime, "_verify_source_app", lambda _path: None)
     monkeypatch.setattr(owned_runtime, "stage_instance_app", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(owned_runtime, "preflight_named_owned_bridge", lambda *_args, **_kwargs: {})
@@ -656,12 +705,12 @@ def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
         bridge_identity, "named_owned_bridge_resources", lambda *_args, **_kwargs: resources
     )
     monkeypatch.setattr(
-        "serverfs_mcp.native_config.load_native_config", lambda _path: (workdirs, object())
-    )
-    monkeypatch.setattr(
         owned_staging,
         "stage_owned_v2_grant_binding",
-        lambda *_args, **_kwargs: staged_scopes.append("v2"),
+        lambda *_args, **kwargs: (
+            staged_scopes.append(("v2", kwargs["managed_owned"]))
+            or ({"generation": "a" * 32} if kwargs["managed_owned"] else {})
+        ),
     )
     monkeypatch.setattr(
         "serverfs_mcp.darwin_owned_v2_bootstrap.load_owned_v2_clients",
@@ -678,13 +727,27 @@ def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
         bridge_python,
         agent_protocol="v2",
         home=home,
+        managed_owned=managed_owned,
     )
 
     assert result["state"] == "staged-not-registered"
-    assert staged_scopes == ["v2"]
+    assert staged_scopes == [("v2", managed_owned)]
+    assert result.get("generation") == ("a" * 32 if managed_owned else None)
     manifest_path = base / "instances" / identity.instance_id / "service-manager" / "services.json"
     manifest = json.loads(manifest_path.read_text())
     assert manifest["services"]["agent-bridge"]["protocol_mode"] == "v2"
+    if managed_owned:
+        from serverfs_mcp.managed_activation import read_record
+
+        installed = manifest_path.parent / "serverfs.toml"
+        assert installed.read_bytes() == config.read_bytes()
+        assert stat.S_IMODE(installed.stat().st_mode) == 0o600
+        assert manifest["core"]["policy_mode"] == "managed-owned"
+        assert manifest["core"]["config"] == str(installed)
+        assert "sha256" not in manifest["core"]
+        assert read_record(manifest_path.parent).phase == "blocked"
+    else:
+        assert manifest["core"]["sha256"] == hashlib.sha256(config.read_bytes()).hexdigest()
     assert manifest["services"]["http-origin"]["arguments"][-2:] == [
         "--macos-agent-protocol",
         "v2",

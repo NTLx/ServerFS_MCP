@@ -101,7 +101,7 @@ def test_native_serve_projects_toml_and_env(tmp_path, monkeypatch, transport, en
         return SimpleNamespace(run=lambda *_args: None)
 
     monkeypatch.setattr(main, "create_server", create)
-    monkeypatch.setattr(main, "run_streamable_http", lambda *_args: None)
+    monkeypatch.setattr(main, "run_streamable_http", lambda *_args, **_kwargs: None)
     args = cli.build_parser().parse_args(
         ["serve", "--config", str(config), "--transport", transport]
     )

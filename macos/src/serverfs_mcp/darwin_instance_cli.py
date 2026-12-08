@@ -26,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="operation", required=True)
     stage = commands.add_parser("stage", help="prepare an inactive signed file-only Core")
     stage.add_argument("--config", required=True, type=Path)
+    stage.add_argument("--managed-policy", action="store_true", help="file-only development mode")
     stage.add_argument("--env-file", required=True, type=Path)
     stage.add_argument("--http-port", required=True, type=int)
     stage.add_argument("--hostname", required=True)
@@ -43,18 +44,36 @@ def build_parser() -> argparse.ArgumentParser:
     owned_stage.add_argument(
         "--agent-protocol",
         choices=("v1", "v2"),
-        default="v1",
-        help="owned Bridge protocol for this new candidate (default: legacy v1)",
+        default=None,
+        help="owned Bridge protocol (legacy default: v1; explicit for managed Owned)",
+    )
+    owned_stage.add_argument(
+        "--managed-owned",
+        action="store_true",
+        help="stage a generation-bound v1 or v2 owner, initially blocked",
     )
     for command in (stage, owned_stage):
         command.add_argument("--cloudflare-connector-id", action="append")
         command.add_argument("--openai-connector-id", action="append")
     commands.add_parser("status", help="inspect only the named file-only instance")
     commands.add_parser("owned-status", help="read-only scoped owned Core/Bridge status")
+    owner_stage = commands.add_parser(
+        "shared-owner-stage", help="stage an inactive independent managed Shared owner"
+    )
+    owner_stage.add_argument("--config", type=Path, required=True)
+    owner_stage.add_argument("--attachments-file", type=Path, required=True)
+    owner_stage.add_argument("--template-app", type=Path, required=True)
+    owner_stage.add_argument("--supervisor-python", type=Path, required=True)
+    owner_stage.add_argument("--bridge-python", type=Path, required=True)
+    commands.add_parser("shared-owner-start", help="activate a fresh staged Shared owner")
     shared_stage = commands.add_parser(
         "shared-stage", help="stage an inactive signed Shared Core with owner-supplied binding"
     )
     shared_stage.add_argument("--bridge-id", required=True)
+    shared_stage.add_argument(
+        "--managed-shared", action="store_true",
+        help="stage a generation-bound Core with private mutable TOML",
+    )
     shared_stage.add_argument("--config", type=Path, required=True)
     shared_stage.add_argument("--env-file", type=Path, required=True)
     shared_stage.add_argument("--binding-file", type=Path, required=True)
@@ -76,6 +95,9 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--bridge-id", required=True)
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--http-port", type=int, required=True)
+        command.add_argument(
+            "--managed-shared", action="store_true", help="use managed initial activation",
+        )
     for operation in ("shared-status", "shared-stop", "shared-unstage"):
         shared_command = commands.add_parser(
             operation, help="operate only the named Shared Core, never its Bridge"
@@ -128,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd = commands.add_parser(verb, help=f"{verb} exactly one named component")
         cmd.add_argument("--component", choices=("core", "cloudflare", "openai"), required=True)
         cmd.add_argument("--connector-id")
+    commands.add_parser("restart", help="apply current policy to a managed Core")
     commands.add_parser("unstage", help="remove a completely inactive staged instance")
     return parser
 
@@ -191,6 +214,20 @@ def main(argv: list[str] | None = None) -> int:
                 from .darwin_instance_bridge_identity import preflight_named_owned_bridge
 
                 result = preflight_named_owned_bridge(identity, args.config)
+        elif args.operation == "restart":
+            from .darwin_instances import instance_service_home
+            from .darwin_owned_v2_bootstrap import _read_private_json
+
+            file_identity = InstanceIdentity(instance_id=args.instance, bridge_mode="disabled")
+            root = instance_service_home(file_identity)
+            manifest = _read_private_json(root / "services.json", max_bytes=1_048_576)
+            identity = (
+                InstanceIdentity(
+                    instance_id=args.instance, bridge_mode="owned", bridge_id=args.instance
+                )
+                if manifest.get("core", {}).get("policy_mode") == "managed-owned"
+                else file_identity
+            )
         else:
             identity = InstanceIdentity(instance_id=args.instance, bridge_mode="disabled")
         if args.operation == "stage":
@@ -210,6 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.hostname,
                 args.template_app,
                 **({"connector_ids": connector_ids} if connector_ids else {}),
+                **({"managed_policy": True} if args.managed_policy else {}),
             )
         elif args.operation == "status":
             result = native.instance_status(identity)
@@ -217,6 +255,17 @@ def main(argv: list[str] | None = None) -> int:
             from .darwin_instance_owned_lifecycle import owned_instance_status
 
             result = owned_instance_status(identity)
+        elif args.operation == "shared-owner-stage":
+            from .darwin_shared_owner import stage_managed_shared_owner
+
+            result = stage_managed_shared_owner(
+                args.instance, args.config, args.attachments_file, args.template_app,
+                args.supervisor_python, args.bridge_python,
+            )
+        elif args.operation == "shared-owner-start":
+            from .darwin_shared_owner import start_managed_shared_owner
+
+            result = start_managed_shared_owner(args.instance)
         elif args.operation == "shared-stage":
             from .darwin_instance_shared_staging import stage_shared_core
 
@@ -229,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.hostname,
                 args.template_app,
                 args.core_python,
+                **({"managed_shared": True} if args.managed_shared else {}),
             )
         elif args.operation == "shared-unstage":
             from .darwin_instance_shared_unstage import unstage_shared_core
@@ -245,13 +295,31 @@ def main(argv: list[str] | None = None) -> int:
             if args.operation == "shared-status":
                 result = shared_core_status(identity)
             elif args.operation == "shared-preflight":
-                result = preflight_shared_core(identity, args.config, args.http_port)
+                if args.managed_shared:
+                    from .darwin_managed_shared_core import preflight_managed_shared_core
+
+                    result = preflight_managed_shared_core(identity, args.config, args.http_port)
+                else:
+                    result = preflight_shared_core(identity, args.config, args.http_port)
             elif args.operation == "shared-start":
-                result = start_shared_core(identity, args.config, args.http_port)
+                if args.managed_shared:
+                    from .darwin_managed_shared_core import activate_managed_shared_core
+
+                    result = activate_managed_shared_core(
+                        identity, initial=True, expected_config=args.config,
+                        expected_port=args.http_port,
+                    )
+                else:
+                    result = start_shared_core(identity, args.config, args.http_port)
             else:
                 result = stop_shared_core(identity)
         elif args.operation == "owned-stage":
             from .darwin_instance_owned_runtime import stage_owned_core_bridge
+
+            if args.managed_owned and args.agent_protocol is None:
+                raise InstanceIdentityError(
+                    "--managed-owned requires explicit --agent-protocol v1 or v2"
+                )
 
             connector_ids = {
                 provider: values
@@ -270,7 +338,9 @@ def main(argv: list[str] | None = None) -> int:
                 args.template_app,
                 args.bridge_python,
                 **({"connector_ids": connector_ids} if connector_ids else {}),
-                **({"agent_protocol": "v2"} if args.agent_protocol == "v2" else {}),
+                **({"agent_protocol": args.agent_protocol}
+                   if args.agent_protocol == "v2" or args.managed_owned else {}),
+                **({"managed_owned": True} if args.managed_owned else {}),
             )
         elif args.operation == "owned-preflight":
             pass  # read-only result was derived above; never address ServiceManagement.
@@ -318,6 +388,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.operation == "start":
             kwargs = {"connector_id": args.connector_id} if args.connector_id is not None else {}
             result = native.start_component(identity, args.component, **kwargs)
+        elif args.operation == "restart":
+            from .darwin_managed_lifecycle import activate_managed_core
+
+            result = activate_managed_core(identity)
         elif args.operation == "stop":
             kwargs = {"connector_id": args.connector_id} if args.connector_id is not None else {}
             result = native.stop_component(identity, args.component, **kwargs)
@@ -330,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ServerFS macOS instance refused: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, sort_keys=True))
-    return 0
+    return 5 if result.get("configuration_changed") is True else 0
 
 
 if __name__ == "__main__":

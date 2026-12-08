@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -50,6 +51,7 @@ def stage_owned_bridge_policy(
     *,
     home: Path | None = None,
     default_bridge_config: Path | None = None,
+    managed_owned: bool = False,
 ) -> dict[str, str | int]:
     """Stage only a private named Bridge config using the Bridge's own package.
 
@@ -111,6 +113,7 @@ def stage_owned_bridge_policy(
                 identity.instance_id,
                 "--bridge-home",
                 str(resources.config_path.parent),
+                *(["--managed-owned-v1"] if managed_owned else []),
             ],
             input=payload,
             text=True,
@@ -137,6 +140,16 @@ def stage_owned_bridge_policy(
             )
         ):
             raise ValueError("invalid staged Bridge response")
+        generation = result.get("generation")
+        if managed_owned:
+            if (
+                result.get("protocol_mode") != "v1"
+                or not isinstance(generation, str)
+                or not re.fullmatch(r"[0-9a-f]{32}", generation)
+            ):
+                raise ValueError("invalid managed v1 staging generation")
+        elif generation is not None:
+            raise ValueError("unexpected managed generation")
         claims = workdir_claims_from_private_bridge_config(resources.config_path)
         expected = {
             (wd.alias, str(Path(wd.root).resolve(strict=True)), wd.read_only)
@@ -158,6 +171,7 @@ def stage_owned_bridge_policy(
         "bridge_mode": "owned",
         "workdirs": len(claims),
         "private_config": "verified",
+        **({"generation": generation} if managed_owned else {}),
     }
 
 
@@ -169,6 +183,7 @@ def stage_owned_v2_grant_binding(
     *,
     home: Path | None = None,
     default_bridge_config: Path | None = None,
+    managed_owned: bool = False,
 ) -> dict[str, str | int]:
     """Stage a self-only v2 grant/binding pair without registering either service.
 
@@ -177,6 +192,8 @@ def stage_owned_v2_grant_binding(
     """
     if sys.platform != "darwin":
         raise DarwinOwnedPolicyError("owned v2 grant staging requires macOS")
+    if type(managed_owned) is not bool:
+        raise DarwinOwnedPolicyError("invalid managed owner staging mode")
     if identity.bridge_mode != "owned" or identity.bridge_id != identity.instance_id:
         raise DarwinOwnedPolicyError("named owned Bridge must be independently owned")
     if not isinstance(workdirs, (list, tuple)) or not workdirs:
@@ -238,6 +255,7 @@ def stage_owned_v2_grant_binding(
                 identity.instance_id,
                 "--bridge-home",
                 str(resources.config_path.parent),
+                *(["--managed-owned"] if managed_owned else []),
             ],
             input=payload,
             text=True,
@@ -261,6 +279,12 @@ def stage_owned_v2_grant_binding(
             or not isinstance(result.get("grant_scopes"), list)
         ):
             raise ValueError("invalid owned v2 grant response")
+        generation = result.get("generation")
+        if managed_owned:
+            if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+                raise ValueError("invalid managed owned Bridge generation")
+        elif "generation" in result:
+            raise ValueError("unexpected managed owned Bridge generation")
         scopes = result["grant_scopes"]
         if {item.get("alias") for item in scopes if isinstance(item, dict)} != set(agent_workdirs):
             raise ValueError("owned v2 grant aliases differ from Core policy")
@@ -282,6 +306,7 @@ def stage_owned_v2_grant_binding(
             bridge_document.get("protocol_mode") != "v2"
             or bridge_document.get("bridge_id") != identity.instance_id
             or bridge_document.get("socket_path") != str(resources.socket_path)
+            or bridge_document.get("managed_generation") != generation
         ):
             raise ValueError("owned v2 Bridge identity differs from Core")
         binding_path = write_owned_v2_binding(
@@ -292,6 +317,7 @@ def stage_owned_v2_grant_binding(
             agent_workdirs=agent_workdirs,
             materials=materials,
             grant_scopes=scopes,
+            managed_generation=generation,
         )
         if not binding_path.is_file():
             raise ValueError("owned v2 Core binding was not persisted")
@@ -306,6 +332,7 @@ def stage_owned_v2_grant_binding(
         "protocol_mode": "v2",
         "agent_workdirs": len(agent_workdirs),
         "private_binding": "verified",
+        **({"generation": generation} if generation is not None else {}),
     }
 
 
@@ -316,6 +343,8 @@ def check_owned_bridge_policy(
     *,
     home: Path | None = None,
     default_bridge_config: Path | None = None,
+    staged_generation: str | None = None,
+    attached_generation: str | None = None,
 ) -> dict[str, str | int]:
     """Verify an existing named Bridge config through its owner's own checker.
 
@@ -326,6 +355,13 @@ def check_owned_bridge_policy(
         raise DarwinOwnedPolicyError("owned Bridge policy checking requires macOS")
     if identity.bridge_mode != "owned" or identity.bridge_id != identity.instance_id:
         raise DarwinOwnedPolicyError("named Bridge must be independently owned")
+    if staged_generation is not None and attached_generation is not None:
+        raise DarwinOwnedPolicyError("choose one managed attachment phase")
+    flag = (
+        "--check-staged" if staged_generation is not None
+        else "--check-attached" if attached_generation is not None
+        else "--check"
+    )
     resources = named_owned_bridge_resources(identity, home=home)
     _private_directory(resources.config_path.parent)
     preflight_named_owned_bridge(
@@ -350,7 +386,7 @@ def check_owned_bridge_policy(
                 identity.instance_id,
                 "--bridge-home",
                 str(resources.config_path.parent),
-                "--check",
+                flag,
             ],
             input=payload,
             text=True,
@@ -361,6 +397,16 @@ def check_owned_bridge_policy(
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise DarwinOwnedPolicyError("named Bridge policy verification unavailable") from exc
     if result.returncode != 0:
+        detail = re.search(
+            r"named Bridge config refused: ([A-Za-z][A-Za-z0-9_]*) at "
+            r"([A-Za-z0-9_.-]+:\d+)",
+            result.stderr,
+        )
+        if detail:
+            raise DarwinOwnedPolicyError(
+                "named Bridge policy is stale or its identity is invalid "
+                f"({detail.group(1)} at {detail.group(2)})"
+            )
         raise DarwinOwnedPolicyError("named Bridge policy is stale or its identity is invalid")
     try:
         response = json.loads(result.stdout)
@@ -369,6 +415,7 @@ def check_owned_bridge_policy(
             or response.get("instance_id") != identity.instance_id
             or response.get("state") != "verified-not-registered"
             or response.get("policy") != "synced"
+            or response.get("generation") != (staged_generation or attached_generation)
             or response.get("workdirs")
             != len(
                 [wd for wd in workdirs if wd.agent_mode != "disabled" or wd.policy.repo_ops_enabled]

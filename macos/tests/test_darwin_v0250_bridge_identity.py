@@ -172,8 +172,11 @@ def test_owned_bridge_refuses_default_private_writer_overlap(tmp_path: Path) -> 
     config = _private_bridge_policy(tmp_path / "bridge.json", root)
     claims = workdir_claims_from_private_bridge_config(config)
     assert len(claims) == 1 and not claims[0].read_only
-    with pytest.raises(DarwinBridgeIdentityError, match="overlapping writable"):
+    with pytest.raises(DarwinBridgeIdentityError, match="overlapping writable") as exc:
         refuse_writable_conflicts_with_private_bridges((_claim("proposed", root),), (config,))
+    assert "'proposed'" in str(exc.value)
+    assert "'another-bridge'" in str(exc.value)
+    assert "SENTINEL_PRIVATE_KEY" not in str(exc.value)
 
 
 def test_owned_bridge_allows_independent_and_readonly_private_claims(
@@ -271,6 +274,37 @@ def test_owned_preflight_allows_disjoint_private_writers(
         "peer_bridge_policies_checked": 1,
         "result": "PASS_SOURCE_PREFLIGHT_ONLY",
     }
+
+
+def test_owned_preflight_ignores_named_data_home_for_default_bridge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from serverfs_mcp.darwin_bridge_policy import bridge_config_path
+    from serverfs_mcp.native_endpoint import bridge_home
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    candidate_root = tmp_path / "new-project"
+    default_root = tmp_path / "default-project"
+    candidate_root.mkdir()
+    default_root.mkdir()
+    candidate = _candidate_owned_toml(tmp_path, candidate_root)
+    default = bridge_home(env={}) / "bridge.json"
+    default.parent.mkdir(parents=True)
+    _private_bridge_policy(default, default_root)
+    named_data = tmp_path / "named-data"
+    monkeypatch.setenv("SERVERFS_DATA_HOME", str(named_data))
+    own = bridge_home() / "bridge.json"
+    own.parent.mkdir(parents=True)
+    _private_bridge_policy(own, candidate_root)
+    assert bridge_config_path() == own
+    assert bridge_config_path(env={}) == default
+    kwargs = {"home": tmp_path, "runtime_root": Path("/private/tmp")}
+    assert preflight_named_owned_bridge(_owned("new"), candidate, **kwargs)[
+        "result"
+    ] == "PASS_SOURCE_PREFLIGHT_ONLY"
+    _private_bridge_policy(default, candidate_root)
+    with pytest.raises(DarwinBridgeIdentityError, match="overlapping writable"):
+        preflight_named_owned_bridge(_owned("new"), candidate, **kwargs)
 
 
 def test_owned_preflight_rejects_unknown_existing_named_bridge_owner(

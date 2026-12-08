@@ -241,3 +241,133 @@ def test_bootstrap_does_not_start_or_register_a_service(
         assert calls == []
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def test_shared_bootstrap_passes_probe_token_only_for_pending_commit(monkeypatch):
+    from serverfs_mcp import darwin_shared_core_bootstrap as bootstrap_module
+    from serverfs_mcp import managed_activation
+
+    root = Path("/private/tmp") / f"sfsb-{uuid.uuid4().hex[:10]}"
+    root.mkdir(mode=0o700)
+    home = root / "user-home"
+    home.mkdir(mode=0o700)
+    identity = InstanceIdentity("core-a", "shared", "shared-bridge")
+    generation = "a" * 32
+    core_home = instance_service_home(identity, home=home)
+    core_home.mkdir(parents=True, mode=0o700)
+    workdir = root / "workspace"
+    workdir.mkdir(mode=0o700)
+    socket_path = root / "bridge.sock"
+    config_path = root / "core.toml"
+    config_path.write_text(
+        "[agent]\nenabled = true\n[agent.codex]\nenabled = true\n"
+        "[[workdirs]]\nalias = 'Workspace'\n"
+        f"path = '{workdir}'\nread_only = false\n"
+        "agent_mode = 'workspace-write'\nagent_runtimes = ['codex']\n",
+        encoding="utf-8",
+    )
+    config_path.chmod(0o600)
+    bridge_config = root / "bridge.json"
+    bridge_config.write_text(
+        json.dumps(
+            {
+                "protocol_mode": "v2",
+                "bridge_id": "shared-bridge",
+                "socket_path": str(socket_path),
+                "managed_generation": generation,
+            }
+        ),
+        encoding="utf-8",
+    )
+    bridge_config.chmod(0o600)
+    policy = WorkdirAgentPolicy(
+        slot=1,
+        alias="Workspace",
+        host_path=workdir,
+        mode=AgentMode.WORKSPACE_WRITE,
+        runtimes=frozenset({"fake"}),
+        read_only=False,
+    )
+    digest = core_workdir_policy_digest(policy)
+    binding_path = core_home / "shared-bridge-binding.json"
+    binding = {
+        "schema_version": 3,
+        "bridge_id": "shared-bridge",
+        "core_id": "core-a",
+        "key_id": "core-key",
+        "secret_hex": _SECRET.hex(),
+        "workdirs": [
+            {"alias": "Workspace", "path": str(workdir), "policy_revision": digest},
+        ],
+        "bridge_config_path": str(bridge_config),
+        "socket_path": str(socket_path),
+        "generation": generation,
+    }
+    binding_path.write_text(json.dumps(binding), encoding="utf-8")
+    binding_path.chmod(0o600)
+
+    import socket
+
+    probe_socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe_socket.bind(str(socket_path))
+    probe_socket.close()
+    socket_path.chmod(0o600)
+    owner_state_dir = bridge_config.parent / "state"
+    owner_state_dir.mkdir(parents=True, mode=0o700)
+    transaction = generation
+    revision = managed_activation.owner_generation_revision(generation)
+    managed_activation.ensure_shared_commit_required(owner_state_dir)
+    managed_activation.write_shared_commit(
+        owner_state_dir,
+        managed_activation.SharedCommitRecord("pending", revision, ("core-a",), transaction),
+    )
+    token = managed_activation.write_shared_probe_token(owner_state_dir, transaction)
+    assert managed_activation.read_shared_commit(owner_state_dir).phase == "pending"
+    assert managed_activation.read_shared_probe_token(owner_state_dir) == (transaction, token)
+
+    captured = []
+
+    async def capture_probe(
+        client,
+        expected_socket_path,
+        *,
+        timeout_seconds,
+        require_private_parent=False,
+        require_task_list=False,
+        require_repo_ops=False,
+        probe_token=None,
+    ):
+        captured.append(probe_token)
+        return True
+
+    monkeypatch.setattr(bootstrap_module, "probe_shared_v2_bridge", capture_probe)
+
+    async def exercise():
+        loaded = bootstrap_module.load_shared_core_binding(
+            identity=identity,
+            trusted_core_home=core_home,
+            binding_path=binding_path,
+            expected_socket_path=socket_path,
+        )
+        assert (
+            bootstrap_module.preflight_shared_core_binding(identity, config_path, loaded)
+            == socket_path
+        )
+        await prepare_shared_v2_client(
+            identity, config_path, socket_path, home=home, timeout_seconds=2
+        )
+        assert captured == [token]
+
+        managed_activation.write_shared_commit(
+            owner_state_dir,
+            managed_activation.SharedCommitRecord("committed", revision, ("core-a",), transaction),
+        )
+        await prepare_shared_v2_client(
+            identity, config_path, socket_path, home=home, timeout_seconds=2
+        )
+        assert captured == [token, None]
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

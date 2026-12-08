@@ -56,6 +56,24 @@ async def prepare_shared_v2_client(
             expected_socket_path=expected_socket_path,
         )
         socket_path = preflight_shared_core_binding(identity, trusted_core_config_path, binding)
+        owner_state_dir = binding.bridge_config_path.parent / "state"
+        probe_token = None
+        marker_path = owner_state_dir / "shared-commit.json"
+        try:
+            marker_path.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            from .managed_activation import read_shared_commit, read_shared_probe_token
+
+            try:
+                marker = read_shared_commit(owner_state_dir)
+                if marker.phase == "pending":
+                    _, probe_token = read_shared_probe_token(owner_state_dir)
+            except (OSError, ValueError):
+                raise SharedCoreBootstrapError(
+                    "shared Bridge client could not be verified"
+                ) from None
         grants = binding.grants or (binding.grant,)
         clients = {
             grant.workdir_alias: CoreBridgeClientV2(
@@ -66,6 +84,7 @@ async def prepare_shared_v2_client(
                 secret=grant.secret,
                 workdir_alias=grant.workdir_alias,
                 policy_revision=grant.policy_revision,
+                managed_generation=binding.managed_generation,
                 timeout_seconds=timeout_seconds,
             )
             for grant in grants
@@ -77,6 +96,7 @@ async def prepare_shared_v2_client(
                 expected_socket_path,
                 timeout_seconds=timeout_seconds,
                 require_private_parent=True,
+                probe_token=probe_token,
             ):
                 raise SharedCoreBootstrapError("shared Bridge client could not be verified")
         return clients if len(clients) > 1 else next(iter(clients.values()))

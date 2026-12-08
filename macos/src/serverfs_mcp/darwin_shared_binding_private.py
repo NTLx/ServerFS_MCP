@@ -146,7 +146,13 @@ def load_shared_core_binding(
         if (
             (version == 1 and set(document) != _FIELDS)
             or (version == 2 and set(document) != _FIELDS_MULTI)
-            or version not in (1, 2)
+            or (version == 3 and set(document) != _FIELDS_MULTI | {"generation"})
+            or version not in (1, 2, 3)
+        ):
+            raise _deny()
+        generation = document.get("generation")
+        if version == 3 and (
+            not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
         ):
             raise _deny()
         bridge_id = valid_id(document["bridge_id"])
@@ -178,7 +184,8 @@ def load_shared_core_binding(
             ]
         else:
             entries = document["workdirs"]
-            if not isinstance(entries, list) or not 2 <= len(entries) <= 16:
+            minimum = 1 if version == 3 else 2
+            if not isinstance(entries, list) or not minimum <= len(entries) <= 16:
                 raise _deny()
         grants: list[SharedBridgeGrant] = []
         seen_aliases: set[str] = set()
@@ -219,7 +226,8 @@ def load_shared_core_binding(
             socket_path=socket_path,
             grant=grants[0],
             core_policy_revision=grants[0].policy_revision,
-            grants=tuple(grants) if version == 2 else (),
+            grants=tuple(grants) if version in (2, 3) else (),
+            managed_generation=generation,
         )
     except DarwinSharedBindingError:
         raise

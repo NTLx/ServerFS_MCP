@@ -23,6 +23,8 @@ from .darwin_instance_runtime import (
     _assert_available_port,
     _check_dir,
     _check_path,
+    _managed_owned_candidate,
+    _managed_protected,
     _new_private_file,
     _prepare_file_only,
 )
@@ -50,6 +52,7 @@ def stage_owned_core_bridge(
     *,
     connector_ids: dict[str, list[str] | tuple[str, ...]] | None = None,
     agent_protocol: str = "v1",
+    managed_owned: bool = False,
     home: Path | None = None,
     default_bridge_config: Path | None = None,
 ) -> dict[str, str | int]:
@@ -62,6 +65,8 @@ def stage_owned_core_bridge(
         raise DarwinOwnedStageError("independent named owned Bridge is required")
     if agent_protocol not in {"v1", "v2"}:
         raise DarwinOwnedStageError("owned Bridge protocol is invalid")
+    if type(managed_owned) is not bool:
+        raise DarwinOwnedStageError("invalid managed owned staging mode")
     root = instance_service_home(identity, home=home)
     base = (Path.home() if home is None else Path(home)) / ("Library/Application Support/ServerFS")
     _check_dir(base)
@@ -70,9 +75,24 @@ def stage_owned_core_bridge(
         _check_dir(instances, private=True)
     _check_path(root, kind="named owned private root")
     _assert_available_port(base, identity.instance_id, port)
+    candidate = None
+    if managed_owned:
+        from .managed_policy_input import capture_candidate
+
+        if config_path.name != "serverfs.toml":
+            raise DarwinOwnedStageError("managed staging requires a private serverfs.toml")
+        candidate = capture_candidate(
+            config_path.parent,
+            protected_directories=(
+                *_managed_protected(root, identity.instance_id), env_file.expanduser().parent
+            ),
+        )
     document, snapshot = _prepare_file_only(
-        identity, config_path, env_file, port, hostname, root, owned=True
+        identity, config_path, env_file, port, hostname, root, owned=True,
+        managed_candidate=candidate,
     )
+    if managed_owned and agent_protocol == "v1":
+        document["core"]["agent_protocol"] = "v1"
     preflight_named_owned_bridge(
         identity, config_path, home=home, default_bridge_config=default_bridge_config
     )
@@ -100,30 +120,44 @@ def stage_owned_core_bridge(
             **({"connector_ids": connector_ids} if connector_ids else {}),
         )
         _new_private_file(root / "http-origin-environment.json", snapshot)
+        installed_config = config_path
+        if candidate is not None:
+            installed_config = root / "serverfs.toml"
+            _new_private_file(installed_config, candidate.snapshot.raw)
         if agent_protocol == "v2":
             from .darwin_instance_owned_staging import stage_owned_v2_grant_binding
             from .native_config import load_native_config
 
-            configured_workdirs, _settings = load_native_config(Path(config_path))
-            stage_owned_v2_grant_binding(
+            configured_workdirs, _settings = load_native_config(Path(installed_config))
+            staged_binding = stage_owned_v2_grant_binding(
                 identity,
-                config_path,
+                installed_config,
                 python,
                 configured_workdirs,
                 home=home,
                 default_bridge_config=default_bridge_config,
+                managed_owned=managed_owned,
             )
+            if managed_owned:
+                import re
+
+                generation = staged_binding.get("generation")
+                if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+                    raise DarwinOwnedStageError("managed staging generation is unverified")
             document["services"]["http-origin"]["arguments"].extend(
                 ["--macos-agent-protocol", "v2"]
             )
         else:
-            stage_owned_bridge_policy(
+            staged_binding = stage_owned_bridge_policy(
                 identity,
-                config_path,
+                installed_config,
                 python,
                 home=home,
                 default_bridge_config=default_bridge_config,
+                **({"managed_owned": True} if managed_owned else {}),
             )
+            if managed_owned:
+                generation = staged_binding["generation"]
         from .darwin_instance_bridge_identity import named_owned_bridge_resources
 
         resources = named_owned_bridge_resources(identity, home=home)
@@ -150,17 +184,36 @@ def stage_owned_core_bridge(
             json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8"),
         )
         try:
+            if managed_owned:
+                from .managed_activation import ActivationRecord, hold_activation
+                from .managed_policy_input import owned_core_revision
+
+                installed = _managed_owned_candidate(identity, document, root)
+                if (
+                    candidate is None
+                    or installed.snapshot.raw != candidate.snapshot.raw
+                    or installed.root_chains != candidate.root_chains
+                ):
+                    raise DarwinOwnedStageError("managed staged policy changed")
+                with hold_activation(root) as write:
+                    write(ActivationRecord(
+                        "blocked", owned_core_revision(installed, generation), generation
+                    ))
             if agent_protocol == "v2":
                 from .darwin_owned_v2_bootstrap import load_owned_v2_clients
 
-                load_owned_v2_clients(identity, Path(config_path), home=home)
+                load_owned_v2_clients(
+                    identity, Path(installed_config), home=home,
+                    **({"staged": True} if managed_owned else {}),
+                )
             else:
                 resolve_owned_core_binding(
                     identity,
-                    config_path,
+                    installed_config,
                     port,
                     home=home,
                     default_bridge_config=default_bridge_config,
+                    **({"staged": True} if managed_owned else {}),
                     environ={
                         "SERVERFS_MACOS_INSTANCE_ID": identity.instance_id,
                         "SERVERFS_DATA_HOME": str(root / "data"),
@@ -183,4 +236,5 @@ def stage_owned_core_bridge(
         "bridge_mode": "owned",
         "core_port": port,
         "state": "staged-not-registered",
+        **({"generation": generation} if managed_owned else {}),
     }

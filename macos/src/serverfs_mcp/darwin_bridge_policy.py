@@ -41,8 +41,8 @@ class DarwinBridgePolicyError(Exception):
     """The private Bridge policy could not be checked or synchronized."""
 
 
-def bridge_config_path() -> Path:
-    """Return the persistent Bridge config path across legacy and v0.13.2 service layouts."""
+def bridge_config_path(*, env=None) -> Path:
+    """Resolve the installed Bridge config, using env only for the fallback path."""
     from .native_endpoint import bridge_home
 
     # v0.13.2: the bundle-owned launcher records the active absolute Bridge config path in the
@@ -74,7 +74,7 @@ def bridge_config_path() -> Path:
     installed = installed_bridge_config_path()
     if installed is not None:
         return installed
-    return bridge_home() / "bridge.json"
+    return bridge_home(env) / "bridge.json"
 
 
 def _bridge_python_from_env_file(path: Path) -> Path | None:

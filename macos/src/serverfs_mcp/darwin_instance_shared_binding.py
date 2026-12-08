@@ -48,6 +48,7 @@ class SharedBridgeBinding:
     grant: SharedBridgeGrant
     core_policy_revision: str
     grants: tuple[SharedBridgeGrant, ...] = ()
+    managed_generation: str | None = None
 
 
 def preflight_shared_core_binding(
@@ -99,6 +100,7 @@ def preflight_shared_core_binding(
             or bridge_config.get("protocol_mode") != "v2"
             or bridge_config.get("bridge_id") != identity.bridge_id
             or bridge_config.get("socket_path") != str(binding.socket_path)
+            or bridge_config.get("managed_generation") != binding.managed_generation
         ):
             raise DarwinSharedBindingError("shared Bridge configuration identity mismatch")
 

@@ -856,7 +856,31 @@ def load_native_config(path: Path) -> tuple[list[Workdir], NativeServerSettings]
         raise NativeConfigError(f"invalid TOML in {path}: {exc}") from exc
     except OSError as exc:
         raise NativeConfigError(f"cannot read configuration file {path}: {exc}") from exc
+    return _parse_config_data(data)
 
+
+def parse_managed_config(raw: bytes) -> tuple[list[Workdir], NativeServerSettings]:
+    """Parse an already captured administrator policy snapshot.
+
+    This is only syntax and policy validation. The instance manager must
+    independently establish trusted file ownership, native root identity,
+    authorization and generation consistency before activation.
+    """
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeError, tomllib.TOMLDecodeError) as exc:
+        raise NativeConfigError("invalid managed TOML") from exc
+    _reject_unknown(data, {"server", "defaults", "workdirs", "agent"}, "configuration")
+    server = data.get("server", {})
+    if not isinstance(server, dict):
+        raise NativeConfigError("[server] must be a table")
+    _reject_unknown(
+        server, {"log_level", "agent_apps_enabled", "agent_elicitation_enabled"}, "[server]"
+    )
+    return _parse_config_data(data)
+
+
+def _parse_config_data(data: dict) -> tuple[list[Workdir], NativeServerSettings]:
     if not isinstance(data.get("server", {}), dict):
         raise NativeConfigError("[server] must be a table")
     agent = _parse_agent(data)
@@ -918,4 +942,5 @@ __all__ = [
     "NativeRepoAction",
     "NativeServerSettings",
     "load_native_config",
+    "parse_managed_config",
 ]

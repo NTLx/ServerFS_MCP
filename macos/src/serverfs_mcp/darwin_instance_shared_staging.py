@@ -116,11 +116,13 @@ def stage_shared_core(
     core_python: Path,
     *,
     home: Path | None = None,
+    managed_shared: bool = False,
 ) -> dict[str, object]:
     """Build a new signed, unregistered Core; prove all persisted inputs match.
 
-    The owner Bridge need not yet be running. Live authorization is mandatory
-    at later shared-start and again during Core startup, never at install time.
+    Legacy staging does not require a running owner Bridge. Managed staging
+    requires an applied owner generation and a verified live attachment.
+    Live authorization is checked again at Core startup.
     """
     if (
         not isinstance(identity, InstanceIdentity)
@@ -129,6 +131,10 @@ def stage_shared_core(
         or identity.bridge_id is None
     ):
         raise DarwinSharedStageError("named shared Core identity required")
+    if type(managed_shared) is not bool or (
+        managed_shared and identity.bridge_id == identity.instance_id
+    ):
+        raise DarwinSharedStageError("invalid managed Shared staging mode")
     if type(port) is not int or not 1 <= port <= 65535:
         raise DarwinSharedStageError("invalid shared Core port")
     if (
@@ -215,6 +221,8 @@ def stage_shared_core(
         # they are not treated as having verified offline wheel provenance.
         _probe_core_python_runtime(python, config.parent)
 
+    if managed_shared:
+        config = root / "serverfs.toml"
     snapshot = {
         **env,
         "SERVERFS_MACOS_INSTANCE_ID": identity.instance_id,
@@ -253,7 +261,8 @@ def stage_shared_core(
         "bridge_id": identity.bridge_id,
         "core": {
             "config": str(config),
-            "sha256": hashlib.sha256(config_bytes).hexdigest(),
+            **({"policy_mode": "managed-shared", "source_env_parent": str(env_path.parent)}
+               if managed_shared else {"sha256": hashlib.sha256(config_bytes).hexdigest()}),
             "port": port,
             "hostname": hostname,
         },
@@ -272,6 +281,8 @@ def stage_shared_core(
         root.mkdir(mode=0o700)
         (root / "logs").mkdir(mode=0o700)
         (root / "data").mkdir(mode=0o700)
+        if managed_shared:
+            _new_private_file(config, config_bytes)
         _new_private_file(root / "shared-bridge-binding.json", binding)
         _new_private_file(
             root / "http-origin-environment.json",
@@ -297,6 +308,14 @@ def stage_shared_core(
         authorized = {alias} if isinstance(alias, str) else set(alias)
         if authorized != {item.alias for item in enabled}:
             raise DarwinSharedStageError("shared Core binding workdir mismatch")
+        if managed_shared:
+            from .darwin_managed_shared_core import capture_installed_shared_core
+            from .managed_activation import ActivationRecord, hold_activation
+
+            captured = capture_installed_shared_core(identity, home=home)
+            with hold_activation(root) as write:
+                write(ActivationRecord("blocked", captured.revision,
+                                       captured.binding.managed_generation))
     except BaseException:
         if created_candidate:
             shutil.rmtree(instances / identity.instance_id)

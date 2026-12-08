@@ -11,7 +11,7 @@ struct SharedManifestGateService {
 
 struct SharedManifestGateCore {
     let config: String
-    let sha256: String
+    let sha256: String?
     let hostname: String
     let port: Int
     let service: SharedManifestGateService
@@ -216,15 +216,29 @@ func validateSharedManifestGate(
     }
 
     let core = try sharedObject(document["core"])
-    try sharedExactKeys(core, ["config", "sha256", "port", "hostname"])
     let configPath = try sharedString(core["config"])
-    let digest = try sharedString(core["sha256"])
+    let digest: String?
+    if core["policy_mode"] as? String == "managed-shared" {
+        try sharedExactKeys(core, ["config", "port", "hostname", "policy_mode", "source_env_parent"])
+        guard bridgeID != instanceID,
+              configPath == expectedServiceHome.path + "/serverfs.toml",
+              try sharedString(core["source_env_parent"]).hasPrefix("/") else {
+            throw SharedManifestGateError.invalidManifest
+        }
+        digest = nil
+    } else {
+        try sharedExactKeys(core, ["config", "sha256", "port", "hostname"])
+        let value = try sharedString(core["sha256"])
+        guard value.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+            throw SharedManifestGateError.invalidManifest
+        }
+        digest = value
+    }
     let hostname = try sharedString(core["hostname"])
     let port = try sharedInteger(core["port"])
     let components = configPath.split(separator: "/")
     guard configPath.hasPrefix("/"), !configPath.hasSuffix("/"), !configPath.contains("//"),
           !components.contains(".") && !components.contains(".."),
-          digest.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil,
           !hostname.isEmpty, (1...65535).contains(port) else {
         throw SharedManifestGateError.invalidManifest
     }

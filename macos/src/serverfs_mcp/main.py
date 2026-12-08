@@ -18,7 +18,11 @@ from . import logging as jsonlog
 from .agent_client import AgentBridgeClient
 from .config import Settings, settings_from_env
 from .file_ingress_client import FileIngressClient
-from .http_auth import PrivateHTTPResponseMiddleware, StaticAPIKeyMiddleware
+from .http_auth import (
+    PrivateHTTPResponseMiddleware,
+    StaticAPIKeyMiddleware,
+    restrict_managed_probe,
+)
 from .oauth_resource import OAuthIntrospectionVerifier
 from .tools import READ_IMPL, register_tools
 from .workdirs import (
@@ -96,6 +100,8 @@ def create_server(
     agent_client: AgentBridgeClient | None = None,
     file_ingress_client: FileIngressClient | None = None,
     token_verifier: TokenVerifier | None = None,
+    *,
+    managed_shared: bool = False,
 ) -> MCPServer:
     if settings.oauth_enabled:
         verifier = token_verifier or OAuthIntrospectionVerifier(
@@ -134,6 +140,7 @@ def create_server(
         extensions=extensions,
         auth=auth,
         token_verifier=verifier,
+        middleware=[restrict_managed_probe] if managed_shared else None,
     )
     register_tools(mcp, registry, settings, file_ingress_client)
     # Repo Ops reuses the host Bridge transport but is gated independently from Agent delegation.
@@ -228,8 +235,14 @@ def create_streamable_http_app(mcp: MCPServer, settings: Settings, registry):
     return PrivateHTTPResponseMiddleware(app)
 
 
-def run_streamable_http(mcp: MCPServer, settings: Settings, registry) -> None:
-    """Serve Streamable HTTP with the configured API Key or SDK OAuth boundary."""
+def run_streamable_http(
+    mcp: MCPServer,
+    settings: Settings,
+    registry,
+    *,
+    managed_admission_check=None,
+) -> None:
+    """Serve Streamable HTTP with authentication and managed admission gates."""
     if settings.http_host != "127.0.0.1":
         raise ValueError("native Streamable HTTP must bind to 127.0.0.1")
     if not 1 <= settings.http_port <= 65535:
@@ -241,6 +254,10 @@ def run_streamable_http(mcp: MCPServer, settings: Settings, registry) -> None:
     import uvicorn
 
     app = create_streamable_http_app(mcp, settings, registry)
+    if managed_admission_check is not None:
+        from .http_auth import ManagedAdmissionMiddleware
+
+        app = ManagedAdmissionMiddleware(app, managed_admission_check)
     if settings.http_api_key:
         app = StaticAPIKeyMiddleware(app, settings.http_api_key)
     config = uvicorn.Config(

@@ -99,8 +99,8 @@ def refuse_writable_workdir_overlaps(
     """
     from .workdirs import Workdir
 
-    def writable_roots(items: tuple[Workdir, ...]) -> tuple[Path, ...]:
-        roots: list[Path] = []
+    def writable_roots(items: tuple[Workdir, ...]) -> tuple[tuple[Workdir, Path], ...]:
+        roots: list[tuple[Workdir, Path]] = []
         for workdir in items:
             if not isinstance(workdir, Workdir):
                 raise DarwinBridgeIdentityError("Bridge workdir claim has invalid type")
@@ -112,7 +112,7 @@ def refuse_writable_workdir_overlaps(
                 raise DarwinBridgeIdentityError("Bridge writable workdir is unavailable") from exc
             if not candidate.is_dir():
                 raise DarwinBridgeIdentityError("Bridge writable workdir is not a directory")
-            roots.append(candidate)
+            roots.append((workdir, candidate))
         return tuple(roots)
 
     def overlaps(left: Path, right: Path) -> bool:
@@ -126,18 +126,20 @@ def refuse_writable_workdir_overlaps(
             raise DarwinBridgeIdentityError("Bridge writable root identity is unavailable") from exc
 
     candidate = writable_roots(proposed)
-    for index, left in enumerate(candidate):
-        for right in candidate[index + 1 :]:
+    for index, (left_claim, left) in enumerate(candidate):
+        for right_claim, right in candidate[index + 1 :]:
             if overlaps(left, right):
                 raise DarwinBridgeIdentityError(
-                    "same Bridge has overlapping writable workdir leases"
+                    "same Bridge has overlapping writable workdir leases "
+                    f"({left_claim.alias!r}, {right_claim.alias!r})"
                 )
     for other in other_bridges:
-        for left in candidate:
-            for right in writable_roots(other):
+        for left_claim, left in candidate:
+            for right_claim, right in writable_roots(other):
                 if overlaps(left, right):
                     raise DarwinBridgeIdentityError(
-                        "independent Bridges cannot claim overlapping writable workdirs"
+                        "independent Bridges cannot claim overlapping writable workdirs "
+                        f"({left_claim.alias!r}, {right_claim.alias!r})"
                     )
 
 
@@ -211,6 +213,7 @@ def preflight_named_owned_bridge(
     home: Path | None = None,
     default_bridge_config: Path | None = None,
     runtime_root: Path | None = None,
+    _migrated_shared_cores: frozenset[str] | None = None,
 ) -> dict[str, str | int]:
     """Read-only preflight before any named owned Bridge can be installed.
 
@@ -249,12 +252,15 @@ def preflight_named_owned_bridge(
     if default_bridge_config is None:
         from .darwin_bridge_policy import bridge_config_path
 
-        default_bridge_config = bridge_config_path()
+        # A named Core's SERVERFS_DATA_HOME points to its own Bridge state.
+        # Default-owner discovery must never inherit that per-instance override.
+        default_bridge_config = bridge_config_path(env={})
 
     base = (Path.home() if home is None else Path(home)) / ("Library/Application Support/ServerFS")
     configs: list[Path] = [Path(default_bridge_config)]
     known_resources: list[NamedBridgeResources] = []
     shared_owners: dict[str, Path] = {}
+    migrated_seen = set()
     try:
         manifests = _read_collision_manifests(base, identity.instance_id, allow_candidate=True)
     except Exception as exc:
@@ -264,6 +270,25 @@ def preflight_named_owned_bridge(
             continue
         mode = document.get("bridge_mode")
         if mode == "disabled":
+            continue
+        if document.get("owner") == "v0.28-named-shared-owner":
+            peer = InstanceIdentity(peer_id, "owned", peer_id)
+            native = named_owned_bridge_resources(peer, home=home, runtime_root=runtime_root)
+            workdir_claims_from_private_bridge_config(native.config_path)
+            owner_doc = json.loads(native.config_path.read_text(encoding="utf-8"))
+            if (
+                owner_doc.get("bridge_id") != peer_id
+                or owner_doc.get("protocol_mode") != "v2"
+                or owner_doc.get("socket_path") != str(native.socket_path)
+                or owner_doc.get("state_dir") != str(native.state_dir)
+                or owner_doc.get("lock_dir") != str(native.lock_dir)
+            ):
+                raise DarwinBridgeIdentityError("Shared owner resource identity differs")
+            previous = shared_owners.get(peer_id)
+            if previous is not None and previous != native.config_path:
+                raise DarwinBridgeIdentityError("shared owner Bridge configuration is inconsistent")
+            shared_owners[peer_id] = native.config_path
+            known_resources.append(native)
             continue
         if mode == "shared":
             # Shared Cores do not own a Bridge, but the referenced owner
@@ -302,9 +327,25 @@ def preflight_named_owned_bridge(
                     "shared owner Bridge policy cannot be verified"
                 ) from None
             if shared.bridge_id == identity.bridge_id:
-                raise DarwinBridgeIdentityError(
-                    "independent owned Bridge duplicates a shared owner identity"
-                )
+                # The only exception is create-only staging of the exact
+                # already sealed managed migration, under all topology locks.
+                # Never treat an arbitrary legacy binding as self-ownership.
+                if (
+                    _migrated_shared_cores is None
+                    or peer_id not in _migrated_shared_cores
+                    or document.get("core", {}).get("policy_mode") != "managed-shared"
+                    or owner_config != resources.config_path
+                    or binding.socket_path != resources.socket_path
+                    or binding.managed_generation is None
+                    or binding.managed_generation != owner_doc.get("managed_generation")
+                    or owner_doc.get("state_dir") != str(resources.state_dir)
+                    or owner_doc.get("lock_dir") != str(resources.lock_dir)
+                ):
+                    raise DarwinBridgeIdentityError(
+                        "independent owned Bridge duplicates a shared owner identity"
+                    )
+                migrated_seen.add(peer_id)
+                continue
             previous = shared_owners.get(shared.bridge_id)
             if previous is not None and previous != owner_config:
                 raise DarwinBridgeIdentityError("shared owner Bridge configuration is inconsistent")
@@ -321,6 +362,8 @@ def preflight_named_owned_bridge(
         configs.append(
             instance_service_home(peer, home=home) / "data" / "agent-bridge" / "bridge.json"
         )
+    if _migrated_shared_cores is not None and migrated_seen != _migrated_shared_cores:
+        raise DarwinBridgeIdentityError("migrated Shared attachment inventory differs")
     configs.extend(shared_owners.values())
     refuse_bridge_resource_collisions(resources, tuple(known_resources))
     refuse_writable_conflicts_with_private_bridges(tuple(workdirs), tuple(configs))
