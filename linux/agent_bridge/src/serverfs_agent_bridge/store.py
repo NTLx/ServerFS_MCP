@@ -1617,6 +1617,137 @@ class TaskStore:
             )
         return self.get_request(request_id)
 
+    def managed_transition_blockers(
+        self, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        """Private evidence for owner reconciliation, not a quiescence certificate.
+
+        The native owner manager must independently fence admissions and prove
+        process/provider exit and lease/guard safety before relying on this
+        snapshot. No task, interaction, retry or recovery state is changed.
+        """
+        with self._connect() as con:
+            return self._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            )
+
+    @staticmethod
+    def inspect_managed_transition_blockers(
+        state_dir: Path, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        return TaskStore._inspect_transition_state(
+            state_dir,
+            lambda con: TaskStore._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            ),
+        )
+
+    @staticmethod
+    def _inspect_transition_state(state_dir: Path, query) -> frozenset[str]:
+        """Inspect existing state without constructing/migrating a TaskStore.
+
+        SQLite may coordinate WAL readers via its shared-memory sidecar.
+        No schema initialization, task mutation, checkpoint or mode repair.
+        A missing database or unsafe existing sidecar is a refusal.
+        """
+        import os
+        import stat
+        from contextlib import ExitStack
+
+        from .managed_owner_gate import _directory
+
+        with _directory(state_dir) as directory, ExitStack() as stack:
+            name = "state.sqlite3"
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+            def verify_file(filename):
+                fd = os.open(filename, flags, dir_fd=directory)
+                stack.callback(os.close, fd)
+                item = os.fstat(fd)
+                if (
+                    not stat.S_ISREG(item.st_mode)
+                    or item.st_uid != os.getuid()
+                    or item.st_nlink != 1
+                    or stat.S_IMODE(item.st_mode) != 0o600
+                ):
+                    raise ValueError("owner state database is unsafe")
+                return item.st_dev, item.st_ino
+
+            identity = verify_file(name)
+            for suffix in ("-wal", "-shm"):
+                try:
+                    verify_file(name + suffix)
+                except FileNotFoundError:
+                    pass
+            # Keep verification descriptors until the SQLite reader closes.
+            con = sqlite3.connect((state_dir / name).as_uri() + "?mode=ro", uri=True, timeout=5.0)
+            try:
+                con.execute("PRAGMA query_only = ON")
+                result = query(con)
+                with _directory(state_dir) as current:
+                    before, after = os.fstat(directory), os.fstat(current)
+                    if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                        raise ValueError("owner state directory changed")
+                if verify_file(name) != identity:
+                    raise ValueError("owner state database changed")
+                for suffix in ("-wal", "-shm"):
+                    try:
+                        verify_file(name + suffix)
+                    except FileNotFoundError:
+                        pass
+                return result
+            finally:
+                con.close()
+
+    @staticmethod
+    def _query_transition_blockers(
+        con: sqlite3.Connection, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        from .core_grants import _id
+
+        _id(core_id)
+        if (
+            not isinstance(rebound_aliases, tuple)
+            or len(rebound_aliases) > 16
+            or len(set(rebound_aliases)) != len(rebound_aliases)
+            or any(
+                not isinstance(alias, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias)
+                for alias in rebound_aliases
+            )
+        ):
+            raise ValueError("invalid managed transition scope")
+        terminal = tuple(status.value for status in TERMINAL_STATUSES)
+        placeholders = ",".join("?" for _ in terminal)
+        blockers = set()
+        con.execute("BEGIN")
+        if con.execute(
+            f"SELECT 1 FROM tasks WHERE status NOT IN ({placeholders}) LIMIT 1",
+            terminal,
+        ).fetchone():
+            blockers.add("nonterminal-task")
+        if con.execute("SELECT 1 FROM core_session_heads WHERE quiescent = 0 LIMIT 1").fetchone():
+            blockers.add("unsettled-session")
+        if con.execute(
+            "SELECT 1 FROM pending_requests WHERE status = 'pending' LIMIT 1"
+        ).fetchone():
+            blockers.add("pending-interaction")
+        if rebound_aliases:
+            aliases = ",".join("?" for _ in rebound_aliases)
+            if con.execute(
+                """
+                SELECT 1 FROM core_task_owners AS owner
+                JOIN tasks ON tasks.task_id = owner.task_id
+                LEFT JOIN core_task_execution AS execution ON execution.task_id = tasks.task_id
+                WHERE owner.core_id = ? AND execution.task_id IS NULL
+                AND tasks.workdir_alias IN ("""
+                + aliases
+                + ") LIMIT 1",
+                (core_id, *rebound_aliases),
+            ).fetchone():
+                blockers.add("unbound-history")
+        return frozenset(blockers)
+
     def count_nonterminal_tasks(self) -> int:
         terminal = tuple(status.value for status in TERMINAL_STATUSES)
         placeholders = ",".join("?" for _ in terminal)

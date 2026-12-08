@@ -19,11 +19,36 @@ from .bootstrap import (
 from .config import BridgeConfig
 from .core_grants_private import load_private_core_grants
 from .leases import LeaseManager
+from .managed_owner_gate import owner_admission
 from .preflight import JevTaskPreflight
 from .protocol import BridgeProtocolServer
 from .runtime_proxy import scrub_process_proxy_environment
 from .service import BridgeLimits, BridgeService
 from .store import TaskStore
+
+
+def _require_shared_owner_attachments(config: BridgeConfig) -> None:
+    """Refuse Shared Owner startup while its trusted attachment edit is pending."""
+    if config.protocol_mode != "v2":
+        return
+    from .managed_owner_state import INSTALLATION, _read
+    from .managed_shared_owner_state import require_applied_shared_attachments
+
+    root = config.state_dir.parent.parent
+    if config.managed_generation is None:
+        # Legacy signed-v2 installations have no managed owner ledger.
+        # A retained ledger of any kind must never be treated as legacy.
+        try:
+            (root / INSTALLATION).lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError("managed Owner generation is required")
+    installation = _read(root, INSTALLATION, 0o400)
+    if installation.get("bridge_mode") != "shared":
+        return
+    state = require_applied_shared_attachments(root, bridge_id=config.bridge_id)
+    if state.prepared_generation != config.managed_generation:
+        raise ValueError("Shared owner generation differs from installed attachments")
 
 
 async def _serve(
@@ -45,6 +70,13 @@ async def _serve(
             policy.slot is not None for policy in config.policies._by_alias.values()
         ):
             raise ValueError("Linux protocol_mode v2 requires alias-based workdir leases")
+    owner_current = owner_admission(
+        config.state_dir,
+        config.managed_generation,
+        shared_commit_directory=(
+            config.socket_path.parent if config.protocol_mode == "v2" else None
+        ),
+    )
     store = TaskStore(config.state_dir)
     core_grant_verifier = None
     if config.core_grants_enabled:
@@ -52,10 +84,14 @@ async def _serve(
     if config.protocol_mode == "v2":
         if not config.bridge_id:
             raise ValueError("v2 Bridge startup requires POSIX and an explicit bridge_id")
+        _require_shared_owner_attachments(config)
         core_grant_verifier = load_private_core_grants(
             store=store,
             bridge_id=config.bridge_id,
             policies=config.policies,
+            managed_generation=config.managed_generation,
+            match_generation=True,
+            owner_current=owner_current,
         )
     adapters = {}
     # The runtime-only egress material from the private bootstrap channel. It is handed to the

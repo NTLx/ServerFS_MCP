@@ -175,26 +175,15 @@ def stage(bridge_id: str, release: str, source: Path, uv: Path, *, offline: bool
 
 
 def _require_stopped(bridge_id: str) -> None:
-    name = f"serverfs-agent-bridge@{bridge_id}.service"
-    result = subprocess.run(
-        ["systemctl", "--user", "show", name, "--property=LoadState", "--property=ActiveState"],
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
-    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
-    # A missing unit is allowed for first selection. Refuse an unreachable manager,
-    # failed/activating/deactivating service or any ambiguous response.
-    _require(
-        fields.get("ActiveState") == "inactive"
-        and (
-            result.returncode == 0
-            and fields.get("LoadState") == "loaded"
-            or fields.get("LoadState") == "not-found"
-        ),
-        "unit-not-stopped",
-    )
+    # This is an inactive-state observation, not proof that a previously
+    # running owner or its providers have exited. Migration additionally
+    # requires the live stop witness and a lifecycle exclusion fence.
+    from .linux_managed_owner_process import require_inactive_owner
+
+    try:
+        require_inactive_owner(bridge_id)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise InstallError("unit-not-stopped") from None
 
 
 def select(bridge_id: str, release: str) -> Path:
@@ -221,6 +210,7 @@ def select(bridge_id: str, release: str) -> Path:
         with tempfile.TemporaryDirectory(prefix=".select-", dir=root) as directory:
             temporary = Path(directory) / "current"
             temporary.symlink_to(target)
+            _require_stopped(bridge_id)
             os.replace(temporary, current)
     return target
 

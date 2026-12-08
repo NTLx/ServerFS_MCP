@@ -16,6 +16,7 @@ import shutil
 import stat
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,9 @@ from .config import BridgeConfig
 from .core_grants import core_workdir_policy_digest
 from .core_grants_private import provision_private_core_grants
 from .local_ipc import max_socket_path_bytes
+from .managed_owner_state import _create_json, stage_owner_state
 from .store import TaskStore
+from .submission_identity import measure_root_identity
 
 _ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\Z")
 _METHODS = frozenset(
@@ -308,7 +311,19 @@ def _publish_noreplace(stage: Path, destination: Path) -> None:
         raise OSError(error, os.strerror(error))
 
 
-def provision(manifest: Any) -> Path:
+def provision(
+    manifest: Any,
+    *,
+    managed_owned: bool = False,
+    managed_shared: bool = False,
+) -> Path:
+    if (
+        type(managed_owned) is not bool
+        or type(managed_shared) is not bool
+        or (managed_owned and managed_shared)
+    ):
+        raise ValueError("invalid provisioning mode")
+    managed = managed_owned or managed_shared
     if not isinstance(manifest, dict) or set(manifest) not in (
         _MANIFEST_FIELDS - {"core", "cores"} | {"core"},
         _MANIFEST_FIELDS - {"core", "cores"} | {"cores"},
@@ -337,18 +352,59 @@ def provision(manifest: Any) -> Path:
             _canonical_no_links(Path(item["host_path"]), must_exist=True)
         config = BridgeConfig.load(config_target)
         manifest, config, root, cores = _validate(manifest, config)
+        if config.managed_generation is not None:
+            raise ValueError("generation is allocated only by managed owner provisioning")
+        if managed_owned and len(cores) != 1:
+            raise ValueError("managed owned Bridge requires exactly one Core")
+    if managed:
+        # Refuse unsafe ancestry before staging private artifacts, not after
+        # allocating a temporary owner tree. Never repair operator directories.
+        from .managed_owner_gate import _directory
+
+        with _directory(parent):
+            pass
+    generation = secrets.token_hex(16) if managed else None
     stage = Path(tempfile.mkdtemp(prefix=".serverfs-v0250-", dir=parent))
     try:
         os.chmod(stage, 0o700)
         config_target = stage / "config.json"
-        config_target.write_bytes(config_bytes)
-        os.chmod(config_target, 0o600)
+        if generation is not None:
+            raw_config["managed_generation"] = generation
+            _create_json(stage, "config.json", raw_config, mode=0o600)
+            config = replace(config, managed_generation=generation)
+        else:
+            config_target.write_bytes(config_bytes)
+            os.chmod(config_target, 0o600)
         bridge_id = manifest["bridge_id"]
         identity_ids = {bridge_id, *(core["instance_id"] for core in cores)}
         bridge_dir = stage / "bridge"
+        if generation is not None:
+            bridge_dir.mkdir(mode=0o700)
+            bridge_dir.chmod(0o700)
         for directory in (bridge_dir / "state", bridge_dir / "locks", bridge_dir / "run"):
             directory.mkdir(parents=True, mode=0o700)
             os.chmod(directory, 0o700)
+        if managed:
+            # First admission proves a complete, idle existing lease inventory.
+            # Initialize it only in the new unpublished owner tree; never
+            # manufacture missing lease evidence for an installed owner.
+            from .leases import LeaseManager, hold_existing_owner_leases
+            from .recovery import ActiveGuardManager
+
+            locks = bridge_dir / "locks"
+            LeaseManager(
+                locks,
+                shared_gid=config.allowed_peer_gid,
+                lease_ids=config.policies.lease_ids(),
+            )
+            ActiveGuardManager(locks, shared_gid=config.allowed_peer_gid)
+            with hold_existing_owner_leases(locks, config.policies._by_alias):
+                for path in locks.iterdir():
+                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                    try:
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
         (stage / "core-bindings").mkdir(mode=0o700)
         os.chmod(stage / "core-bindings", 0o700)
         store = TaskStore(bridge_dir / "state")
@@ -398,6 +454,34 @@ def provision(manifest: Any) -> Path:
                 }
             )
         grant_document = {"schema_version": 1, "bridge_id": bridge_id, "grants": grants}
+        if generation is not None:
+            grant_document.update(schema_version=3, generation=generation)
+            for grant in grants:
+                for entry in grant["workdirs"]:
+                    entry["root_sha256"] = measure_root_identity(
+                        config.policies.get(entry["alias"]).host_path
+                    )
+            if managed_owned:
+                stage_owner_state(
+                    stage,
+                    bridge_id=bridge_id,
+                    grant=grants[0],
+                    generation=generation,
+                )
+            else:
+                # Only a blocked new installation is staged. The Shared
+                # owner lifecycle remains a separately authorized operation.
+                from .core_grants_private import _parse_grants
+                from .managed_shared_owner_state import stage_shared_owner_state
+                from .managed_shared_reconciliation import capture_shared_scope
+
+                stage_shared_owner_state(
+                    stage,
+                    bridge_id=bridge_id,
+                    grants=_parse_grants(grant_document, bridge_id, config.policies),
+                    scope=capture_shared_scope(tuple(config.policies._by_alias.values())),
+                    generation=generation,
+                )
         provision_private_core_grants(
             store=store,
             bridge_id=bridge_id,
@@ -418,7 +502,9 @@ def provision(manifest: Any) -> Path:
                 "secret_hex": secret.hex(),
                 "socket_path": "/run/serverfs-agent-bridge/bridge.sock",
             }
-            if "workdirs" in core:
+            if generation is not None:
+                binding.update(schema_version=3, generation=generation)
+            if "workdirs" in core or generation is not None:
                 binding["workdirs"] = [
                     {"alias": alias, "workdir_path": container_path, "policy_revision": revision}
                     for alias, revision, container_path in scope
@@ -431,17 +517,40 @@ def provision(manifest: Any) -> Path:
                     policy_revision=revision,
                 )
             binding_file = bindings / "core-bridge-binding.json"
-            with binding_file.open("x", encoding="utf-8") as stream:
-                json.dump(binding, stream, sort_keys=True, separators=(",", ":"))
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.chmod(binding_file, 0o400)
+            if generation is not None:
+                _create_json(bindings, binding_file.name, binding, mode=0o400)
+            else:
+                with binding_file.open("x", encoding="utf-8") as stream:
+                    json.dump(binding, stream, sort_keys=True, separators=(",", ":"))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.chmod(binding_file, 0o400)
             dir_fd = os.open(bindings, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
             try:
                 os.fsync(dir_fd)
             finally:
                 os.close(dir_fd)
+        if generation is not None:
+            for directory in (
+                bridge_dir / "state",
+                bridge_dir / "locks",
+                bridge_dir / "run",
+                bridge_dir,
+                stage / "core-bindings",
+                stage,
+            ):
+                fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
         _publish_noreplace(stage, root)
+        if generation is not None:
+            fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -452,6 +561,17 @@ def provision(manifest: Any) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", help="path to a private, nonsecret JSON manifest")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--managed-owned",
+        action="store_true",
+        help="create a generation-bound single-Core owner with blocked initial admission",
+    )
+    mode.add_argument(
+        "--managed-shared",
+        action="store_true",
+        help="create an independent Shared owner with blocked initial admission",
+    )
     args = parser.parse_args()
     try:
         if sys.platform != "linux":
@@ -460,7 +580,11 @@ def main() -> int:
         document = json.loads(
             _read_input(manifest_path, "manifest").decode("utf-8"), object_pairs_hook=_unique_pairs
         )
-        root = provision(document)
+        root = provision(
+            document,
+            managed_owned=args.managed_owned,
+            managed_shared=args.managed_shared,
+        )
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
         print(
             "Linux v0.25 provisioning failed; check the private manifest and paths.",

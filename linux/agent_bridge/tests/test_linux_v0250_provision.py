@@ -45,7 +45,6 @@ from serverfs_agent_bridge.core_grants_private import load_private_core_grants  
 from serverfs_agent_bridge.errors import BridgeError  # noqa: E402
 from serverfs_agent_bridge.linux_v0250_preflight import PreflightError, validate  # noqa: E402
 from serverfs_agent_bridge.linux_v0250_provision import _read_input, provision  # noqa: E402
-from serverfs_agent_bridge.main import _serve  # noqa: E402
 from serverfs_agent_bridge.policy import PolicyRegistry  # noqa: E402
 from serverfs_agent_bridge.store import TaskStore  # noqa: E402
 
@@ -61,6 +60,8 @@ def test_linux_v2_bridge_config_rejects_slot_lease_policy(tmp_path, monkeypatch)
 
 
 def test_linux_v2_serve_rejects_directly_built_slot_policy(tmp_path, monkeypatch):
+    from serverfs_agent_bridge.main import _serve
+
     _manifest, _root, _work, config_path = _fixture(tmp_path, monkeypatch)
     config = BridgeConfig.load(config_path)
     slot_policy = dataclasses.replace(next(iter(config.policies._by_alias.values())), slot=1)
@@ -1021,23 +1022,53 @@ def test_select_refuses_unready_and_active_release(release_fixture, monkeypatch)
     assert (first.parent.parent / "current").resolve() == first
 
 
+def test_select_rechecks_inactive_before_pointer_replacement(release_fixture, monkeypatch):
+    source, uv, _config_root, _legacy, _calls = release_fixture
+    first = installer.stage("bridge-blue", "stable", source, uv)
+    installer.select("bridge-blue", "stable")
+    installer.stage("bridge-blue", "second", source, uv)
+    observations = iter((True, False))
+
+    def stopped(_bridge_id):
+        if not next(observations):
+            raise installer.InstallError("unit-not-stopped")
+
+    monkeypatch.setattr(installer, "_require_stopped", stopped)
+    with pytest.raises(installer.InstallError, match="unit-not-stopped"):
+        installer.select("bridge-blue", "second")
+    assert (first.parent.parent / "current").resolve() == first
+
+
 @pytest.mark.parametrize(
-    ("load", "active", "code", "ok"),
+    ("load", "active", "job", "code", "ok"),
     [
-        ("loaded", "inactive", 0, True),
-        ("not-found", "inactive", 1, True),
-        ("loaded", "active", 0, False),
-        ("loaded", "activating", 0, False),
-        ("loaded", "failed", 0, False),
-        ("", "", 1, False),
+        ("loaded", "inactive", "", 0, True),
+        ("not-found", "inactive", "0", 1, True),
+        ("loaded", "inactive", "42", 0, False),
+        ("loaded", "active", "", 0, False),
+        ("loaded", "activating", "", 0, False),
+        ("loaded", "failed", "", 0, False),
+        ("", "", "", 1, False),
     ],
 )
-def test_service_state_parser(monkeypatch, load, active, code, ok):
+def test_service_state_parser(monkeypatch, load, active, job, code, ok):
+    from serverfs_agent_bridge import linux_managed_owner_process as process
+
+    fields = dict.fromkeys(process._FIELDS, "")
+    fields.update(
+        Id="serverfs-agent-bridge@bridge-blue.service",
+        LoadState=load,
+        ActiveState=active,
+        SubState="dead",
+        MainPID="0",
+        ControlPID="0",
+        Job=job,
+    )
     monkeypatch.setattr(
         installer.subprocess,
         "run",
         lambda *args, **kwargs: subprocess.CompletedProcess(
-            [], code, f"LoadState={load}\nActiveState={active}\n", ""
+            [], code, "".join(f"{key}={value}\n" for key, value in fields.items()), ""
         ),
     )
     if ok:

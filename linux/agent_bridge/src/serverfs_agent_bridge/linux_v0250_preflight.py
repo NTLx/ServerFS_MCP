@@ -18,6 +18,7 @@ from .core_grants_private import _parse_grants
 from .errors import BridgeError
 from .linux_v0250_provision import _canonical_no_links, _overlap, _read_input, _unique_pairs
 from .local_ipc import max_socket_path_bytes
+from .managed_owner_state import read_owner_state, verify_prepared_grants
 
 _ID = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\Z")
 _ALIAS = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}\Z")
@@ -162,6 +163,7 @@ def validate(model: Any, *, bridge_id: str, core_id: str, project: str) -> None:
     binding_dir = _directory(root / "core-bindings" / core_id, private=True)
     binding = _private_json(binding_dir / "core-bridge-binding.json")
     schema = binding.get("schema_version")
+    _require(binding.get("generation") == config.managed_generation, "binding-generation")
     if schema == 1:
         alias = binding.get("workdir_alias")
         _require(isinstance(alias, str) and bool(_ALIAS.fullmatch(alias)), "binding-alias")
@@ -184,7 +186,7 @@ def validate(model: Any, *, bridge_id: str, core_id: str, project: str) -> None:
             "binding-policy",
         )
         selected = [{"alias": alias, "workdir_path": "/workdirs/01", "policy_revision": revision}]
-    elif schema == 2 and type(schema) is int:
+    elif schema in (2, 3) and type(schema) is int:
         _require(
             set(binding)
             == {
@@ -197,6 +199,8 @@ def validate(model: Any, *, bridge_id: str, core_id: str, project: str) -> None:
                 "socket_path",
                 "workdirs",
             }
+            | ({"generation"} if schema == 3 else set())
+            and ((schema == 3) == (config.managed_generation is not None))
             and binding["instance_id"] == core_id
             and binding["core_id"] == core_id
             and binding["bridge_id"] == bridge_id
@@ -241,9 +245,21 @@ def validate(model: Any, *, bridge_id: str, core_id: str, project: str) -> None:
         scoped[container_path] = (alias, policy, revision)
         granted_aliases.add(alias)
 
-    grants = _parse_grants(
-        _private_json(config.state_dir / "core-grants.json"), bridge_id, config.policies
+    grant_document = _private_json(config.state_dir / "core-grants.json")
+    _require(
+        grant_document.get("generation") == config.managed_generation
+        and (
+            (grant_document.get("schema_version") == 3) == (config.managed_generation is not None)
+        ),
+        "grant-generation",
     )
+    grants = _parse_grants(grant_document, bridge_id, config.policies)
+    if config.managed_generation is not None:
+        try:
+            state = read_owner_state(root, bridge_id=bridge_id, core_id=core_id)
+            verify_prepared_grants(state, generation=config.managed_generation, grants=grants)
+        except ValueError:
+            raise PreflightError("owner-prepared-grants") from None
     matching = [
         grant for grant in grants if grant.core_id == core_id and grant.key_id == binding["key_id"]
     ]
@@ -252,7 +268,7 @@ def validate(model: Any, *, bridge_id: str, core_id: str, project: str) -> None:
     )
     _require(
         len(matching) == 1
-        and matching[0].workdirs == expected_grants
+        and tuple(sorted(matching[0].workdirs)) == expected_grants
         and "bridge.ping" in matching[0].methods
         and isinstance(binding["secret_hex"], str)
         and hmac.compare_digest(matching[0].secret.hex(), binding["secret_hex"]),

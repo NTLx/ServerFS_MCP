@@ -61,6 +61,7 @@ def candidate(monkeypatch):
         )
         config = SimpleNamespace(
             protocol_mode="v2",
+            managed_generation=None,
             bridge_id="bridge-blue",
             lease_key="alias",
             allowed_peer_uid=os.getuid(),

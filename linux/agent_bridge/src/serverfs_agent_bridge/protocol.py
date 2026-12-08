@@ -423,6 +423,7 @@ class BridgeProtocolServer:
             params.pop("workdir")
         elif method == "bridge.ping":
             params.pop("workdir")
+            params.pop("managed_probe_token", None)
         elif method == "task.submit":
             if params.get("workdir") != authorization.workdir:
                 raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
@@ -443,7 +444,12 @@ class BridgeProtocolServer:
                 raise BridgeError(
                     "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
                 ) from None
-            if method in {"task.cancel", "task.message.send"}:
+            if method in {
+                "task.cancel",
+                "task.message.send",
+                "task.approval.respond",
+                "task.question.answer",
+            }:
                 self.service.require_current_core_task_owner(
                     params["task_id"],
                     core_id=authorization.core_id,
@@ -461,6 +467,8 @@ class BridgeProtocolServer:
                     "task.submit",
                     "task.cancel",
                     "task.message.send",
+                    "task.approval.respond",
+                    "task.question.answer",
                     "repo.action",
                     "repo.commit",
                     "repo.push",
@@ -473,7 +481,7 @@ class BridgeProtocolServer:
             policy_revision=request["policy_revision"] if method == "task.list" else None,
             task_list_grant_key_id=authorization.key_id if method == "task.list" else None,
         )
-        if method == "repo.inspect":
+        if method in {"repo.inspect", "bridge.ping"}:
             require_admission_grant()
         return {"request_id": request_id, "ok": True, "result": result}
 
@@ -658,10 +666,18 @@ class BridgeProtocolServer:
                 not isinstance(item, str) for item in params["granted_permission_ids"]
             ):
                 raise BridgeError("INVALID_REQUEST", "permission ids must be strings")
+            if require_current_core_grant is not None:
+                return await self.service.respond_approval(
+                    **params, require_current_core_grant=require_current_core_grant
+                )
             return await self.service.respond_approval(**params)
         if method == "task.question.answer":
             _require_keys(params, {"task_id", "request_id", "answers"})
             _require_types(params, {"task_id": str, "request_id": str, "answers": list})
+            if require_current_core_grant is not None:
+                return await self.service.answer_question(
+                    **params, require_current_core_grant=require_current_core_grant
+                )
             return await self.service.answer_question(**params)
         if method == "task.message.send":
             _require_keys(params, {"task_id", "message"})
