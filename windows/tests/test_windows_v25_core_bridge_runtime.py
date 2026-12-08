@@ -16,6 +16,29 @@ from serverfs_mcp.windows_v25 import runtime
 from test_windows_v25_core_bridge_binding import _fixtures
 
 
+def _require_private_owner_fixture(state, sid):
+    """Classify the hosted administrator's known refusal, not a native pass."""
+    import os
+
+    from serverfs_mcp.windows_cloudflare_security import (
+        _read_windows_file_sddl,
+        _sddl_sections,
+    )
+    from serverfs_mcp.windows_v25 import storage
+
+    if (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        and sid.endswith("-500")
+    ):
+        owner = _sddl_sections(_read_windows_file_sddl(state).strip()).get("O")
+        if owner in {"BA", "S-1-5-32-544"} and owner != sid:
+            with pytest.raises(storage.StorageError, match="owner/DACL is unverified"):
+                storage.check_private(state, directory=True, sid=sid)
+            pytest.skip("hosted administrator private-owner refusal; ordinary user required")
+    storage.check_private(state, directory=True, sid=sid)
+
+
 def _run(tmp_path: Path, monkeypatch, *, with_bridge: bool, env=None, auth=None):
     from serverfs_mcp import cli, native_config
     from serverfs_mcp.windows_v25 import core_bridge_binding, isolation, readiness, storage
@@ -168,6 +191,7 @@ def test_managed_core_requires_exact_owner_gate_and_signed_ping(tmp_path, monkey
     sid = current_user_sid()
     protect_new_file(state.parent, sid)
     protect_new_file(state, sid)
+    _require_private_owner_fixture(state, sid)
     generation = "a" * 32
     revision = hashlib.sha256(
         b"serverfs-owner-generation-v1\0" + bytes.fromhex(generation)
@@ -224,6 +248,7 @@ def test_managed_shared_core_uses_probe_token_only_for_pending_owner_commit(tmp_
     sid = current_user_sid()
     protect_new_file(state.parent, sid)
     protect_new_file(state, sid)
+    _require_private_owner_fixture(state, sid)
     generation = "a" * 32
     revision = hashlib.sha256(
         b"serverfs-owner-generation-v1\0" + bytes.fromhex(generation)

@@ -302,6 +302,7 @@ def test_native_owner_gate_crash_and_recovery(tmp_path):
                 stream.close()
 
 
+@pytest.mark.skipif(not _PYTHON.is_file(), reason="local Core dev venv required for native writer")
 def test_pending_shared_owner_allows_only_transaction_bound_probe(tmp_path):
     from serverfs_agent_bridge import private_state
 
