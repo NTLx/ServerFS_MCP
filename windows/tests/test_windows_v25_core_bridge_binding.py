@@ -70,6 +70,26 @@ def _fixtures(tmp_path: Path, *, core_id="core-a", bridge_id="bridge-shared", mo
     return core, bridge, doc
 
 
+def test_managed_shared_core_manifest_pins_a_distinct_bridge_id(tmp_path: Path) -> None:
+    core, bridge, _ = _fixtures(tmp_path)
+    raw = core.to_dict()
+    raw["settings"].update(policy_mode="managed-shared", bridge_id=bridge.instance_id)
+    parsed = Manifest.parse(raw)
+    assert parsed.settings["bridge_id"] == bridge.instance_id
+
+    for invalid in (
+        {key: value for key, value in raw.items() if key != "settings"}
+        | {
+            "settings": {key: value for key, value in raw["settings"].items() if key != "bridge_id"}
+        },
+        {**raw, "settings": {**raw["settings"], "bridge_id": core.instance_id}},
+        {**raw, "settings": {**raw["settings"], "bridge_id": "default"}},
+        {**raw, "settings": {**raw["settings"], "policy_mode": "managed-owned"}},
+    ):
+        with pytest.raises(ValueError):
+            Manifest.parse(invalid)
+
+
 def _parse(core, bridge, document):
     return parse_core_bridge_binding(
         core,
@@ -107,9 +127,97 @@ def test_shared_core_binding_uses_verified_bridge_id_and_job(tmp_path: Path):
     assert not client._server_pid_validator(18)
 
 
+def test_managed_binding_passes_generation_to_signed_client(tmp_path):
+    core, bridge, document = _fixtures(tmp_path)
+    document.update(schema_version=2, generation="c" * 32)
+    binding = _parse(core, bridge, document)
+    _, client = binding.build_wiring(peer_validator=lambda pid: True)
+    assert binding.managed_generation == client._managed_generation == "c" * 32
+    document["generation"] = "invalid"
+    with pytest.raises(CoreBridgeBindingError):
+        _parse(core, bridge, document)
+
+
 def test_owned_core_binding_requires_matching_bridge_identity(tmp_path: Path):
     core, bridge, doc = _fixtures(tmp_path, core_id="core-a", bridge_id="core-a", mode="owned")
     assert _parse(core, bridge, doc).bridge_mode == "owned"
+
+
+@pytest.mark.parametrize("mode", ["owned", "shared"])
+def test_project_legacy_binding_preserves_identity_and_authority(tmp_path, mode):
+    bridge_id = "core-a" if mode == "owned" else "bridge-shared"
+    core, bridge, document = _fixtures(tmp_path, bridge_id=bridge_id, mode=mode)
+    original = json.loads(json.dumps(document))
+    kwargs = {
+        "verified_bridge": bridge,
+        "bridge_lock_dir": Path(r"C:\private\bridge-locks"),
+        "mode": mode,
+        "verified_policy_revisions": (("Repo", "a" * 64),),
+        "generation": "c" * 32,
+    }
+    projected = binding_module.project_legacy_core_binding(core, document, **kwargs)
+    assert projected == {**original, "schema_version": 2, "generation": "c" * 32}
+    assert document == original
+    assert projected["workdirs"] is not document["workdirs"]
+    assert projected["workdirs"][0] is not document["workdirs"][0]
+    assert _parse(core, bridge, projected).managed_generation == "c" * 32
+
+    for overrides in (
+        {"verified_policy_revisions": (("Repo", "d" * 64),)},
+        {"verified_policy_revisions": (("Repo", "a" * 64), ("Repo", "a" * 64))},
+        {"verified_policy_revisions": (("Foreign", "a" * 64),)},
+        {"mode": "shared" if mode == "owned" else "owned"},
+        {"generation": "invalid"},
+    ):
+        with pytest.raises(CoreBridgeBindingError) as denied:
+            binding_module.project_legacy_core_binding(core, document, **{**kwargs, **overrides})
+        assert document["secret_hex"] not in str(denied.value)
+    with pytest.raises(CoreBridgeBindingError):
+        binding_module.project_legacy_core_binding(core, projected, **kwargs)
+    assert document == original
+
+
+def test_capture_legacy_binding_inventory_references_and_stability(tmp_path, monkeypatch):
+    from serverfs_mcp import managed_policy_input
+
+    core, bridge, doc = _fixtures(tmp_path)
+    other, _, other_doc = _fixtures(tmp_path, core_id="core-b")
+    unrelated, _, unrelated_doc = _fixtures(tmp_path, core_id="core-c", bridge_id="other-bridge")
+    manifests = [other, unrelated, core]
+    for item, document in ((core, doc), (other, other_doc), (unrelated, unrelated_doc)):
+        directory = tmp_path / item.instance_id
+        directory.mkdir()
+        (directory / "bridge-binding.json").write_text(json.dumps(document))
+
+    monkeypatch.setattr(binding_module.storage, "load", lambda *_: bridge)
+    monkeypatch.setattr(binding_module.storage, "core_inventory", lambda: tuple(manifests))
+    monkeypatch.setattr(binding_module.storage, "home", lambda _, name: tmp_path / name)
+
+    def capture(directory, name, *, sid):
+        assert sid == SID
+        return SimpleNamespace(raw=(directory / name).read_bytes())
+
+    monkeypatch.setattr(managed_policy_input, "_capture_private_file", capture)
+    entries = binding_module.capture_legacy_binding_inventory(bridge, mode="shared")
+    assert [entry.core_id for entry in entries] == ["core-a", "core-b"]
+    assert entries[0].binding.secret.hex() == doc["secret_hex"]
+    assert doc["secret_hex"] not in repr(entries)
+    original = (tmp_path / core.instance_id / "bridge-binding.json").read_bytes()
+    assert original == json.dumps(doc).encode()
+
+    # A changed manifest set must not pass the repeated capture.
+    snapshots = iter((tuple(manifests), (core, unrelated)))
+    monkeypatch.setattr(binding_module.storage, "core_inventory", lambda: next(snapshots))
+    with pytest.raises(CoreBridgeBindingError):
+        binding_module.capture_legacy_binding_inventory(bridge, mode="shared")
+
+    monkeypatch.setattr(binding_module.storage, "core_inventory", lambda: tuple(manifests))
+    path = tmp_path / other.instance_id / "bridge-binding.json"
+    other_doc.update(schema_version=2, generation="a" * 32)
+    path.write_text(json.dumps(other_doc))
+    with pytest.raises(CoreBridgeBindingError):
+        binding_module.capture_legacy_binding_inventory(bridge, mode="shared")
+    assert (tmp_path / core.instance_id / "bridge-binding.json").read_bytes() == original
 
 
 @pytest.mark.parametrize(

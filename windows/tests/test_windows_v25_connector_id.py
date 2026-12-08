@@ -211,6 +211,27 @@ def test_cli_configure_stages_connector_id_without_leaking_credentials(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     manifest = _connector(tmp_path, "edge")
+    core = Manifest.parse(
+        {
+            "schema": 2,
+            "instance_id": "staging",
+            "component": "core",
+            "sid": _SID,
+            "pythonw": str(tmp_path / "core/pythonw.exe"),
+            "settings": {
+                "config": str(tmp_path / "core/serverfs.toml"),
+                "auth_file": str(tmp_path / "core/http.env"),
+                "port": 18879,
+                "hostname": "core.example.test",
+            },
+        }
+    )
+
+    def load(component, instance):
+        assert (component, instance) == ("core", "staging")
+        return core
+
+    monkeypatch.setattr(storage, "load", load)
     monkeypatch.setattr(native_endpoint, "current_user_sid", lambda: _SID)
     monkeypatch.setattr(
         storage,

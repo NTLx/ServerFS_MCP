@@ -39,6 +39,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"serverfs {SERVER_VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    instance = sub.add_parser("instance", help="Manage a named managed Core instance")
+    instance_sub = instance.add_subparsers(dest="instance_command", required=True)
+    for operation in ("config-path", "validate", "restart", "status"):
+        command = instance_sub.add_parser(operation)
+        command.add_argument("--instance", required=True)
+        if operation != "config-path":
+            command.add_argument("--json", action="store_true", help="JSON result (default)")
+
+    owner = sub.add_parser("owner", help="Manage an installed independent Shared Bridge Owner")
+    owner_sub = owner.add_subparsers(dest="owner_command", required=True)
+    for operation in ("validate", "restart", "status"):
+        command = owner_sub.add_parser(operation)
+        command.add_argument("--bridge-id", required=True)
+        command.add_argument("--json", action="store_true", help="JSON result (default)")
+
     serve = sub.add_parser("serve", help="Run the ServerFS MCP service (native profile)")
     serve.add_argument(
         "--config",
@@ -450,11 +465,22 @@ def _overlay_ingress_env(settings):
     )
 
 
-def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
+def cmd_serve(
+    args: argparse.Namespace,
+    *,
+    agent_wiring_override=None,
+    native_config_override=None,
+    managed_admission_check=None,
+) -> int:
     """Run the shared MCP tool registration over native stdio."""
     if sys.platform != "win32":
         return _fail("native Windows serve requires Windows")
-    workdirs, native_settings = _load(args.config)
+    if native_config_override is None:
+        workdirs, native_settings = _load(args.config)
+    else:
+        workdirs, native_settings = native_config_override
+        if native_settings.bridge_required != (agent_wiring_override is not None):
+            return _fail("managed policy and verified Bridge wiring differ")
     named_instance = getattr(args, "macos_instance", None)
     shared_bridge = getattr(args, "macos_shared_bridge", None)
     owned_agent_protocol = getattr(args, "macos_agent_protocol", None)
@@ -553,8 +579,19 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
         from .main import run_streamable_http
 
         try:
-            server = create_server(settings, registry, client, file_ingress_client)
-            run_streamable_http(server, settings, registry)
+            server = create_server(
+                settings,
+                registry,
+                client,
+                file_ingress_client,
+                managed_shared=managed_admission_check is not None,
+            )
+            run_streamable_http(
+                server,
+                settings,
+                registry,
+                managed_admission_check=managed_admission_check,
+            )
         except ValueError as exc:
             return _fail(f"Streamable HTTP configuration error: {exc}")
     else:
@@ -836,11 +873,95 @@ def cmd_service(args: argparse.Namespace) -> int:
     return _fail(f"unknown service command {command!r}")
 
 
-def main(argv: list[str] | None = None, *, agent_wiring_override=None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    agent_wiring_override=None,
+    native_config_override=None,
+    managed_admission_check=None,
+) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "instance":
+        from .instance_operator import main as instance_main
+
+        return instance_main([args.instance_command, "--instance", args.instance, "--json"])
+    if args.command == "owner":
+        from .managed_operator import _error
+        from .windows_v25 import storage
+        from .windows_v25.shared_owner_operator import restart_shared_owner
+        from .windows_v25.tasks import Scheduler
+
+        operation = args.owner_command
+        result = {
+            "schema_version": 1,
+            "target_kind": "bridge",
+            "target_id": args.bridge_id,
+            "operation": operation,
+            "outcome": "refused",
+            "configuration_state": "unknown",
+            "configured_revision": None,
+            "effective_revision": None,
+            "affected_components": [],
+            "components": [],
+            "reason_code": None,
+        }
+        try:
+            bridge = storage.load("bridge", args.bridge_id)
+            observed = restart_shared_owner(bridge, Scheduler(), operation=operation)
+            changed = observed["configuration_changed"]
+            revision = observed["effective_revision"]
+            owner = {"kind": "bridge", "id": args.bridge_id}
+            cores = [{"kind": "core", "id": i} for i in observed["cores"]]
+            code = 5 if operation == "restart" and changed else 0
+            result.update(
+                outcome="refused" if code else "ok",
+                configuration_state="pending" if changed else "applied",
+                configured_revision=None if changed else revision,
+                effective_revision=revision,
+                affected_components=[owner, *cores] if operation != "status" else [],
+                components=[
+                    {**owner, "state": "ready", "effective_revision": revision},
+                    *(
+                        {
+                            **core,
+                            "state": "ready",
+                            "effective_revision": observed["core_revisions"][core["id"]],
+                        }
+                        for core in cores
+                    ),
+                ],
+                reason_code="CONFIG_CHANGED" if code else None,
+                cores=observed["cores"],
+                owner_restarted=observed["owner_restarted"],
+                configuration_changed=changed,
+            )
+        except Exception as exc:  # noqa: BLE001 - redact native and worker details
+            code, reason = _error(exc)
+            result.update(
+                outcome="failed" if code == 4 else "refused",
+                configuration_state="failed"
+                if code == 4
+                else "pending"
+                if code == 5
+                else "unknown",
+                reason_code=reason,
+            )
+        print(json.dumps(result, sort_keys=True))
+        return code
     if args.command == "serve":
-        return cmd_serve(args, agent_wiring_override=agent_wiring_override)
+        if native_config_override is not None:
+            return cmd_serve(
+                args,
+                agent_wiring_override=agent_wiring_override,
+                native_config_override=native_config_override,
+                managed_admission_check=managed_admission_check,
+            )
+        return cmd_serve(
+            args,
+            agent_wiring_override=agent_wiring_override,
+            managed_admission_check=managed_admission_check,
+        )
     if args.command == "doctor":
         return cmd_doctor(args)
     if args.command == "diagnostics":

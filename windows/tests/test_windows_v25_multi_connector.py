@@ -141,6 +141,13 @@ def test_ingress_cli_configure_uses_instance_pinned_venv(tmp_path: Path, monkeyp
         ),
     )
     expected = connector(tmp_path, "staging", "cloudflare", 18868)
+    own = core(tmp_path, "staging", 18868)
+
+    def exact_load(name, instance_id):
+        assert name == "core" and instance_id == "staging"
+        return own
+
+    monkeypatch.setattr(store, "load", exact_load)
     accepted = []
     monkeypatch.setattr(cli, "_preflight", lambda value: accepted.append(value))
     monkeypatch.setattr(store, "stage", lambda value: accepted.append(value))

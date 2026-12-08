@@ -7,6 +7,7 @@ Task Scheduler is authoritative; readiness is a separate functional probe.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -95,6 +96,15 @@ def _enabled(xml: str) -> bool:
     return value in ("true", "1")
 
 
+def _record_from_xml_state(xml: str, state: str) -> TaskRecord:
+    enabled = _enabled(xml)
+    if state not in {"Ready", "Running", "Disabled", "Queued"} or (
+        enabled and state == "Disabled" or not enabled and state in {"Ready", "Queued"}
+    ):
+        raise TaskError("Scheduler enabled and operational states disagree")
+    return TaskRecord(state=state, enabled=enabled)
+
+
 def _decode_xml(raw: bytes) -> str:
     if not raw:
         raise TaskError("Scheduler returned an empty task definition")
@@ -142,6 +152,51 @@ class Scheduler:
 
         return self._run([str(_schtasks_executable()), *args])
 
+    def registered_v25_states(self) -> dict[str, str]:
+        """Read one native root Scheduler roster with all operational states.
+
+        XML contracts are still queried and verified separately. Batching only
+        the read-only CIM state query avoids spawning PowerShell once per Core
+        and Connector on every repeated migration inventory capture.
+        """
+        _platform()
+        command = (
+            "$ErrorActionPreference='Stop';"
+            "$rows=@(Get-ScheduledTask -TaskPath '\\' | "
+            "Where-Object {$_.TaskName -like 'ServerFS v25*'} | "
+            "ForEach-Object {@{name=$_.TaskName;state=$_.State.ToString()}});"
+            "[Console]::Out.Write((ConvertTo-Json -InputObject $rows -Compress))"
+        )
+        result = self._run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command])
+        try:
+            if result.returncode or len(result.stdout) > 128 * 1024:
+                raise ValueError
+            rows = json.loads(result.stdout.decode("ascii"))
+            if not isinstance(rows, list) or len(rows) > 512:
+                raise ValueError
+            states = {}
+            for row in rows:
+                if not isinstance(row, dict) or set(row) != {"name", "state"}:
+                    raise ValueError
+                name, state = row["name"], row["state"]
+                if (
+                    not isinstance(name, str)
+                    or not name.startswith("ServerFS v25 ")
+                    or not 1 <= len(name) <= 128
+                    or state not in ("Ready", "Running", "Disabled", "Queued")
+                    or name in states
+                ):
+                    raise ValueError
+                states[name] = state
+            if len({name.casefold() for name in states}) != len(states):
+                raise ValueError
+            return dict(sorted(states.items()))
+        except (ValueError, UnicodeError, TypeError):
+            raise TaskError("Scheduler registration inventory is unavailable") from None
+
+    def registered_v25_names(self) -> tuple[str, ...]:
+        return tuple(self.registered_v25_states())
+
     def _task_xml(self, manifest: Manifest, *, missing_ok: bool = False) -> str | None:
         result = self._schtasks("/Query", "/TN", manifest.task_name(), "/XML", "/HResult")
         if result.returncode != 0:
@@ -177,11 +232,7 @@ class Scheduler:
         xml = self._task_xml(manifest, missing_ok=missing_ok)
         if xml is None:
             return None
-        enabled = _enabled(xml)
-        state = self._task_state(manifest)
-        if enabled and state == "Disabled" or not enabled and state in {"Ready", "Queued"}:
-            raise TaskError("Scheduler enabled and operational states disagree")
-        return TaskRecord(state=state, enabled=enabled)
+        return _record_from_xml_state(xml, self._task_state(manifest))
 
     def _change(self, manifest: Manifest, option: str) -> None:
         if option not in ("/ENABLE", "/DISABLE"):

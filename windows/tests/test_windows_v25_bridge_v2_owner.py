@@ -144,6 +144,40 @@ def test_unowned_or_ambiguous_health_configuration_fails_closed(tmp_path, change
         )
 
 
+@pytest.mark.parametrize("schema", [2, 3])
+def test_pinned_health_grants_preserve_generation(tmp_path, schema):
+    fixture = _fixture(tmp_path)
+    _, config, grants, _, _ = fixture
+    grants["schema_version"] = schema
+    grants["grants"][0]["workdirs"][0]["root_sha256"] = "b" * 64
+    generation = "c" * 32 if schema == 3 else None
+    if generation is not None:
+        grants["generation"] = config["managed_generation"] = generation
+    assert _plan(fixture).managed_generation == generation
+
+
+@pytest.mark.parametrize(
+    "mutation", ["missing-pin", "different-generation", "legacy", "missing-generation"]
+)
+def test_managed_health_grants_refuse_mixed_generation(tmp_path, mutation):
+    fixture = _fixture(tmp_path)
+    _, config, grants, _, _ = fixture
+    grants.update(schema_version=3, generation="c" * 32)
+    config["managed_generation"] = "c" * 32
+    grants["grants"][0]["workdirs"][0]["root_sha256"] = "b" * 64
+    if mutation == "missing-pin":
+        del grants["grants"][0]["workdirs"][0]["root_sha256"]
+    elif mutation == "different-generation":
+        config["managed_generation"] = "d" * 32
+    elif mutation == "legacy":
+        grants["schema_version"] = 1
+        del grants["generation"]
+    else:
+        del grants["generation"]
+    with pytest.raises(BridgeV2OwnerError):
+        _plan(fixture)
+
+
 def test_nondefault_bridge_inputs_cannot_reuse_other_installs(tmp_path):
     a = _fixture(tmp_path, "bridge-a")
     b = _fixture(tmp_path, "bridge-b")

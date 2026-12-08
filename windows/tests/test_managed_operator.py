@@ -1,0 +1,119 @@
+"""Local management CLI contract; platform adapters are independently tested."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
+from serverfs_mcp.managed_operator import OperatorRefusal, run_operator
+from serverfs_mcp.native_config import NativeConfigError
+
+REVISION = "a" * 64
+
+
+class Backend:
+    def __init__(self):
+        self.observation = {
+            "configured_revision": REVISION,
+            "effective_revision": REVISION,
+            "configuration_state": "applied",
+            "component_state": "ready",
+        }
+        self.calls = []
+
+    def config_path(self):
+        return Path.cwd() / "serverfs.toml"
+
+    def status(self):
+        self.calls.append("status")
+        return self.observation
+
+    def validate(self):
+        self.calls.append("validate")
+        return self.observation
+
+    def restart(self):
+        self.calls.append("restart")
+        return {"effective_revision": REVISION, "configuration_changed": False}
+
+
+def invoke(backend, operation, capsys, target="fixture"):
+    code = run_operator(lambda _: backend, [operation, "--instance", target, "--json"])
+    output = capsys.readouterr()
+    assert not output.err
+    return code, json.loads(output.out)
+
+
+def test_read_only_verbs(capsys):
+    backend = Backend()
+    code, result = invoke(backend, "validate", capsys)
+    assert code == 0 and result["outcome"] == "ok"
+    assert backend.calls == ["validate"]
+    assert result["schema_version"] == 1 and result["target_id"] == "fixture"
+    assert result["affected_components"] == [{"kind": "core", "id": "fixture"}]
+    assert result["components"][0]["state"] == "ready"
+    backend.calls.clear()
+    code, result = invoke(backend, "status", capsys)
+    assert code == 0 and backend.calls == ["status"]
+    assert result["affected_components"] == []
+
+
+def test_config_path_is_local_only(capsys):
+    backend = Backend()
+    assert run_operator(lambda _: backend, ["config-path", "--instance", "fixture"]) == 0
+    assert capsys.readouterr().out.strip() == str(backend.config_path())
+    assert backend.calls == []
+
+
+@pytest.mark.parametrize(
+    "error,code,reason",
+    [
+        (NativeConfigError("secret fixture"), 2, "INVALID_CONFIG"),
+        (OperatorRefusal("OWNER_AUTH_REQUIRED"), 3, "OWNER_AUTH_REQUIRED"),
+        (ActivationFailed("secret fixture"), 4, "ACTIVATION_FAILED"),
+        (ActivationBusy("secret fixture"), 5, "BUSY"),
+        (ActivationChanged("secret fixture"), 5, "CONFIG_CHANGED"),
+    ],
+)
+def test_failure_envelope_preserves_observed_old_authority(capsys, error, code, reason):
+    backend = Backend()
+
+    def refuse():
+        raise error
+
+    backend.restart = refuse
+    actual, result = invoke(backend, "restart", capsys)
+    assert actual == code and result["reason_code"] == reason
+    assert result["effective_revision"] == REVISION
+    assert "secret fixture" not in json.dumps(result)
+
+
+def test_status_cannot_claim_applied_from_disk(capsys):
+    backend = Backend()
+    backend.observation["component_state"] = "unknown"
+    code, result = invoke(backend, "status", capsys)
+    assert code == 0
+    assert result["configuration_state"] == "unknown"
+    assert result["effective_revision"] is None
+
+
+def test_restart_requires_observed_matching_ready_revision(capsys):
+    backend = Backend()
+    code, result = invoke(backend, "restart", capsys)
+    assert code == 0 and result["configuration_state"] == "applied"
+    backend.observation["effective_revision"] = "b" * 64
+    code, result = invoke(backend, "restart", capsys)
+    assert code == 4 and result["reason_code"] == "GENERATION_MISMATCH"
+    backend.observation["configuration_state"] = "pending"
+    code, result = invoke(backend, "restart", capsys)
+    assert code == 5 and result["reason_code"] == "CONFIG_CHANGED"
+
+
+def test_missing_explicit_instance_or_legacy_default_refused(capsys):
+    backend = Backend()
+    code, result = invoke(backend, "status", capsys, target="default")
+    assert code == 3 and result["reason_code"] == "COMPONENT_NOT_INSTALLED"
+    assert backend.calls == []
+    code, result = invoke(backend, "validate", capsys, target="BAD/ID")
+    assert code == 2 and result["reason_code"] == "INVALID_CONFIG"

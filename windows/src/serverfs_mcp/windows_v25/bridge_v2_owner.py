@@ -62,6 +62,7 @@ class NativeBridgeV2Plan:
     health_workdir: str
     health_policy_digest: str
     health_secret: bytes = field(repr=False)
+    managed_generation: str | None = None
 
 
 def inspect_native_bridge_contract(
@@ -103,11 +104,28 @@ def inspect_native_bridge_contract(
         or config.get("allowed_peer_sid") != manifest.sid
     ):
         raise BridgeV2OwnerError("independent Bridge configuration does not match its owner")
+    schema = grants.get("schema_version")
+    generation = grants.get("generation")
     if (
-        grants.get("schema_version") != 1
-        or type(grants["schema_version"]) is not int
+        type(schema) is not int
+        or schema not in (1, 2, 3)
         or grants.get("bridge_id") != manifest.instance_id
         or not isinstance(grants.get("grants"), list)
+        or set(grants)
+        != (
+            {"schema_version", "bridge_id", "grants", "generation"}
+            if schema == 3
+            else {"schema_version", "bridge_id", "grants"}
+        )
+        or (
+            schema == 3
+            and (
+                not isinstance(generation, str)
+                or not re.fullmatch(r"[0-9a-f]{32}", generation)
+                or config.get("managed_generation") != generation
+            )
+        )
+        or (schema != 3 and "managed_generation" in config)
     ):
         raise BridgeV2OwnerError("independent Bridge grants are invalid")
     raw_workdirs = config.get("workdirs")
@@ -137,6 +155,11 @@ def inspect_native_bridge_contract(
             for workdir in raw["workdirs"]:
                 alias = workdir["alias"]
                 digest = workdir["policy_sha256"]
+                if schema in (2, 3) and (
+                    not isinstance(workdir.get("root_sha256"), str)
+                    or not _HEX64.fullmatch(workdir["root_sha256"])
+                ):
+                    raise ValueError("invalid health root pin")
                 if (
                     alias in aliases
                     and isinstance(alias, str)
@@ -169,6 +192,7 @@ def inspect_native_bridge_contract(
         health_workdir=alias,
         health_policy_digest=digest,
         health_secret=secret,
+        managed_generation=generation,
     )
 
 
@@ -293,6 +317,26 @@ async def wait_for_signed_bridge_v2_ready(
     """
     if not callable(server_pid_validator):
         raise BridgeV2OwnerError("Bridge owner-generation proof is unavailable")
+    probe_token = None
+    marker_path = plan.state_dir / "shared-commit.json"
+    try:
+        marker_path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        from serverfs_mcp.managed_activation import (
+            read_shared_commit,
+            read_shared_probe_token,
+        )
+        from serverfs_mcp.native_endpoint import current_user_sid
+
+        try:
+            sid = current_user_sid()
+            marker = read_shared_commit(plan.state_dir, sid=sid)
+            if marker.phase == "pending":
+                _, probe_token = read_shared_probe_token(plan.state_dir, sid=sid)
+        except (OSError, ValueError):
+            raise BridgeV2OwnerError("independent Bridge signed readiness was denied") from None
     client = CoreGrantBridgeClient(
         Path(plan.pipe_name),
         bridge_id=plan.bridge_id,
@@ -302,6 +346,7 @@ async def wait_for_signed_bridge_v2_ready(
         policy_revisions={plan.health_workdir: plan.health_policy_digest},
         timeout_seconds=min(timeout, 3.0),
         server_pid_validator=server_pid_validator,
+        managed_generation=plan.managed_generation,
     )
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
@@ -309,7 +354,10 @@ async def wait_for_signed_bridge_v2_ready(
         if process.poll() is not None:
             raise BridgeV2OwnerError("independent Bridge exited before authenticated readiness")
         try:
-            response = await client.call("bridge.ping", {"workdir": plan.health_workdir})
+            params = {"workdir": plan.health_workdir}
+            if probe_token is not None:
+                params["managed_probe_token"] = probe_token
+            response = await client.call("bridge.ping", params)
             if response != {"status": "ok"}:
                 raise BridgeV2OwnerError("independent Bridge health response is invalid")
             return

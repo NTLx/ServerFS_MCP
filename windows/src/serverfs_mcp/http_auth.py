@@ -98,6 +98,79 @@ class PrivateHTTPResponseMiddleware:
         await self._app(scope, receive, private_send)
 
 
+def managed_probe_token(scope: Scope) -> str | None:
+    """Read the readiness token only from a stateless modern MCP POST."""
+    headers = scope.get("headers", [])
+    tokens = [value for name, value in headers if name.lower() == b"x-serverfs-managed-probe"]
+    if not tokens:
+        return None
+    versions = [value for name, value in headers if name.lower() == b"mcp-protocol-version"]
+    if (
+        len(tokens) != 1
+        or scope.get("method") != "POST"
+        or versions != [b"2026-07-28"]
+        or any(name.lower() == b"mcp-session-id" for name, _ in headers)
+    ):
+        raise ValueError("invalid Shared readiness transport")
+    try:
+        return tokens[0].decode("ascii")
+    except UnicodeDecodeError:
+        raise ValueError("invalid Shared readiness probe") from None
+
+
+async def restrict_managed_probe(ctx, call_next):
+    """Enforce the exact RPC allowlist on the SDK-decoded message, not claimed headers."""
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_REQUEST
+    from starlette.requests import Request
+
+    if not isinstance(ctx.request, Request):
+        raise MCPError(INVALID_REQUEST, "managed Shared request transport is unverified")
+    try:
+        token = managed_probe_token(ctx.request.scope)
+    except ValueError:
+        raise MCPError(INVALID_REQUEST, "invalid Shared readiness transport") from None
+    if token is not None:
+        params = ctx.params or {}
+        allowed = ctx.method == "tools/list" or (
+            ctx.method == "tools/call"
+            and params.get("name") == "list_workdirs"
+            and params.get("arguments", {}) == {}
+        )
+        if not allowed:
+            raise MCPError(INVALID_REQUEST, "operation outside Shared readiness scope")
+    return await call_next(ctx)
+
+
+class ManagedAdmissionMiddleware:
+    """Recheck managed Shared topology admission before every HTTP request."""
+
+    def __init__(self, app: ASGIApp, check) -> None:
+        self._app = app
+        self._check = check
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            try:
+                self._check(scope)
+            except (OSError, ValueError):
+                body = b"Service Unavailable"
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 503,
+                        "headers": [
+                            (b"content-type", b"text/plain; charset=utf-8"),
+                            (b"content-length", str(len(body)).encode("ascii")),
+                            (b"cache-control", b"no-store"),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self._app(scope, receive, send)
+
+
 class StaticAPIKeyMiddleware:
     """Require one configured API Key before dispatching an HTTP request."""
 

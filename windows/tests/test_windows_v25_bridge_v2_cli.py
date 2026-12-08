@@ -43,7 +43,11 @@ def test_cli_bridge_isolation_uses_peer_manifests_and_overlap_rules(tmp_path, mo
 
 
 def _dispatch_start(tmp_path, monkeypatch, *, writable, legacy_active, legacy_root=r"D:\Disjoint"):
-    manifest = _fixture(tmp_path, "bridge-a")[0]
+    from test_windows_v25_bridge_v2_owner import _plan
+
+    fixture = _fixture(tmp_path, "bridge-a")
+    manifest = fixture[0]
+    monkeypatch.setattr(bridge_v2_owner, "load_native_bridge_plan", lambda _: _plan(fixture))
     monkeypatch.setattr(storage, "load", lambda component, instance_id: manifest)
     monkeypatch.setattr(cli, "_preflight", lambda _: None)
     monkeypatch.setattr(cli, "_assert_instance_isolation", lambda _: None)
