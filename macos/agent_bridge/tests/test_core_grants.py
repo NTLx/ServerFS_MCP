@@ -218,6 +218,100 @@ def test_malformed_envelope_rejected_without_secret_or_data_leakage() -> None:
     ):
         _deny(verifier, bad)
     assert _SECRET_A.hex() not in repr(grant)
+
+
+def test_pending_generation_admits_only_transaction_bound_bridge_ping() -> None:
+    generation = "f" * 32
+    token = "e" * 64
+    root_digest = "d" * 64
+    grant = CoreGrant(
+        "alpha",
+        "key-a",
+        _SECRET_A,
+        (("Repo", _POLICY_A),),
+        frozenset({"bridge.ping", "task.list", "task.get"}),
+        root_pins=(("Repo", root_digest),),
+    )
+
+    def signed(method: str, params: dict[str, str], suffix: str) -> dict[str, Any]:
+        unsigned = {
+            "protocol_version": 2,
+            "bridge_id": "bridge-x",
+            "core_id": "alpha",
+            "key_id": "key-a",
+            "request_id": "probe-" + suffix[:8],
+            "method": method,
+            "params": params,
+            "policy_revision": _POLICY_A,
+            "issued_at": 1_800_000_000,
+            "nonce": generation + suffix,
+        }
+        return {**unsigned, "signature": sign_core_request(unsigned, _SECRET_A)}
+
+    verifier = CoreGrantVerifier(
+        "bridge-x",
+        (grant,),
+        root_identity=lambda alias: root_digest,
+        generation=generation,
+        generation_current=lambda: False,
+        generation_probe=lambda core_id, supplied: core_id == "alpha" and supplied == token,
+    )
+    authorization = verifier.authorize(
+        signed("bridge.ping", {"workdir": "Repo", "managed_probe_token": token}, "1" * 32),
+        now=1_800_000_000,
+    )
+    assert authorization._probe_token == token
+    assert verifier.permits_method(authorization, _POLICY_A, "bridge.ping")
+    assert not verifier.permits_method(authorization, _POLICY_A, "task.list")
+
+    _deny(
+        verifier,
+        signed("bridge.ping", {"workdir": "Repo"}, "2" * 32),
+    )
+    _deny(
+        verifier,
+        signed(
+            "bridge.ping",
+            {"workdir": "Repo", "managed_probe_token": "0" * 64},
+            "3" * 32,
+        ),
+    )
+    _deny(
+        verifier,
+        signed(
+            "bridge.ping",
+            {"workdir": "Repo", "managed_probe_token": token, "extra": "x"},
+            "4" * 32,
+        ),
+    )
+    _deny(
+        verifier,
+        signed("task.list", {"workdir": "Repo", "managed_probe_token": token}, "5" * 32),
+    )
+
+    committed = CoreGrantVerifier(
+        "bridge-x",
+        (grant,),
+        root_identity=lambda alias: root_digest,
+        generation=generation,
+        generation_current=lambda: True,
+        generation_probe=lambda core_id, supplied: core_id == "alpha" and supplied == token,
+    )
+    assert (
+        committed.authorize(
+            signed("bridge.ping", {"workdir": "Repo"}, "6" * 32),
+            now=1_800_000_000,
+        ).method
+        == "bridge.ping"
+    )
+    _deny(
+        committed,
+        signed(
+            "bridge.ping",
+            {"workdir": "Repo", "managed_probe_token": token},
+            "7" * 32,
+        ),
+    )
     assert "secret=b" not in repr(grant)
 
 

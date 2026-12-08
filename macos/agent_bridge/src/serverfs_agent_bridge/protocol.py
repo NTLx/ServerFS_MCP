@@ -60,6 +60,7 @@ class BridgeProtocolServer:
         pipe_name: str | None = None,
         v2_only: bool = False,
         core_grant_verifier: CoreGrantVerifier | None = None,
+        v1_admission: Callable[[], bool] | None = None,
     ):
         if sys.platform != "darwin":
             raise ValueError("macOS Bridge protocol requires macOS")
@@ -76,6 +77,9 @@ class BridgeProtocolServer:
             raise ValueError("v2-only protocol requires a Core grant verifier")
         if not v2_only and core_grant_verifier is not None:
             raise ValueError("Core grant verifier requires v2-only protocol mode")
+        if v1_admission is not None and (v2_only or not callable(v1_admission)):
+            raise ValueError("managed v1 admission requires the native v1 protocol")
+        self.v1_admission = v1_admission
         self.v2_only = v2_only
         self.core_grant_verifier = core_grant_verifier
         if allowed_peer_sid is not None or pipe_name is not None:
@@ -88,7 +92,12 @@ class BridgeProtocolServer:
             self.allowed_peer_uid = os.getuid()
             self.allowed_peer_gid = os.getgid()
 
+    def _require_v1_admission(self) -> None:
+        if self.v1_admission is not None and self.v1_admission() is not True:
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+
     async def start(self) -> None:
+        self._require_v1_admission()
         if self.v2_only and not self.core_grant_verifier.durable_replay_protection:
             raise BridgeError(
                 "CORE_NOT_AUTHORIZED", "v2 protocol requires durable replay protection"
@@ -322,7 +331,14 @@ class BridgeProtocolServer:
             params = request["params"]
             if not isinstance(method, str) or not method or not isinstance(params, dict):
                 raise BridgeError("INVALID_REQUEST", "method and params have invalid types")
-            result = await self._dispatch(method, params)
+            self._require_v1_admission()
+            if self.v1_admission is None:
+                result = await self._dispatch(method, params)
+            else:
+                result = await self._dispatch(
+                    method, params, require_current_v1_admission=self._require_v1_admission
+                )
+            self._require_v1_admission()
             return {"request_id": request_id, "ok": True, "result": result}
         except BridgeError as exc:
             return {"request_id": request_id, "ok": False, "error": exc.to_dict()}
@@ -339,6 +355,27 @@ class BridgeProtocolServer:
         if method not in _V2_DISPATCH_METHODS:
             raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
         params = dict(request["params"])
+        if method == "bridge.ping" and "managed_probe_token" in params:
+            from .core_grants import core_workdir_policy_digest
+
+            _require_keys(params, {"workdir", "managed_probe_token"})
+            _require_types(params, {"workdir": str, "managed_probe_token": str})
+            revision = request["policy_revision"]
+            try:
+                policy = self.service.policies.get(authorization.workdir)
+                if core_workdir_policy_digest(policy) != revision or not (
+                    self.core_grant_verifier.permits_method(authorization, revision, "bridge.ping")
+                ):
+                    raise ValueError("invalid managed readiness probe")
+            except (BridgeError, AttributeError, ValueError):
+                raise BridgeError(
+                    "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
+                ) from None
+            return {
+                "request_id": request_id,
+                "ok": True,
+                "result": {"status": "ok"},
+            }
         if method == "bridge.ping" and "lease_probe" in params:
             # Only an authenticated workdir grant may verify the live owner's
             # writer-lock identity. Legacy liveness ping and v1 stay unchanged.
@@ -470,7 +507,12 @@ class BridgeProtocolServer:
                 raise BridgeError(
                     "CORE_NOT_AUTHORIZED", "Core capability is not authorized"
                 ) from None
-            if method in {"task.cancel", "task.message.send"}:
+            if method in {
+                "task.cancel",
+                "task.message.send",
+                "task.approval.respond",
+                "task.question.answer",
+            }:
                 self.service.require_current_core_task_owner(
                     params["task_id"],
                     core_id=authorization.core_id,
@@ -488,6 +530,8 @@ class BridgeProtocolServer:
                     "task.submit",
                     "task.cancel",
                     "task.message.send",
+                    "task.approval.respond",
+                    "task.question.answer",
                     "repo.action",
                     "repo.commit",
                     "repo.push",
@@ -500,7 +544,7 @@ class BridgeProtocolServer:
             policy_revision=request["policy_revision"] if method == "task.list" else None,
             task_list_grant_key_id=authorization.key_id if method == "task.list" else None,
         )
-        if method == "repo.inspect":
+        if method in {"repo.inspect", "bridge.ping"}:
             require_admission_grant()
         return {"request_id": request_id, "ok": True, "result": result}
 
@@ -512,11 +556,13 @@ class BridgeProtocolServer:
         owner_core_id: str | None = None,
         owner_policy_revision: str | None = None,
         require_current_core_grant: Callable[[], None] | None = None,
+        require_current_v1_admission: Callable[[], None] | None = None,
         task_list_core_id: str | None = None,
         task_list_workdir: str | None = None,
         policy_revision: str | None = None,
         task_list_grant_key_id: str | None = None,
     ) -> dict[str, Any]:
+        admission = require_current_core_grant or require_current_v1_admission
         if method == "diagnostics.snapshot":
             _require_keys(params, set())
             return self.service.diagnostics_snapshot()
@@ -548,8 +594,8 @@ class BridgeProtocolServer:
                 paths=paths,
             )
         repo_admission = (
-            {"require_current_core_grant": require_current_core_grant}
-            if require_current_core_grant is not None
+            {"require_current_core_grant": admission}
+            if admission is not None
             else {}
         )
         if method == "repo.action":
@@ -627,6 +673,10 @@ class BridgeProtocolServer:
                     owner_policy_revision=owner_policy_revision,
                     require_current_core_grant=require_current_core_grant,
                 )
+            if require_current_v1_admission is not None:
+                return await self.service.submit_task(
+                    **params, require_current_v1_admission=require_current_v1_admission
+                )
             return await self.service.submit_task(**params)
         if method == "task.list":
             if task_list_core_id is None or policy_revision is None:
@@ -685,25 +735,33 @@ class BridgeProtocolServer:
                 not isinstance(item, str) for item in params["granted_permission_ids"]
             ):
                 raise BridgeError("INVALID_REQUEST", "permission ids must be strings")
+            if admission is not None:
+                return await self.service.respond_approval(
+                    **params, require_current_core_grant=admission
+                )
             return await self.service.respond_approval(**params)
         if method == "task.question.answer":
             _require_keys(params, {"task_id", "request_id", "answers"})
             _require_types(params, {"task_id": str, "request_id": str, "answers": list})
+            if admission is not None:
+                return await self.service.answer_question(
+                    **params, require_current_core_grant=admission
+                )
             return await self.service.answer_question(**params)
         if method == "task.message.send":
             _require_keys(params, {"task_id", "message"})
             _require_types(params, {"task_id": str, "message": str})
-            if require_current_core_grant is not None:
+            if admission is not None:
                 return await self.service.send_message(
-                    **params, require_current_core_grant=require_current_core_grant
+                    **params, require_current_core_grant=admission
                 )
             return await self.service.send_message(**params)
         if method == "task.cancel":
             _require_keys(params, {"task_id"})
             _require_types(params, {"task_id": str})
-            if require_current_core_grant is not None:
+            if admission is not None:
                 return await self.service.cancel_task(
-                    params["task_id"], require_current_core_grant=require_current_core_grant
+                    params["task_id"], require_current_core_grant=admission
                 )
             return await self.service.cancel_task(params["task_id"])
         raise BridgeError("METHOD_NOT_FOUND", f"unknown bridge method: {method}")

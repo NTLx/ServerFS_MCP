@@ -1617,6 +1617,190 @@ class TaskStore:
             )
         return self.get_request(request_id)
 
+    def managed_transition_blockers(
+        self, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        """Private evidence for owner reconciliation, not a quiescence certificate.
+
+        The native owner manager must independently fence admissions and prove
+        process/provider exit and lease/guard safety before relying on this
+        snapshot. No task, interaction, retry or recovery state is changed.
+        """
+        with self._connect() as con:
+            return self._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            )
+
+    @staticmethod
+    def inspect_managed_transition_blockers(
+        state_dir: Path, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        return TaskStore._inspect_transition_state(
+            state_dir,
+            lambda con: TaskStore._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            ),
+        )
+
+    @staticmethod
+    def inspect_owned_v1_transition_blockers(
+        state_dir: Path, *, changed_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        """Conservative v1 history check; never reinterpret alias-only records.
+
+        A v1 task has no signed root/context binding. A policy-sensitive
+        change to an alias with retained history cannot be safely authorized
+        by that alias alone. No mutation, retention purge, or migration here.
+        """
+        return TaskStore._inspect_transition_state(
+            state_dir,
+            lambda con: TaskStore._query_owned_v1_transition_blockers(
+                con, changed_aliases=changed_aliases
+            ),
+        )
+
+    @staticmethod
+    def _inspect_transition_state(state_dir: Path, query) -> frozenset[str]:
+        """Inspect existing task state without constructing or migrating a TaskStore.
+
+        SQLite may coordinate WAL readers through its shared-memory sidecar.
+        No schema initialization, task mutation, checkpoint or permission repair.
+        This snapshot is not a provider or native process quiescence certificate.
+        """
+        import os
+        import stat
+        from contextlib import ExitStack
+
+        from .managed_owner_gate import _check_darwin_acl, _directory
+
+        with _directory(state_dir) as directory, ExitStack() as stack:
+            name = "state.sqlite3"
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+            def verify_file(filename):
+                fd = os.open(filename, flags, dir_fd=directory)
+                stack.callback(os.close, fd)
+                item = os.fstat(fd)
+                _check_darwin_acl(fd)
+                if (
+                    not stat.S_ISREG(item.st_mode)
+                    or item.st_uid != os.getuid()
+                    or item.st_nlink != 1
+                    or stat.S_IMODE(item.st_mode) != 0o600
+                ):
+                    raise ValueError("owner state database is unsafe")
+                return fd, (item.st_dev, item.st_ino)
+
+            database, identity = verify_file(name)
+            for suffix in ("-wal", "-shm"):
+                try:
+                    verify_file(name + suffix)
+                except FileNotFoundError:
+                    pass
+            # SQLite uses process-scoped POSIX locks. Keep the native
+            # verification descriptors open until the reader closes.
+            con = sqlite3.connect((state_dir / name).as_uri() + "?mode=ro", uri=True, timeout=5.0)
+            try:
+                con.execute("PRAGMA query_only = ON")
+                result = query(con)
+                with _directory(state_dir) as current:
+                    before, after = os.fstat(directory), os.fstat(current)
+                    if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                        raise ValueError("owner state directory changed")
+                _, observed = verify_file(name)
+                if observed != identity:
+                    raise ValueError("owner state database changed")
+                _check_darwin_acl(database)
+                for suffix in ("-wal", "-shm"):
+                    try:
+                        verify_file(name + suffix)
+                    except FileNotFoundError:
+                        pass
+                return result
+            finally:
+                con.close()
+
+    @staticmethod
+    def _query_transition_blockers(
+        con: sqlite3.Connection, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        from .core_grants import _id
+
+        _id(core_id)
+        if (
+            not isinstance(rebound_aliases, tuple)
+            or len(rebound_aliases) > 16
+            or len(set(rebound_aliases)) != len(rebound_aliases)
+            or any(
+                not isinstance(alias, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias)
+                for alias in rebound_aliases
+            )
+        ):
+            raise ValueError("invalid managed transition scope")
+        blockers = TaskStore._query_transition_base(con)
+        if rebound_aliases:
+            aliases = ",".join("?" for _ in rebound_aliases)
+            if con.execute(
+                """
+                SELECT 1 FROM core_task_owners AS owner
+                JOIN tasks ON tasks.task_id = owner.task_id
+                LEFT JOIN core_task_execution AS execution ON execution.task_id = tasks.task_id
+                WHERE owner.core_id = ? AND execution.task_id IS NULL
+                AND tasks.workdir_alias IN ("""
+                + aliases
+                + ") LIMIT 1",
+                (core_id, *rebound_aliases),
+            ).fetchone():
+                blockers.add("unbound-history")
+        return frozenset(blockers)
+
+    @staticmethod
+    def _query_transition_base(con: sqlite3.Connection) -> set[str]:
+        terminal = tuple(status.value for status in TERMINAL_STATUSES)
+        placeholders = ",".join("?" for _ in terminal)
+        blockers = set()
+        con.execute("BEGIN")
+        if con.execute(
+            f"SELECT 1 FROM tasks WHERE status NOT IN ({placeholders}) LIMIT 1",
+            terminal,
+        ).fetchone():
+            blockers.add("nonterminal-task")
+        if con.execute("SELECT 1 FROM core_session_heads WHERE quiescent = 0 LIMIT 1").fetchone():
+            blockers.add("unsettled-session")
+        if con.execute(
+            "SELECT 1 FROM pending_requests WHERE status = 'pending' LIMIT 1"
+        ).fetchone():
+            blockers.add("pending-interaction")
+        return blockers
+
+    @staticmethod
+    def _query_owned_v1_transition_blockers(
+        con: sqlite3.Connection, *, changed_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        if (
+            not isinstance(changed_aliases, tuple)
+            or len(changed_aliases) > 64
+            or any(
+                not isinstance(alias, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias)
+                for alias in changed_aliases
+            )
+            or len(set(changed_aliases)) != len(changed_aliases)
+        ):
+            raise ValueError("invalid managed v1 transition scope")
+        blockers = TaskStore._query_transition_base(con)
+        if con.execute("SELECT 1 FROM core_task_owners LIMIT 1").fetchone():
+            blockers.add("signed-history-in-v1")
+        if changed_aliases:
+            placeholders = ",".join("?" for _ in changed_aliases)
+            if con.execute(
+                f"SELECT 1 FROM tasks WHERE workdir_alias IN ({placeholders}) LIMIT 1",
+                changed_aliases,
+            ).fetchone():
+                blockers.add("unbound-history")
+        return frozenset(blockers)
+
     def count_nonterminal_tasks(self) -> int:
         terminal = tuple(status.value for status in TERMINAL_STATUSES)
         placeholders = ",".join("?" for _ in terminal)
