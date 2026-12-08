@@ -114,6 +114,31 @@ def test_preplanted_nonprivate_grant_file_is_not_replaced(tmp_path: Path) -> Non
     assert target.read_text() == "preplanted"
 
 
+def test_initial_provision_does_not_replace_racing_private_grant_file(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from serverfs_agent_bridge import core_grants_private as module
+
+    store, policies, document = _fixture(tmp_path)
+    target = store.state_dir / "core-grants.json"
+    original_link = module.os.link
+    raced = b"concurrent private grant record"
+
+    def race_link(src, dst, *args, **kwargs):
+        if Path(dst) == target:
+            target.write_bytes(raced)
+            if os.name != "nt":
+                target.chmod(0o600)
+        return original_link(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(module.os, "link", race_link)
+    with pytest.raises(ValueError, match="invalid or not private"):
+        _install(store, policies, document)
+
+    assert target.read_bytes() == raced
+    assert not list(store.state_dir.glob(".core-grants-*.tmp"))
+
+
 def test_failed_atomic_replace_preserves_previous_content_and_cleans_staging(
     tmp_path: Path, monkeypatch
 ) -> None:

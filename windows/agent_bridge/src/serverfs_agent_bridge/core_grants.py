@@ -120,6 +120,8 @@ class CoreGrant:
     # (Bridge-owned alias, SHA256 of operator-approved policy) pairs
     workdirs: tuple[tuple[str, str], ...]
     methods: frozenset[str]
+    # Optional owner-private native-root scope (private grant schema 2).
+    root_pins: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         _id(self.core_id)
@@ -142,6 +144,17 @@ class CoreGrant:
             if alias in names:
                 raise ValueError("duplicate Bridge workdir grant")
             names.add(alias)
+        if not isinstance(self.root_pins, tuple):
+            raise ValueError("invalid native root pins")
+        if self.root_pins:
+            pinned = set()
+            for alias, digest in self.root_pins:
+                if alias not in names or alias in pinned:
+                    raise ValueError("invalid native root pins")
+                _sha256(digest)
+                pinned.add(alias)
+            if pinned != names:
+                raise ValueError("incomplete native root pins")
 
     def revision_for(self, alias: str) -> str | None:
         return next((digest for name, digest in self.workdirs if name == alias), None)
@@ -156,6 +169,8 @@ class CoreAuthorization:
     key_id: str
     # Process-local key epoch, never serialized or displayed.
     _key_epoch: object | None = field(default=None, repr=False, compare=False)
+    # A transaction-bound readiness token is valid only for bridge.ping.
+    _probe_token: str | None = field(default=None, repr=False, compare=False)
 
 
 def canonical_message(envelope: Mapping[str, Any]) -> bytes:
@@ -185,6 +200,10 @@ class CoreGrantVerifier:
         max_skew_seconds: int = 60,
         max_replay_entries: int = 4096,
         nonce_claim: Callable[[str, str, str, float, float], bool] | None = None,
+        root_identity: Callable[[str], str] | None = None,
+        generation: str | None = None,
+        generation_current: Callable[[], bool] | None = None,
+        generation_probe: Callable[[str, str], bool] | None = None,
     ) -> None:
         self.bridge_id = _id(bridge_id)
         if type(max_skew_seconds) is not int or not 1 <= max_skew_seconds <= 300:
@@ -196,6 +215,23 @@ class CoreGrantVerifier:
         if nonce_claim is not None and not callable(nonce_claim):
             raise ValueError("Core nonce claim store must be callable")
         self._nonce_claim = nonce_claim
+        if root_identity is not None and not callable(root_identity):
+            raise ValueError("native root identity reader must be callable")
+        self._root_identity = root_identity
+        if generation is not None and (
+            not isinstance(generation, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", generation)
+            or root_identity is None
+            or not callable(generation_current)
+        ):
+            raise ValueError("invalid managed grant generation")
+        if generation is None and (generation_current is not None or generation_probe is not None):
+            raise ValueError("generation guard requires generation")
+        if generation_probe is not None and not callable(generation_probe):
+            raise ValueError("invalid managed generation probe")
+        self._generation = generation
+        self._generation_current = generation_current
+        self._generation_probe = generation_probe
         self._grants: dict[tuple[str, str], CoreGrant] = {}
         self._key_epochs: dict[tuple[str, str], object] = {}
         self.replace_grants(grants)
@@ -215,6 +251,8 @@ class CoreGrantVerifier:
         for grant in grants:
             if not isinstance(grant, CoreGrant):
                 raise ValueError("invalid Core grant")
+            if bool(grant.root_pins) != (self._root_identity is not None):
+                raise ValueError("native root grant mode mismatch")
             identity = (grant.core_id, grant.key_id)
             if identity in candidate:
                 raise ValueError("duplicate Core grant identity")
@@ -225,11 +263,38 @@ class CoreGrantVerifier:
             identity: self._key_epochs[identity]
             if identity in self._grants
             and hmac.compare_digest(self._grants[identity].secret, grant.secret)
+            and dict(self._grants[identity].root_pins) == dict(grant.root_pins)
             else object()
             for identity, grant in candidate.items()
         }
         self._grants = candidate
         self._key_epochs = epochs
+
+    def _generation_matches(self, *, probe: tuple[str, str] | None = None) -> bool:
+        if self._generation_current is None:
+            return self._generation is None and probe is None
+        try:
+            current = self._generation_current() is True
+            if probe is None:
+                return current
+            if current or self._generation_probe is None:
+                return False
+            return self._generation_probe(*probe) is True
+        except (OSError, ValueError, TypeError, RuntimeError, BridgeError):
+            return False
+
+    def _root_matches(
+        self, grant: CoreGrant, alias: str, *, probe: tuple[str, str] | None = None
+    ) -> bool:
+        if not self._generation_matches(probe=probe):
+            return False
+        if self._root_identity is None:
+            return not grant.root_pins
+        try:
+            expected = dict(grant.root_pins).get(alias)
+            return expected is not None and self._root_identity(alias) == expected
+        except (OSError, ValueError, TypeError, RuntimeError, BridgeError):
+            return False
 
     @property
     def durable_replay_protection(self) -> bool:
@@ -249,6 +314,19 @@ class CoreGrantVerifier:
             is self._key_epochs.get((authorization.core_id, authorization.key_id))
             and method in grant.methods
             and grant.revision_for(authorization.workdir) == policy_revision
+            and (
+                authorization._probe_token is None
+                or authorization.method == method == "bridge.ping"
+            )
+            and self._root_matches(
+                grant,
+                authorization.workdir,
+                probe=(
+                    (authorization.core_id, authorization._probe_token)
+                    if authorization._probe_token is not None
+                    else None
+                ),
+            )
         )
 
     def authorize(self, request: object, *, now: float | None = None) -> CoreAuthorization:
@@ -269,6 +347,12 @@ class CoreGrantVerifier:
             raise _deny()
         nonce = request["nonce"]
         if not isinstance(nonce, str) or not _NONCE.fullmatch(nonce):
+            raise _deny()
+        # The signed nonce's first 128 bits bind managed requests to the
+        # installed generation; the last 128 bits remain random per request.
+        if self._generation is not None and (
+            len(nonce) != 64 or not hmac.compare_digest(nonce[:32], self._generation)
+        ):
             raise _deny()
         issued = request["issued_at"]
         if type(issued) is not int or not isinstance(now, (int, float)):
@@ -295,6 +379,19 @@ class CoreGrantVerifier:
         unsigned = {key: value for key, value in request.items() if key != "signature"}
         if not hmac.compare_digest(sign_core_request(unsigned, grant.secret), signature):
             raise _deny()
+        probe_token = None
+        if "managed_probe_token" in params:
+            if method != "bridge.ping" or set(params) != {"workdir", "managed_probe_token"}:
+                raise _deny()
+            probe_token = params["managed_probe_token"]
+            if not isinstance(probe_token, str) or not re.fullmatch(r"[0-9a-f]{64}", probe_token):
+                raise _deny()
+        if not self._root_matches(
+            grant,
+            workdir,
+            probe=(core_id, probe_token) if probe_token is not None else None,
+        ):
+            raise _deny()
         if self._nonce_claim is not None:
             # Durable, atomic first-writer-wins across Bridge process restarts.
             # A storage outage or malformed result cannot degrade to a
@@ -308,7 +405,13 @@ class CoreGrantVerifier:
             if first_use is not True:
                 raise _deny()
             return CoreAuthorization(
-                core_id, bridge_id, workdir, method, key_id, self._key_epochs[(core_id, key_id)]
+                core_id,
+                bridge_id,
+                workdir,
+                method,
+                key_id,
+                self._key_epochs[(core_id, key_id)],
+                probe_token,
             )
         # In-memory replay protection is for pure unit testing only.
         # BridgeProtocolServer.start refuses deployment without durable claims.
@@ -320,5 +423,11 @@ class CoreGrantVerifier:
             raise _deny()
         self._nonces[replay_key] = issued + self.max_skew_seconds
         return CoreAuthorization(
-            core_id, bridge_id, workdir, method, key_id, self._key_epochs[(core_id, key_id)]
+            core_id,
+            bridge_id,
+            workdir,
+            method,
+            key_id,
+            self._key_epochs[(core_id, key_id)],
+            probe_token,
         )

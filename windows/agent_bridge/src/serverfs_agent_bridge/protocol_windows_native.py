@@ -251,8 +251,9 @@ class BridgeProtocolServer:
         if method == "bridge.ping":
             # V2 lifecycle probe: Core-key authenticated and bound to the
             # current workdir policy, with no task/runtime disclosure.
-            _require_keys(params, {"workdir"})
-            _require_types(params, {"workdir": str})
+            _require_keys(params, {"workdir"}, optional={"managed_probe_token"})
+            _require_types(params, {"workdir": str}, optional={"managed_probe_token": str})
+            require_current_grant()
             return {"status": "ok"}
         if method == "runtime.list":
             _require_keys(params, {"workdir"})
@@ -376,7 +377,7 @@ class BridgeProtocolServer:
                 return await self.service.cancel_task(
                     task_id, require_current_core_grant=require_cancel_grant
                 )
-            if method == "task.message.send":
+            if method in {"task.message.send", "task.approval.respond", "task.question.answer"}:
 
                 def require_message_grant() -> None:
                     require_current_grant()
@@ -547,10 +548,18 @@ class BridgeProtocolServer:
                 not isinstance(item, str) for item in params["granted_permission_ids"]
             ):
                 raise BridgeError("INVALID_REQUEST", "permission ids must be strings")
+            if require_current_core_grant is not None:
+                return await self.service.respond_approval(
+                    **params, require_current_core_grant=require_current_core_grant
+                )
             return await self.service.respond_approval(**params)
         if method == "task.question.answer":
             _require_keys(params, {"task_id", "request_id", "answers"})
             _require_types(params, {"task_id": str, "request_id": str, "answers": list})
+            if require_current_core_grant is not None:
+                return await self.service.answer_question(
+                    **params, require_current_core_grant=require_current_core_grant
+                )
             return await self.service.answer_question(**params)
         if method == "task.message.send":
             _require_keys(params, {"task_id", "message"})

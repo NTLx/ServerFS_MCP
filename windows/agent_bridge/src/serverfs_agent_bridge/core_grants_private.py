@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import stat
+from collections.abc import Callable
 from typing import Any
 
 from . import private_state
@@ -19,14 +21,17 @@ from .core_grants import CoreGrant, CoreGrantVerifier, _id, core_workdir_policy_
 from .errors import BridgeError
 from .policy import PolicyRegistry
 from .store import TaskStore
+from .submission_identity import measure_root_identity
 
 _GRANTS_FILENAME = "core-grants.json"
 _MAX_BYTES = 128 * 1024
 _MAX_GRANTS = 32
 _MAX_WORKDIRS = 16
 _FIELDS = frozenset({"schema_version", "bridge_id", "grants"})
+_MANAGED_FIELDS = _FIELDS | {"generation"}
 _GRANT_FIELDS = frozenset({"core_id", "key_id", "secret_hex", "methods", "workdirs"})
 _WORKDIR_FIELDS = frozenset({"alias", "policy_sha256"})
+_PINNED_WORKDIR_FIELDS = _WORKDIR_FIELDS | {"root_sha256"}
 
 
 def _deny() -> ValueError:
@@ -50,9 +55,18 @@ def _object(value: Any, keys: frozenset[str]) -> dict[str, Any]:
 
 
 def _parse_grants(data: Any, bridge_id: str, policies: PolicyRegistry) -> tuple[CoreGrant, ...]:
-    root = _object(data, _FIELDS)
-    if type(root["schema_version"]) is not int or root["schema_version"] != 1:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
         raise _deny()
+    version = data["schema_version"]
+    if version not in (1, 2, 3):
+        raise _deny()
+    root = _object(data, _MANAGED_FIELDS if version == 3 else _FIELDS)
+    if version == 3 and (
+        not isinstance(root["generation"], str)
+        or not re.fullmatch(r"[0-9a-f]{32}", root["generation"])
+    ):
+        raise _deny()
+    pinned = version in (2, 3)
     if root["bridge_id"] != bridge_id:
         raise _deny()
     entries = root["grants"]
@@ -89,15 +103,22 @@ def _parse_grants(data: Any, bridge_id: str, policies: PolicyRegistry) -> tuple[
             if not isinstance(dirs, list) or not 1 <= len(dirs) <= _MAX_WORKDIRS:
                 raise _deny()
             workdirs: list[tuple[str, str]] = []
+            root_pins: list[tuple[str, str]] = []
             for d in dirs:
-                mapping = _object(d, _WORKDIR_FIELDS)
+                mapping = _object(d, _PINNED_WORKDIR_FIELDS if pinned else _WORKDIR_FIELDS)
                 alias = mapping["alias"]
                 supplied = mapping["policy_sha256"]
                 if not isinstance(alias, str) or not isinstance(supplied, str):
                     raise _deny()
-                actual = core_workdir_policy_digest(policies.get(alias))
+                policy = policies.get(alias)
+                actual = core_workdir_policy_digest(policy)
                 if supplied != actual:
                     raise _deny()
+                if pinned:
+                    root_digest = measure_root_identity(policy.host_path)
+                    if mapping["root_sha256"] != root_digest:
+                        raise _deny()
+                    root_pins.append((alias, root_digest))
                 workdirs.append((alias, actual))
             grants.append(
                 CoreGrant(
@@ -106,6 +127,7 @@ def _parse_grants(data: Any, bridge_id: str, policies: PolicyRegistry) -> tuple[
                     secret=bytes.fromhex(secret_hex),
                     methods=frozenset(methods),
                     workdirs=tuple(workdirs),
+                    root_pins=tuple(root_pins),
                 )
             )
     except (TypeError, KeyError, ValueError, AttributeError, BridgeError):
@@ -113,11 +135,66 @@ def _parse_grants(data: Any, bridge_id: str, policies: PolicyRegistry) -> tuple[
     return tuple(grants)
 
 
+def _read_private_grants(store: TaskStore) -> bytes:
+    """Capture one bounded, private, non-reparse grant file."""
+    path = store.state_dir / _GRANTS_FILENAME
+    private_state.require_regular_file(path, not_regular="unsafe private Core grants")
+    fd = os.open(path, private_state.open_flags("read") | getattr(os, "O_NONBLOCK", 0))
+    try:
+        before = os.fstat(fd)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or not before.st_ino
+            or before.st_birthtime_ns <= 0
+            or before.st_nlink != 1
+            or not 2 <= before.st_size <= _MAX_BYTES
+            or not private_state.opened_file_is_private(path, before)
+        ):
+            raise _deny()
+        raw = bytearray()
+        while len(raw) <= _MAX_BYTES:
+            part = os.read(fd, min(4096, _MAX_BYTES + 1 - len(raw)))
+            if not part:
+                break
+            raw.extend(part)
+        after = os.fstat(fd)
+        named = path.lstat()
+
+        def stamp(info):
+            return (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mtime_ns,
+                # Windows fstat and path stat expose different ctime
+                # semantics after NTFS replacement. Use creation time.
+                info.st_birthtime_ns,
+                info.st_nlink,
+            )
+
+        if (
+            len(raw) != before.st_size
+            or len(raw) > _MAX_BYTES
+            or stamp(before) != stamp(after)
+            or stamp(after) != stamp(named)
+            or not private_state.state_entry_is_regular(named)
+            or not private_state.opened_file_is_private(path, after)
+        ):
+            raise _deny()
+        return bytes(raw)
+    finally:
+        os.close(fd)
+
+
 def load_private_core_grants(
     *,
     store: TaskStore,
     bridge_id: str,
     policies: PolicyRegistry,
+    require_root_pins: bool = False,
+    managed_generation: str | None = None,
+    match_generation: bool = False,
+    owner_current: Callable[..., bool] | None = None,
 ) -> CoreGrantVerifier:
     """Build a v2 verifier from a private, already-existing operator grant file.
 
@@ -126,34 +203,95 @@ def load_private_core_grants(
     """
     try:
         _id(bridge_id)
-        path = store.state_dir / _GRANTS_FILENAME
-        # TaskStore constructed this protected state home and verified it.
-        # A fixed child filename prevents arbitrary file/path selection.
-        fd = os.open(path, private_state.open_flags("read"))
-    except (OSError, ValueError):
-        raise _deny() from None
-    try:
-        opened = os.fstat(fd)
-        if (
-            not stat.S_ISREG(opened.st_mode)
-            or opened.st_size < 2
-            or opened.st_size > _MAX_BYTES
-            or not private_state.opened_file_is_private(path, opened)
-        ):
-            raise _deny()
-        raw = os.read(fd, _MAX_BYTES + 1)
-        if len(raw) != opened.st_size:
-            raise _deny()
+        raw = _read_private_grants(store)
         document = json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
         grants = _parse_grants(document, bridge_id, policies)
+        pinned = document["schema_version"] in (2, 3)
+        generation = document.get("generation")
+        if require_root_pins and not pinned:
+            raise _deny()
+        if (
+            match_generation or managed_generation is not None
+        ) and generation != managed_generation:
+            raise _deny()
+        if managed_generation is not None and not grants:
+            raise _deny()
+        if owner_current is not None and (
+            generation is None or owner_current(allow_pending=True) is not True
+        ):
+            raise _deny()
+        installed_state = None
+        if owner_current is not None:
+            # Select the explicit installed topology, never infer ownership
+            # from grant count or fall back after an invalid Shared record.
+            from .managed_owner_state import (
+                INSTALLATION,
+                _read,
+                read_owner_state,
+                verify_prepared_grants,
+            )
+            from .managed_shared_owner_state import read_shared_owner_state
+            from .managed_shared_reconciliation import capture_shared_scope, verify_shared_grants
+
+            if not grants or generation is None:
+                raise _deny()
+            root = store.state_dir.parent
+            if _read(root, INSTALLATION).get("bridge_mode") == "shared":
+
+                def read_installed():
+                    return read_shared_owner_state(root, bridge_id=bridge_id)
+
+                installed_state = read_installed()
+                if (
+                    installed_state.prepared_generation != generation
+                    or installed_state.prepared_scope
+                    != capture_shared_scope(tuple(policies._by_alias.values()))
+                ):
+                    raise _deny()
+                verify_shared_grants(installed_state.expected_grants(), grants)
+            else:
+
+                def read_installed():
+                    return read_owner_state(root, bridge_id=bridge_id, core_id=bridge_id)
+
+                installed_state = read_installed()
+                verify_prepared_grants(installed_state, generation=generation, grants=grants)
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError, BridgeError):
         raise _deny() from None
-    finally:
-        os.close(fd)
+
+    def root_identity(alias: str) -> str:
+        return measure_root_identity(policies.get(alias).host_path)
+
+    def generation_current() -> bool:
+        # Ordinary requests require the fully committed Owner generation.
+        if not (owner_current is None or owner_current() is True):
+            return False
+        if _read_private_grants(store) != raw:
+            return False
+        if installed_state is not None:
+            return read_installed() == installed_state
+        return True
+
+    def generation_probe(core_id: str, token: str) -> bool:
+        # During a pending Shared transaction, only the exact signed ping may
+        # use the transaction-bound readiness token. Recheck grants and installed
+        # attachment state as well as the native Owner journal.
+        if owner_current is None or owner_current(probe=(core_id, token)) is not True:
+            return False
+        if _read_private_grants(store) != raw:
+            return False
+        if installed_state is not None:
+            return read_installed() == installed_state
+        return True
+
     return CoreGrantVerifier(
         bridge_id,
         grants,
         nonce_claim=store.claim_core_nonce,
+        root_identity=root_identity if pinned else None,
+        generation=generation,
+        generation_current=generation_current if generation is not None else None,
+        generation_probe=generation_probe if generation is not None else None,
     )
 
 
@@ -176,6 +314,7 @@ def provision_private_core_grants(
             raise _deny()
         target = store.state_dir / _GRANTS_FILENAME
         # Replacing an existing foreign or reparse file is not an ACL repair.
+        replace_existing = False
         try:
             previous = os.open(target, private_state.open_flags("read"))
         except FileNotFoundError:
@@ -187,6 +326,7 @@ def provision_private_core_grants(
                     raise _deny()
             finally:
                 os.close(previous)
+            replace_existing = True
     except (OSError, ValueError, TypeError, UnicodeError, BridgeError):
         raise _deny() from None
 
@@ -211,9 +351,16 @@ def provision_private_core_grants(
             os.fsync(fd)
         finally:
             os.close(fd)
-        # Both files reside in the private Bridge state home; replacement does
-        # not introduce a public intermediate file or partial JSON document.
-        os.replace(staging, target)
+        # A first grant publication is create-only; an update replaces the
+        # previously validated private record.
+        if replace_existing:
+            os.replace(staging, target)
+        else:
+            if os.name == "nt":
+                os.link(staging, target)
+            else:
+                os.link(staging, target, follow_symlinks=False)
+            staging.unlink()
         load_private_core_grants(store=store, bridge_id=bridge_id, policies=policies)
     except (OSError, ValueError, TypeError, BridgeError):
         raise _deny() from None

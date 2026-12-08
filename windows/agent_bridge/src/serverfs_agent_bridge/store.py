@@ -1637,6 +1637,121 @@ class TaskStore:
             )
         return self.get_request(request_id)
 
+    def managed_transition_blockers(
+        self, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        """Private evidence for owner reconciliation, not a quiescence certificate.
+
+        The native owner manager must independently fence admissions and prove
+        process/provider exit and lease/guard safety before relying on this
+        snapshot. No task, interaction, retry or recovery state is changed.
+        """
+        with self._connect() as con:
+            return self._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            )
+
+    @staticmethod
+    def inspect_managed_transition_blockers(
+        state_dir: Path, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        return TaskStore._inspect_transition_state(
+            state_dir,
+            lambda con: TaskStore._query_transition_blockers(
+                con, core_id=core_id, rebound_aliases=rebound_aliases
+            ),
+        )
+
+    @staticmethod
+    def _inspect_transition_state(state_dir: Path, query) -> frozenset[str]:
+        """Inspect existing task state without constructing or migrating a TaskStore.
+
+        SQLite may coordinate WAL readers through its shared-memory sidecar.
+        No schema initialization, task mutation, checkpoint or permission repair.
+        This snapshot is not a provider or native process quiescence certificate.
+        """
+        from contextlib import ExitStack
+
+        from .managed_owner_gate import _directory
+
+        with _directory(state_dir) as (native, _), ExitStack() as stack:
+            path = state_dir / "state.sqlite3"
+            # Attribute-only handles preserve the database identity without
+            # denying SQLite's normal read/write sharing.
+            native.acquire(stack, path, attributes=True)
+            native.private(path, protected=False)
+
+            def verify_sidecars():
+                for suffix in ("-wal", "-shm"):
+                    companion = path.with_name(path.name + suffix)
+                    try:
+                        companion.lstat()
+                    except FileNotFoundError:
+                        continue
+                    with ExitStack() as side:
+                        native.acquire(side, companion, attributes=True)
+                        native.private(companion, protected=False)
+
+            verify_sidecars()
+            con = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5.0)
+            try:
+                con.execute("PRAGMA query_only = ON")
+                result = query(con)
+                native.private(path, protected=False)
+                verify_sidecars()
+                return result
+            finally:
+                con.close()
+
+    @staticmethod
+    def _query_transition_blockers(
+        con: sqlite3.Connection, *, core_id: str, rebound_aliases: tuple[str, ...]
+    ) -> frozenset[str]:
+        from .core_grants import _id
+
+        _id(core_id)
+        if (
+            not isinstance(rebound_aliases, tuple)
+            or len(rebound_aliases) > 16
+            or len(set(rebound_aliases)) != len(rebound_aliases)
+            or any(
+                not isinstance(alias, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias)
+                for alias in rebound_aliases
+            )
+        ):
+            raise ValueError("invalid managed transition scope")
+        terminal = tuple(status.value for status in TERMINAL_STATUSES)
+        placeholders = ",".join("?" for _ in terminal)
+        blockers = set()
+        con.execute("BEGIN")
+        if con.execute(
+            f"SELECT 1 FROM tasks WHERE status NOT IN ({placeholders}) LIMIT 1",
+            terminal,
+        ).fetchone():
+            blockers.add("nonterminal-task")
+        if con.execute("SELECT 1 FROM core_session_heads WHERE quiescent = 0 LIMIT 1").fetchone():
+            blockers.add("unsettled-session")
+        if con.execute(
+            "SELECT 1 FROM pending_requests WHERE status = 'pending' LIMIT 1"
+        ).fetchone():
+            blockers.add("pending-interaction")
+        if rebound_aliases:
+            aliases = ",".join("?" for _ in rebound_aliases)
+            if con.execute(
+                """
+                SELECT 1 FROM core_task_owners AS owner
+                JOIN tasks ON tasks.task_id = owner.task_id
+                LEFT JOIN core_task_execution AS execution ON execution.task_id = tasks.task_id
+                WHERE owner.core_id = ? AND execution.task_id IS NULL
+                AND tasks.workdir_alias IN ("""
+                + aliases
+                + ") LIMIT 1",
+                (core_id, *rebound_aliases),
+            ).fetchone():
+                blockers.add("unbound-history")
+        return frozenset(blockers)
+
     def count_nonterminal_tasks(self) -> int:
         terminal = tuple(status.value for status in TERMINAL_STATUSES)
         placeholders = ",".join("?" for _ in terminal)

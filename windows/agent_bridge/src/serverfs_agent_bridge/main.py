@@ -18,11 +18,36 @@ from .bootstrap import (
 from .config import BridgeConfig
 from .core_grants_private import load_private_core_grants
 from .leases import LeaseManager
+from .managed_owner_gate import owner_admission
 from .preflight import JevTaskPreflight
 from .protocol_windows_native import BridgeProtocolServer
 from .runtime_proxy import scrub_process_proxy_environment
 from .service import BridgeLimits, BridgeService
 from .store import TaskStore
+
+
+def _require_shared_owner_attachments(config: BridgeConfig) -> None:
+    """Refuse Shared Owner startup while its trusted attachment edit is pending."""
+    if not config.core_grants_enabled:
+        return
+    from .managed_owner_state import INSTALLATION, _read
+    from .managed_shared_owner_state import require_applied_shared_attachments
+
+    root = config.state_dir.parent
+    if config.managed_generation is None:
+        # Legacy signed-v2 installs have no managed ledger. A retained
+        # managed installation must never be treated as legacy.
+        try:
+            (root / INSTALLATION).lstat()
+        except FileNotFoundError:
+            return
+        raise ValueError("managed Owner generation is required")
+    installation = _read(root, INSTALLATION)
+    if installation.get("bridge_mode") != "shared":
+        return
+    state = require_applied_shared_attachments(root, bridge_id=config.bridge_id)
+    if state.prepared_generation != config.managed_generation:
+        raise ValueError("Shared owner generation differs from installed attachments")
 
 
 async def _serve(
@@ -39,15 +64,24 @@ async def _serve(
     # provider SDK/client is constructed. Explicit v0.12 proxy endpoints are held in
     # config/bootstrap objects and mapped downward afterwards, never written back here.
     scrub_process_proxy_environment()
+    owner_current = owner_admission(
+        config.state_dir,
+        config.managed_generation,
+        shared_commit_directory=config.state_dir if config.core_grants_enabled else None,
+    )
     store = TaskStore(config.state_dir)
     core_grants = None
     if config.core_grants_enabled:
         if not config.bridge_id:
             raise ValueError("Windows Bridge v2 requires an independent bridge_id")
+        _require_shared_owner_attachments(config)
         core_grants = load_private_core_grants(
             store=store,
             bridge_id=config.bridge_id,
             policies=config.policies,
+            managed_generation=config.managed_generation,
+            match_generation=True,
+            owner_current=owner_current,
         )
     elif config.protocol_mode == "v2":
         raise ValueError("v2 Bridge startup requires POSIX and an explicit bridge_id")
