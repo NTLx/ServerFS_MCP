@@ -426,11 +426,20 @@ def test_platform_ci_builds_outside_the_repository() -> None:
 
 def test_macos_platform_assertions_do_not_depend_on_unchecked_out_subtree() -> None:
     workflow = text("macos-native.yml")
-    jobs = workflow.split("      - name: Assert the platform again inside the job")[1:]
+    assert "  platform-assert:" not in workflow
+    assert "needs: platform-assert" not in workflow
+    assert workflow.count("runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}") == 2
+    jobs = workflow.split("      - name: Assert the native platform inside the job")[1:]
     assert len(jobs) == 2
     for job in jobs:
         before_checkout = job.split("      - name: Checkout", 1)[0]
         assert "working-directory: ${{ github.workspace }}" in before_checkout
+        assert 'test "$(uname -m)" = "arm64"' in before_checkout
+        assert 'MAJOR="$(sw_vers -productVersion | cut -d. -f1)"' in before_checkout
+        assert 'test "$MAJOR" = "27"' in before_checkout
+        assert 'TRANSLATED="$(sysctl -n sysctl.proc_translated)"' in before_checkout
+        assert 'test "$TRANSLATED" = "0"' in before_checkout
+        assert "continue-on-error:" not in before_checkout
 
 
 def test_integration_requires_historical_linux_systemd_rollback() -> None:

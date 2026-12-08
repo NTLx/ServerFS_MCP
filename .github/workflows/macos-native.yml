@@ -9,8 +9,9 @@ name: macOS Native
 # cannot satisfy them, run this workflow on an M-series self-hosted
 # runner with the same assertions.
 
-# Runner selection: jobs default to GitHub's hosted `xcode-27` public-preview
-# label for native arm64 macOS 27. If hosted capacity is unavailable, register
+# Runner selection: jobs default to GitHub's hosted `xcode-27` label for
+# native arm64 macOS 27. Each actual suite independently verifies the platform;
+# no separate serial preflight VM is required. If hosted capacity is unavailable, register
 # an M-series
 # self-hosted runner (e.g. with the label `macos27-arm64`) and set the
 # repository Actions variable MACOS_RUNNER=macos27-arm64 — every job below
@@ -58,12 +59,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  platform-assert:
-    name: Assert macOS 27 arm64 native
+  test:
+    defaults:
+      run:
+        working-directory: macos
+    name: MCP suite (macOS 27 arm64)
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     steps:
-      - name: Measure the platform
+      - name: Assert the native platform inside the job
         shell: bash
+        working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
           echo "uname -m: $(uname -m)"
@@ -75,23 +80,6 @@ jobs:
           TRANSLATED="$(sysctl -n sysctl.proc_translated)"
           test "$TRANSLATED" = "0" || { echo "FAIL: Rosetta-translated process"; exit 1; }
           echo "platform assertions passed: native arm64 macOS 27, not Rosetta"
-
-  test:
-    defaults:
-      run:
-        working-directory: macos
-    name: MCP suite (macOS 27 arm64)
-    needs: platform-assert
-    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
-    steps:
-      - name: Assert the platform again inside the job
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = "arm64"
-          test "$(sw_vers -productVersion | cut -d. -f1)" = "27"
-          test "$(sysctl -n sysctl.proc_translated)" = "0"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,20 +167,25 @@ jobs:
 
   bridge-test:
     name: Agent Bridge suite (macOS 27 arm64)
-    needs: platform-assert
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}
     defaults:
       run:
         working-directory: macos/agent_bridge
     steps:
-      - name: Assert the platform again inside the job
+      - name: Assert the native platform inside the job
         shell: bash
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
-          test "$(uname -m)" = "arm64"
-          test "$(sw_vers -productVersion | cut -d. -f1)" = "27"
-          test "$(sysctl -n sysctl.proc_translated)" = "0"
+          echo "uname -m: $(uname -m)"
+          echo "macOS:     $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+          echo "kernel:    $(uname -r)"
+          test "$(uname -m)" = "arm64" || { echo "FAIL: not arm64"; exit 1; }
+          MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+          test "$MAJOR" = "27" || { echo "FAIL: macOS major is $MAJOR, need 27"; exit 1; }
+          TRANSLATED="$(sysctl -n sysctl.proc_translated)"
+          test "$TRANSLATED" = "0" || { echo "FAIL: Rosetta-translated process"; exit 1; }
+          echo "platform assertions passed: native arm64 macOS 27, not Rosetta"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
