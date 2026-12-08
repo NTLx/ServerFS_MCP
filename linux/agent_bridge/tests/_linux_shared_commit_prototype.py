@@ -16,8 +16,7 @@ import sys
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from serverfs_mcp import managed_activation as activation
-
+from _linux_core_source import activation
 from serverfs_agent_bridge.managed_owner_gate import (
     _directory,
     _pairs,

@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from serverfs_mcp.managed_activation import ActivationRecord, hold_activation
 
 import _linux_shared_commit_prototype as shared
+from _linux_core_source import ActivationRecord, hold_activation
 
 HELPER = Path(shared.__file__).resolve()
 

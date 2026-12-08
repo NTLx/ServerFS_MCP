@@ -7,9 +7,8 @@ import signal
 import sys
 from pathlib import Path
 
-from serverfs_mcp.managed_activation import ActivationRecord, hold_activation
-
 import _linux_stop_receipt_prototype as receipt
+from _linux_core_source import ActivationRecord, hold_activation
 from serverfs_agent_bridge.managed_owner_gate import (
     _directory,
     _read,

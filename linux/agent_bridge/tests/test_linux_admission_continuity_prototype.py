@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from serverfs_mcp.managed_activation import ActivationRecord, hold_activation, read_record
 
 import _linux_admission_continuity_prototype as prototype
+from _linux_core_source import ActivationRecord, hold_activation, read_record
 from _linux_stop_receipt_prototype import NAME
 from serverfs_agent_bridge.managed_owner_gate import generation_revision
 
