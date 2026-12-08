@@ -56,6 +56,8 @@ pytestmark = pytest.mark.skipif(
     reason="explicit ordinary-user independent Bridge Scheduler rollback required",
 )
 
+PUBLISHED_V0270_WINDOWS_TREE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:windows"
+
 
 def _worker_build(source: Path, output: Path, uv: str, env: dict[str, str]):
     output.mkdir()
@@ -125,6 +127,13 @@ def test_historical_independent_bridge_scheduler_rollback(tmp_path: Path) -> Non
     _exercise_scheduler_bridge(tmp_path, historical=True)
 
 
+def test_published_v0270_source_bridge_scheduler_rollback(tmp_path: Path) -> None:
+    """Exercise the immediate published predecessor's exact platform source tree."""
+    _exercise_scheduler_bridge(
+        tmp_path, historical=True, baseline_tree=PUBLISHED_V0270_WINDOWS_TREE
+    )
+
+
 def test_candidate_independent_bridge_scheduler_restart(tmp_path: Path) -> None:
     """Prove installed candidate lifecycle separately from a historical rollback."""
     _exercise_scheduler_bridge(tmp_path, historical=False)
@@ -139,7 +148,11 @@ def test_candidate_independent_bridge_scheduler_real_claude(tmp_path: Path) -> N
 
 
 def _exercise_scheduler_bridge(
-    tmp_path: Path, *, historical: bool, real_provider: bool = False
+    tmp_path: Path,
+    *,
+    historical: bool,
+    real_provider: bool = False,
+    baseline_tree: str = BASELINE,
 ) -> None:
     assert os.environ.get("GITHUB_ACTIONS") != "true"
     sid = current_user_sid()
@@ -174,7 +187,9 @@ def _exercise_scheduler_bridge(
     releases = []
     sources = [("new", expected + ":windows")]
     if historical:
-        sources.insert(0, ("old", BASELINE))
+        assert baseline_tree in (BASELINE, PUBLISHED_V0270_WINDOWS_TREE)
+        print(f"HISTORICAL_SOURCE_TREE={baseline_tree}", flush=True)
+        sources.insert(0, ("old", baseline_tree))
     for name, tree in sources:
         source = tmp_path / name
         source.mkdir()
