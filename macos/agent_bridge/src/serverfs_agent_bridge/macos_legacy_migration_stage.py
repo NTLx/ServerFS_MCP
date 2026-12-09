@@ -273,8 +273,12 @@ def publish_blocked_legacy_darwin_migration(
 
     def capture():
         return capture_legacy_darwin_candidate(
-            root, bridge_id=bridge_id, mode=mode, cores=cores,
-            verified_old_scope=verified_old_scope, generation=generation,
+            root,
+            bridge_id=bridge_id,
+            mode=mode,
+            cores=cores,
+            verified_old_scope=verified_old_scope,
+            generation=generation,
         )
 
     stopped()
@@ -324,20 +328,24 @@ def publish_blocked_legacy_darwin_migration(
             modes[Path("owner/attachments.json")] = 0o600
         modes.update({grant_key: 0o600, **{key: 0o600 for key in bindings}})
         targets = {
-            key: sources[key] if key in sources else root.joinpath(*key.parts[1:])
-            for key in modes
+            key: sources[key] if key in sources else root.joinpath(*key.parts[1:]) for key in modes
         }
 
         def staged():
             return {key: _read_optional(prepared / key, bits) for key, bits in modes.items()}
 
         next_bytes = staged()
-        documents = {key: json.loads(raw, object_pairs_hook=_pairs)
-                     for key, raw in next_bytes.items()}
+        documents = {
+            key: json.loads(raw, object_pairs_hook=_pairs) for key, raw in next_bytes.items()
+        }
         if (
             documents[config_key] != new_config
-            or documents[gate_key] != {
-                "schema": 1, "phase": "blocked", "revision": revision, "transaction": generation,
+            or documents[gate_key]
+            != {
+                "schema": 1,
+                "phase": "blocked",
+                "revision": revision,
+                "transaction": generation,
             }
             or documents[grant_key] != grants.document
             or _parse_grants(documents[grant_key], bridge_id, config.policies) != grants.grants
@@ -351,7 +359,8 @@ def publish_blocked_legacy_darwin_migration(
                 verify_prepared_grants(owner, generation=generation, grants=grants.grants)
                 if (
                     set(owner.credentials) != set(grants.grants)
-                    or owner.retained_scope != grants.scope or owner.prepared_scope != grants.scope
+                    or owner.retained_scope != grants.scope
+                    or owner.prepared_scope != grants.scope
                 ):
                     raise ValueError("legacy migration Owned authority differs")
             else:
@@ -359,7 +368,8 @@ def publish_blocked_legacy_darwin_migration(
                 verify_shared_grants(owner.expected_grants(), grants.grants)
                 if (
                     owner.credentials != grants.grants
-                    or owner.retained_scope != grants.scope or owner.prepared_scope != grants.scope
+                    or owner.retained_scope != grants.scope
+                    or owner.prepared_scope != grants.scope
                     or owner.prepared_generation != generation
                     or discover_shared_attachments(directory, bridge_id=bridge_id)
                     != owner.prepared_attachments
@@ -376,10 +386,13 @@ def publish_blocked_legacy_darwin_migration(
                 or staged() != next_bytes
                 or capture_shared_scope(tuple(config.policies._by_alias.values())) != grants.scope
                 or inspect_legacy_migration_blockers(
-                    state, grants, require_complete_root_history=verified_old_scope is None,
+                    state,
+                    grants,
+                    require_complete_root_history=verified_old_scope is None,
                 )
-                or any(_read_optional(targets[key], modes[key]) != raw
-                       for key, raw in expected.items())
+                or any(
+                    _read_optional(targets[key], modes[key]) != raw for key, raw in expected.items()
+                )
             ):
                 raise ValueError("legacy migration publication prefix differs")
             if expected[gate_key] is not None:

@@ -232,6 +232,7 @@ def load_private_core_grants(
                 raise _deny()
             root = store.state_dir.parent
             if _read(root, INSTALLATION, 0o400).get("bridge_mode") == "shared":
+
                 def read_installed():
                     return read_shared_owner_state(root, bridge_id=bridge_id)
 
@@ -244,6 +245,7 @@ def load_private_core_grants(
                     raise _deny()
                 verify_shared_grants(installed_state.expected_grants(), grants)
             else:
+
                 def read_installed():
                     return read_owner_state(root, owner_id=bridge_id)
 

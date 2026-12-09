@@ -573,9 +573,7 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
             from .darwin_instance_runtime import legacy_file_launch_root
 
             try:
-                legacy_root = legacy_file_launch_root(
-                    args.config, args.port, dict(os.environ)
-                )
+                legacy_root = legacy_file_launch_root(args.config, args.port, dict(os.environ))
                 if legacy_root is not None and args.path != "/mcp":
                     raise ValueError("legacy named Core requires pinned HTTP path")
             except (ValueError, OSError):
@@ -723,7 +721,9 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
                 bridge_id=named_instance,
             )
             socket_path, lock_dir, v1_admission = resolve_owned_v1_startup(
-                identity, args.config, args.port,
+                identity,
+                args.config,
+                args.port,
                 expected_policy=(workdirs, native_settings),
             )
             owned_wiring = (socket_path, lock_dir)
@@ -847,7 +847,10 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
 
         try:
             server = create_server(
-                settings, registry, client, file_ingress_client,
+                settings,
+                registry,
+                client,
+                file_ingress_client,
                 **({"managed_shared": True} if shared_capture is not None else {}),
             )
             if managed_instance is not None:
@@ -866,9 +869,12 @@ def cmd_serve(args: argparse.Namespace, *, agent_wiring_override=None) -> int:
                     require_shared_probe_admission,
                 )
 
-                if capture_managed_shared_core(
-                    identity, shared_manifest, shared_root, allow_coordinated=True
-                ) != shared_capture:
+                if (
+                    capture_managed_shared_core(
+                        identity, shared_manifest, shared_root, allow_coordinated=True
+                    )
+                    != shared_capture
+                ):
                     raise ValueError("managed Shared Core policy changed")
                 require_activation(shared_root, shared_capture.revision)
                 owner_revision = owner_generation_revision(

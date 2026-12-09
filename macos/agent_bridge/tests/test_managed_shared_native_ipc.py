@@ -249,9 +249,9 @@ def test_native_shared_owner_generation_and_independent_clients(tmp_path):
                 owner_settings_changed=settings_changed,
             )
             assert plan.owner_restart
-            affected = {
-                item.core_id for item in state.prepared_attachments if item.aliases
-            } | {item.core_id for item in discovered if item.aliases}
+            affected = {item.core_id for item in state.prepared_attachments if item.aliases} | {
+                item.core_id for item in discovered if item.aliases
+            }
             assert plan.affected_core_ids == tuple(sorted(affected))
             with manager(state_dir, generation) as child:
                 state = publish_shared_owner_ledger(
@@ -304,9 +304,7 @@ def test_native_shared_owner_generation_and_independent_clients(tmp_path):
             authorize(child)
             attachment_path = root / "attachments.json"
             original_request = attachment_path.read_bytes()
-            attachment_path.write_text(
-                json.dumps({"attachments": []}), encoding="utf-8"
-            )
+            attachment_path.write_text(json.dumps({"attachments": []}), encoding="utf-8")
             with pytest.raises(ValueError, match="attachment"):
                 await _serve(first)
             attachment_path.write_bytes(original_request)
@@ -409,9 +407,7 @@ def test_native_shared_owner_generation_and_independent_clients(tmp_path):
                 finish(child)
                 await allowed(fifth, new_beta, "two")
                 await denied(fifth, alpha, "one")
-                await denied(
-                    fifth, new_beta, "two", generation=fourth.managed_generation
-                )
+                await denied(fifth, new_beta, "two", generation=fourth.managed_generation)
             finally:
                 await stop_bridge(stop, task)
         assert (root / INSTALLATION).read_bytes() == installed

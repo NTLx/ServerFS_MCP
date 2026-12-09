@@ -127,7 +127,7 @@ def test_published_v0270_source_bridge_scheduler_upgrade(tmp_path: Path) -> None
 
 
 def test_candidate_independent_bridge_scheduler_restart(tmp_path: Path) -> None:
-    """Prove installed candidate lifecycle separately from a historical rollback."""
+    """Prove installed candidate lifecycle separately from the historical baseline."""
     _exercise_scheduler_bridge(tmp_path, historical=False)
 
 

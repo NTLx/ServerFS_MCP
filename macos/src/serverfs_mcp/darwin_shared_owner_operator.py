@@ -61,8 +61,10 @@ def _capture_migration_seal(owner_home, homes, generation, revisions):
         raise ActivationError("sealed Shared owner generation differs")
     result = {}
     for name, mode in (
-        ("bridge.json", 0o600), ("state/core-grants.json", 0o600),
-        ("owner-installation.json", 0o400), ("owner-scope.json", 0o600),
+        ("bridge.json", 0o600),
+        ("state/core-grants.json", 0o600),
+        ("owner-installation.json", 0o400),
+        ("owner-scope.json", 0o600),
         ("attachments.json", 0o600),
     ):
         before = _read_private_json(prepared / name, max_bytes=1_048_576, mode=mode)
@@ -91,9 +93,17 @@ def _capture_migration_seal(owner_home, homes, generation, revisions):
             result[i, live, "backup"] = (saved, current)
         old = _read_private_json(backup / "shared-bridge-binding.json", max_bytes=16_384)
         current = _read_private_json(root / "shared-bridge-binding.json", max_bytes=16_384)
-        if any(old.get(key) != current.get(key) for key in (
-            "key_id", "secret_hex", "bridge_id", "core_id", "socket_path", "bridge_config_path"
-        )):
+        if any(
+            old.get(key) != current.get(key)
+            for key in (
+                "key_id",
+                "secret_hex",
+                "bridge_id",
+                "core_id",
+                "socket_path",
+                "bridge_config_path",
+            )
+        ):
             raise ActivationError("sealed Shared credential differs")
         result[i, "old-binding"] = old
     return result
@@ -118,9 +128,9 @@ def _coordinate_shared_owner(bridge_id: str, *, operation: str, migrated: bool) 
         python = Path(manifest["services"]["agent-bridge"]["bridge_python"])
         if not python.is_absolute() or not python.is_file() or not os.access(python, os.X_OK):
             raise ActivationError("Shared candidate Bridge runtime unavailable")
-        generation = _read_private_json(
-            resources.config_path, max_bytes=1_048_576
-        ).get("managed_generation")
+        generation = _read_private_json(resources.config_path, max_bytes=1_048_576).get(
+            "managed_generation"
+        )
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ActivationError("Shared migration generation unavailable")
     else:
@@ -306,10 +316,13 @@ def _coordinate_shared_owner(bridge_id: str, *, operation: str, migrated: bool) 
     seal = None
 
     def inspect_staged(transaction):
-        if worker(
-            "inspect-staged",
-            {**request, "transaction": transaction, "core_revisions": revisions},
-        ) != receipt:
+        if (
+            worker(
+                "inspect-staged",
+                {**request, "transaction": transaction, "core_revisions": revisions},
+            )
+            != receipt
+        ):
             raise ActivationError("staged Shared owner receipt differs")
 
     def assert_staged():
@@ -323,21 +336,29 @@ def _coordinate_shared_owner(bridge_id: str, *, operation: str, migrated: bool) 
             or any(p is not None for p in old_cores.values())
             or old_gate != ActivationRecord("blocked", owner_revision, generation)
             or read_record(directory) != old_gate
-            or any(gates[i] != ActivationRecord("blocked", revisions[i], generation)
-                   or read_record(homes[i]) != gates[i] for i in ids)
-            or any(os.path.lexists(directory / name) for name in (
-                "shared-commit.required", "shared-commit.json", "shared-probe.json"
-            ))
+            or any(
+                gates[i] != ActivationRecord("blocked", revisions[i], generation)
+                or read_record(homes[i]) != gates[i]
+                for i in ids
+            )
+            or any(
+                os.path.lexists(directory / name)
+                for name in ("shared-commit.required", "shared-commit.json", "shared-probe.json")
+            )
         ):
             raise ActivationError("legacy Shared initial activation fence differs")
         for i in ids:
             core_python = _signed_shared_core_python(cores[i], None)
             resolve_shared_core_manifest(
-                cores[i], homes[i] / "serverfs.toml", port[i],
-                environ={}, expected_executable=core_python,
+                cores[i],
+                homes[i] / "serverfs.toml",
+                port[i],
+                environ={},
+                expected_executable=core_python,
             )
         inspect_staged(generation)
         offline()
+
     next_bindings, new_cores = {}, {}
     new_owner = None
 
@@ -407,17 +428,20 @@ def _coordinate_shared_owner(bridge_id: str, *, operation: str, migrated: bool) 
     def offline():
         if (
             service._launchd_job_present(owner.macos_label("bridge")) is not False
-            or any(service._launchd_job_present(c.macos_label("core")) is not False
-                   for c in cores.values())
+            or any(
+                service._launchd_job_present(c.macos_label("core")) is not False
+                for c in cores.values()
+            )
             or resources.socket_path.exists()
             or resources.socket_path.is_symlink()
         ):
             raise ActivationError("Shared topology remains live")
         if migrated and (
             runtime._manager(owner, "status", "agent-bridge") not in {"not-registered", "not-found"}
-            or any(runtime._manager(c, "status", "http-origin") not in {
-                "not-registered", "not-found"
-            } for c in cores.values())
+            or any(
+                runtime._manager(c, "status", "http-origin") not in {"not-registered", "not-found"}
+                for c in cores.values()
+            )
         ):
             raise ActivationError("Shared native registration remains present")
 

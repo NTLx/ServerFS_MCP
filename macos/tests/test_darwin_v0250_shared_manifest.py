@@ -143,18 +143,21 @@ def test_valid_synthetic_manifest_returns_alias_and_owner_socket(tmp_path: Path)
 @pytest.mark.parametrize("generation", ["1" * 32, None, "invalid"])
 def test_managed_shared_binding_staging_uses_existing_manifest(tmp_path, generation):
     identity, home, config, root, _doc, binding, _snapshot, env, socket = _setup(tmp_path)
-    binding["workdirs"] = [{
-        "alias": binding.pop("workdir_alias"),
-        "path": binding.pop("workdir_path"),
-        "policy_revision": binding.pop("policy_revision"),
-    }]
+    binding["workdirs"] = [
+        {
+            "alias": binding.pop("workdir_alias"),
+            "path": binding.pop("workdir_path"),
+            "policy_revision": binding.pop("policy_revision"),
+        }
+    ]
     binding["schema_version"] = 3
     binding["generation"] = generation
     path = root / "shared-bridge-binding.json"
     path.write_text(json.dumps(binding))
     if generation == "1" * 32:
         assert resolve_shared_core_manifest(identity, config, PORT, home=home, environ=env) == (
-            "workspace", socket,
+            "workspace",
+            socket,
         )
     else:
         with pytest.raises(DarwinSharedManifestError):

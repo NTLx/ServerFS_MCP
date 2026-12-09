@@ -593,11 +593,7 @@ class BridgeProtocolServer:
                 view=params["view"],
                 paths=paths,
             )
-        repo_admission = (
-            {"require_current_core_grant": admission}
-            if admission is not None
-            else {}
-        )
+        repo_admission = {"require_current_core_grant": admission} if admission is not None else {}
         if method == "repo.action":
             _require_keys(params, {"workdir", "action"}, optional={"path", "release_tag"})
             _require_types(

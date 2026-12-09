@@ -109,7 +109,8 @@ def main() -> int:
     if sys.platform != "darwin":
         raise RuntimeError("SMAppService acceptance requires macOS")
     baseline = (
-        production_baseline() if args.managed
+        production_baseline()
+        if args.managed
         else tuple(darwin_service._launchd_job_pid(label) for label in PROTECTED)
     )
     if not args.managed and any(pid is None for pid in baseline):
@@ -135,16 +136,19 @@ def main() -> int:
             secrets_dir.mkdir(mode=0o700)
             config = secrets_dir / "serverfs.toml" if args.managed else scratch / "serverfs.toml"
             agent = (
-                "[agent]\nenabled=true\n[agent.claude]\nenabled=true\n"
-                "[agent.qoder]\nenabled=true\n" if args.managed
+                "[agent]\nenabled=true\n[agent.claude]\nenabled=true\n[agent.qoder]\nenabled=true\n"
+                if args.managed
                 else "[agent]\nenabled=true\n[agent.codex]\nenabled=true\n"
             )
             config.write_text(
                 agent + "[[workdirs]]\nalias='synthetic'\n"
                 f"path='{workspace}'\nread_only=false\n"
                 "agent_mode='workspace-write'\n"
-                + ("agent_runtimes=['claude','qoder']\n" if args.managed
-                   else "agent_runtimes=['codex']\n")
+                + (
+                    "agent_runtimes=['claude','qoder']\n"
+                    if args.managed
+                    else "agent_runtimes=['codex']\n"
+                )
             )
             auxiliary = ""
             if args.managed:
@@ -172,13 +176,33 @@ def main() -> int:
             )
             if args.managed:
                 staged = subprocess.run(
-                    [sys.executable, "-B", "-m", "serverfs_mcp.darwin_instance_cli",
-                     "--instance", token, "owned-stage", "--managed-owned",
-                     "--agent-protocol", protocol, "--config", str(config),
-                     "--env-file", str(env_file), "--http-port", str(port),
-                     "--hostname", "synthetic.test", "--template-app", str(template / APP_NAME),
-                     "--bridge-python", str(BRIDGE_PYTHON)],
-                    capture_output=True, text=True, timeout=180,
+                    [
+                        sys.executable,
+                        "-B",
+                        "-m",
+                        "serverfs_mcp.darwin_instance_cli",
+                        "--instance",
+                        token,
+                        "owned-stage",
+                        "--managed-owned",
+                        "--agent-protocol",
+                        protocol,
+                        "--config",
+                        str(config),
+                        "--env-file",
+                        str(env_file),
+                        "--http-port",
+                        str(port),
+                        "--hostname",
+                        "synthetic.test",
+                        "--template-app",
+                        str(template / APP_NAME),
+                        "--bridge-python",
+                        str(BRIDGE_PYTHON),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
                 )
                 if staged.returncode:
                     raise RuntimeError("public managed Owned staging refused")
@@ -187,8 +211,13 @@ def main() -> int:
                 print("PUBLIC_MACOS_MANAGED_OWNED_STAGE=PASS", flush=True)
             else:
                 stage_owned_core_bridge(
-                    identity, config, env_file, port, "synthetic.test",
-                    template / APP_NAME, BRIDGE_PYTHON,
+                    identity,
+                    config,
+                    env_file,
+                    port,
+                    "synthetic.test",
+                    template / APP_NAME,
+                    BRIDGE_PYTHON,
                 )
             if args.managed and protocol == "v1":
                 manifest = root / "services.json"
@@ -207,7 +236,9 @@ def main() -> int:
                         for component in ("agent-bridge", "http-origin"):
                             refused = subprocess.run(
                                 [str(manager), "register-preflight", component],
-                                capture_output=True, text=True, timeout=20,
+                                capture_output=True,
+                                text=True,
+                                timeout=20,
                             )
                             assert refused.returncode != 0
                             assert json.loads(refused.stdout)["eligible"] is False
@@ -219,10 +250,22 @@ def main() -> int:
                 raise RuntimeError("random test labels already registered")
             if args.managed:
                 activated = subprocess.run(
-                    [sys.executable, "-B", "-m", "serverfs_mcp.darwin_instance_cli",
-                     "--instance", token, "owned-start", "--config", str(config),
-                     "--http-port", str(port)],
-                    capture_output=True, text=True, timeout=180,
+                    [
+                        sys.executable,
+                        "-B",
+                        "-m",
+                        "serverfs_mcp.darwin_instance_cli",
+                        "--instance",
+                        token,
+                        "owned-start",
+                        "--config",
+                        str(config),
+                        "--http-port",
+                        str(port),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
                 )
                 if activated.returncode:
                     # Only report known fixed refusal categories and synthetic
@@ -233,7 +276,8 @@ def main() -> int:
                         match = re.fullmatch(
                             r"ServerFS macOS instance refused: managed initial activation "
                             r"(?:failed at|recovery is unverified at) ([a-z-]+)"
-                            r"(?:; explicit recovery required)?", line,
+                            r"(?:; explicit recovery required)?",
+                            line,
                         )
                         if match:
                             print("MANAGED_INITIAL_FAILURE_PHASE", match.group(1), flush=True)
@@ -273,9 +317,12 @@ def main() -> int:
                         if reason:
                             print(
                                 "MANAGED_INITIAL_BINDING_FAILURE",
-                                reason.group(1), reason.group(2) or "unknown",
-                                reason.group(3) or "unknown", reason.group(4) or "unknown",
-                                reason.group(5) or "unknown", flush=True,
+                                reason.group(1),
+                                reason.group(2) or "unknown",
+                                reason.group(3) or "unknown",
+                                reason.group(4) or "unknown",
+                                reason.group(5) or "unknown",
+                                flush=True,
                             )
                         frames = re.findall(r'File "[^"\n]*/([^/"\n]+)", line (\d+)', tail)
                         if frames:
@@ -299,17 +346,23 @@ def main() -> int:
                     != 401
                 ):
                     raise RuntimeError("named Core accepted foreign bearer credential")
-            asyncio.run(probe_core(
-                port, key, agent_protocol=protocol,
-                expected_aliases={"synthetic", "auxiliary"} if args.managed else None,
-            ))
+            asyncio.run(
+                probe_core(
+                    port,
+                    key,
+                    agent_protocol=protocol,
+                    expected_aliases={"synthetic", "auxiliary"} if args.managed else None,
+                )
+            )
             if args.managed:
                 from serverfs_mcp import darwin_managed_readiness as readiness
                 from serverfs_mcp.darwin_instance_owned_lifecycle import owned_instance_status
 
                 def identities():
-                    pids = [darwin_service._launchd_job_pid(identity.macos_label(component))
-                            for component in ("core", "bridge")]
+                    pids = [
+                        darwin_service._launchd_job_pid(identity.macos_label(component))
+                        for component in ("core", "bridge")
+                    ]
                     assert all(pid is not None for pid in pids)
                     measured = tuple((pid, readiness.process_birth(pid)) for pid in pids)
                     assert all(birth is not None for _, birth in measured)
@@ -317,15 +370,30 @@ def main() -> int:
 
                 def operator(verb):
                     process = subprocess.run(
-                        [sys.executable, "-B", "-m", "serverfs_mcp.instance_operator",
-                         verb, "--instance", identity.instance_id, "--json"],
-                        capture_output=True, text=True, timeout=180,
+                        [
+                            sys.executable,
+                            "-B",
+                            "-m",
+                            "serverfs_mcp.instance_operator",
+                            verb,
+                            "--instance",
+                            identity.instance_id,
+                            "--json",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=180,
                     )
                     observed = json.loads(process.stdout)
                     if process.returncode:
-                        print("MANAGED_OPERATOR_REFUSED", verb, process.returncode,
-                              observed.get("reason_code"), observed.get("configuration_state"),
-                              flush=True)
+                        print(
+                            "MANAGED_OPERATOR_REFUSED",
+                            verb,
+                            process.returncode,
+                            observed.get("reason_code"),
+                            observed.get("configuration_state"),
+                            flush=True,
+                        )
                         for line in process.stderr.splitlines():
                             if line.startswith("managed pair failed at "):
                                 print(line, flush=True)
@@ -334,7 +402,8 @@ def main() -> int:
 
                 resources = named_owned_bridge_resources(identity)
                 binding_path = (
-                    root / "owned-bridge-v2-binding.json" if protocol == "v2"
+                    root / "owned-bridge-v2-binding.json"
+                    if protocol == "v2"
                     else resources.config_path.parent / "owner-scope.json"
                 )
                 binding = json.loads(binding_path.read_bytes())
@@ -352,10 +421,8 @@ def main() -> int:
                         }
                     assert not (root / "owned-bridge-v2-binding.json").exists()
                     assert not (resources.state_dir / "core-grants.json").exists()
-                    return {
-                        row["alias"]: row["root_sha256"]
-                        for row in document["retained_scope"]
-                    }
+                    return {row["alias"]: row["root_sha256"] for row in document["retained_scope"]}
+
                 ledger = resources.config_path.parent / "owner-installation.json"
                 initial_ledger = ledger.read_bytes()
                 first = identities()
@@ -366,21 +433,24 @@ def main() -> int:
                 second = identities()
                 assert second[0] != first[0] and second[1] == first[1]
                 print("OWNED_CORE_ONLY_RESTART=PASS", flush=True)
-                config.write_text(config.read_text().replace(
-                    "['claude','qoder']", "['claude']"
-                ))
-                assert (
-                    operator("validate")["configuration_state"] == "pending"
-                ), "narrowing must be pending"
-                assert (
-                    operator("restart")["configuration_state"] == "applied"
-                ), "joint restart must apply"
+                config.write_text(config.read_text().replace("['claude','qoder']", "['claude']"))
+                assert operator("validate")["configuration_state"] == "pending", (
+                    "narrowing must be pending"
+                )
+                assert operator("restart")["configuration_state"] == "applied", (
+                    "joint restart must apply"
+                )
                 third = identities()
                 assert third[0] != second[0], "joint restart did not replace Core"
                 assert third[1] != second[1], "joint restart did not replace Bridge"
-                asyncio.run(probe_core(
-                    port, key, agent_protocol=protocol, expected_aliases={"synthetic", "auxiliary"}
-                ))
+                asyncio.run(
+                    probe_core(
+                        port,
+                        key,
+                        agent_protocol=protocol,
+                        expected_aliases={"synthetic", "auxiliary"},
+                    )
+                )
                 observed = owned_instance_status(identity)
                 assert observed["configuration_state"] == "applied", "joint status must be applied"
                 updated = json.loads(binding_path.read_bytes())
@@ -395,16 +465,26 @@ def main() -> int:
                 assert auxiliary in original
                 config.write_text(original.replace(auxiliary, ""))
                 assert operator("restart")["configuration_state"] == "applied"
-                asyncio.run(probe_core(
-                    port, key, agent_protocol=protocol, expected_aliases={"synthetic"},
-                ))
+                asyncio.run(
+                    probe_core(
+                        port,
+                        key,
+                        agent_protocol=protocol,
+                        expected_aliases={"synthetic"},
+                    )
+                )
                 removed = json.loads(binding_path.read_bytes())
                 assert aliases(removed) == {"synthetic"}
                 config.write_text(original)
                 assert operator("restart")["configuration_state"] == "applied"
-                asyncio.run(probe_core(
-                    port, key, agent_protocol=protocol, expected_aliases={"synthetic", "auxiliary"}
-                ))
+                asyncio.run(
+                    probe_core(
+                        port,
+                        key,
+                        agent_protocol=protocol,
+                        expected_aliases={"synthetic", "auxiliary"},
+                    )
+                )
                 restored = json.loads(binding_path.read_bytes())
                 assert restored[generation_key] != removed[generation_key]
                 assert aliases(restored) == {"synthetic", "auxiliary"}
@@ -467,7 +547,8 @@ def main() -> int:
                         errors.append("synthetic test owner cleanup refused")
             cleaned = not owner.exists()
     unchanged = (
-        production_baseline() if args.managed
+        production_baseline()
+        if args.managed
         else tuple(darwin_service._launchd_job_pid(label) for label in PROTECTED)
     ) == baseline
     if not unchanged:

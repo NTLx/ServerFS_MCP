@@ -83,15 +83,19 @@ def _shared_collision_owner_valid(document: dict, instance_id: str) -> bool:
         and isinstance(core.get("config"), str)
         and core["config"].startswith("/")
         and (
-            (set(core) == {"config", "sha256", "port", "hostname"}
-             and isinstance(core.get("sha256"), str)
-             and re.fullmatch(r"[0-9a-f]{64}", core["sha256"]) is not None)
-            or (set(core) == {"config", "port", "hostname", "policy_mode", "source_env_parent"}
+            (
+                set(core) == {"config", "sha256", "port", "hostname"}
+                and isinstance(core.get("sha256"), str)
+                and re.fullmatch(r"[0-9a-f]{64}", core["sha256"]) is not None
+            )
+            or (
+                set(core) == {"config", "port", "hostname", "policy_mode", "source_env_parent"}
                 and core.get("policy_mode") == "managed-shared"
                 and bridge != instance_id
                 and core["config"].endswith("/serverfs.toml")
                 and isinstance(core.get("source_env_parent"), str)
-                and Path(core["source_env_parent"]).is_absolute())
+                and Path(core["source_env_parent"]).is_absolute()
+            )
         )
         and type(core.get("port")) is int
         and 1 <= core["port"] <= 65535
@@ -672,10 +676,14 @@ def legacy_file_launch_root(
         identity, document, root
     )
     keys = darwin_service._HTTP_ORIGIN_ENV_KEYS | {
-        "SERVERFS_DATA_HOME", "SERVERFS_FILE_INGRESS_ENABLED", "SERVERFS_HTTP_ALLOWED_ORIGINS",
+        "SERVERFS_DATA_HOME",
+        "SERVERFS_FILE_INGRESS_ENABLED",
+        "SERVERFS_HTTP_ALLOWED_ORIGINS",
     }
     if (
-        managed or config != expected or port != expected_port
+        managed
+        or config != expected
+        or port != expected_port
         or any(runtime_env.get(key, "") != expected_env.get(key, "") for key in keys)
     ):
         raise DarwinInstanceRuntimeError("legacy file-only Core launch differs from manifest")
@@ -714,8 +722,14 @@ def _read_collision_manifests(
         if isinstance(doc, dict) and doc.get("owner") == _SHARED_BRIDGE_OWNER:
             expected_config = home / "data/agent-bridge/bridge.json"
             if (
-                set(doc) != {
-                    "schema_version", "owner", "instance_id", "bridge_mode", "bridge_id", "services"
+                set(doc)
+                != {
+                    "schema_version",
+                    "owner",
+                    "instance_id",
+                    "bridge_mode",
+                    "bridge_id",
+                    "services",
                 }
                 or doc["schema_version"] != 1
                 or doc["instance_id"] != item.name
@@ -1465,7 +1479,8 @@ def _stage_connector_manifest(
         if _load_owned(identity, home=home) != (root, previous):
             raise DarwinInstanceRuntimeError("managed Core installation changed")
         if _manager(identity, "status", "http-origin", home=home) not in {
-            "not-registered", "not-found",
+            "not-registered",
+            "not-found",
         } or darwin_service._launchd_job_present(identity.macos_label("core")):
             raise DarwinInstanceRuntimeError("stop managed Core before staging a Connector")
         candidate = _managed_file_candidate(identity, trial, root)

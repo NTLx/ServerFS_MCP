@@ -191,7 +191,11 @@ def wait_core(proc: subprocess.Popen, port: int) -> None:
 
 
 async def probe_core(
-    port: int, key: str, *, agent_protocol: str = "v1", repo_ops: bool = False,
+    port: int,
+    key: str,
+    *,
+    agent_protocol: str = "v1",
+    repo_ops: bool = False,
     expected_aliases: set[str] | None = None,
 ) -> None:
     url = f"http://127.0.0.1:{port}/mcp"
@@ -211,8 +215,10 @@ async def probe_core(
             roots = await mcp.call_tool("list_workdirs", {})
             if roots.is_error or roots.structured_content is None:
                 raise RuntimeError("owned Core filesystem tool failed")
-            expected = expected_aliases if expected_aliases is not None else (
-                {"synthetic", "repo"} if repo_ops else {"synthetic"}
+            expected = (
+                expected_aliases
+                if expected_aliases is not None
+                else ({"synthetic", "repo"} if repo_ops else {"synthetic"})
             )
             if {item["alias"] for item in roots.structured_content["workdirs"]} != expected:
                 raise RuntimeError("owned Core workdir isolation failed")

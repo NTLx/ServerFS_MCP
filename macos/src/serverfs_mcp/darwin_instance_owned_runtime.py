@@ -84,11 +84,18 @@ def stage_owned_core_bridge(
         candidate = capture_candidate(
             config_path.parent,
             protected_directories=(
-                *_managed_protected(root, identity.instance_id), env_file.expanduser().parent
+                *_managed_protected(root, identity.instance_id),
+                env_file.expanduser().parent,
             ),
         )
     document, snapshot = _prepare_file_only(
-        identity, config_path, env_file, port, hostname, root, owned=True,
+        identity,
+        config_path,
+        env_file,
+        port,
+        hostname,
+        root,
+        owned=True,
         managed_candidate=candidate,
     )
     if managed_owned and agent_protocol == "v1":
@@ -196,14 +203,18 @@ def stage_owned_core_bridge(
                 ):
                     raise DarwinOwnedStageError("managed staged policy changed")
                 with hold_activation(root) as write:
-                    write(ActivationRecord(
-                        "blocked", owned_core_revision(installed, generation), generation
-                    ))
+                    write(
+                        ActivationRecord(
+                            "blocked", owned_core_revision(installed, generation), generation
+                        )
+                    )
             if agent_protocol == "v2":
                 from .darwin_owned_v2_bootstrap import load_owned_v2_clients
 
                 load_owned_v2_clients(
-                    identity, Path(installed_config), home=home,
+                    identity,
+                    Path(installed_config),
+                    home=home,
                     **({"staged": True} if managed_owned else {}),
                 )
             else:

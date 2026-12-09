@@ -378,8 +378,7 @@ class BridgeConfig:
 
         generation = data.get("managed_generation")
         if "managed_generation" in data and (
-            not isinstance(generation, str)
-            or not re.fullmatch(r"[0-9a-f]{32}", generation)
+            not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
         ):
             raise ValueError("invalid managed generation")
         lease_key = _strict_string(data.get("lease_key", _LEASE_KEY_SLOT), "lease_key")

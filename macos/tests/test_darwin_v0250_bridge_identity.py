@@ -299,9 +299,10 @@ def test_owned_preflight_ignores_named_data_home_for_default_bridge(
     assert bridge_config_path() == own
     assert bridge_config_path(env={}) == default
     kwargs = {"home": tmp_path, "runtime_root": Path("/private/tmp")}
-    assert preflight_named_owned_bridge(_owned("new"), candidate, **kwargs)[
-        "result"
-    ] == "PASS_SOURCE_PREFLIGHT_ONLY"
+    assert (
+        preflight_named_owned_bridge(_owned("new"), candidate, **kwargs)["result"]
+        == "PASS_SOURCE_PREFLIGHT_ONLY"
+    )
     _private_bridge_policy(default, candidate_root)
     with pytest.raises(DarwinBridgeIdentityError, match="overlapping writable"):
         preflight_named_owned_bridge(_owned("new"), candidate, **kwargs)

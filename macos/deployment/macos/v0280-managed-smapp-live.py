@@ -118,14 +118,28 @@ def main():
         print("ISOLATED_SIGNED_APP_BUILD=PASS", flush=True)
         result = subprocess.run(
             [
-                sys.executable, "-B", "-m", "serverfs_mcp.darwin_instance_cli",
-                "--instance", target, "stage",
-                "--config", str(source_policy), "--env-file", str(env),
-                "--http-port", str(port), "--hostname", "fixture.invalid",
-                "--template-app", str(build / APP_NAME),
+                sys.executable,
+                "-B",
+                "-m",
+                "serverfs_mcp.darwin_instance_cli",
+                "--instance",
+                target,
+                "stage",
+                "--config",
+                str(source_policy),
+                "--env-file",
+                str(env),
+                "--http-port",
+                str(port),
+                "--hostname",
+                "fixture.invalid",
+                "--template-app",
+                str(build / APP_NAME),
                 *([] if args.migrate else ["--managed-policy"]),
             ],
-            capture_output=True, text=True, timeout=180,
+            capture_output=True,
+            text=True,
+            timeout=180,
         )
         if result.returncode != 0:
             raise RuntimeError("public file-only staging CLI refused")

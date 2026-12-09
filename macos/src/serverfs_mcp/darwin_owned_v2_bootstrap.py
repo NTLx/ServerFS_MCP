@@ -137,8 +137,12 @@ class OwnedV2ScopedClient(CoreBridgeClientV2):
     """A signed client plus its locally verified capability selection."""
 
     def __init__(
-        self, *args, agent_enabled: bool, repo_ops_enabled: bool,
-        managed_core_revision: str | None = None, managed_core_port: int | None = None,
+        self,
+        *args,
+        agent_enabled: bool,
+        repo_ops_enabled: bool,
+        managed_core_revision: str | None = None,
+        managed_core_port: int | None = None,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -179,23 +183,25 @@ def load_owned_v2_clients(
         schema = document.get("schema_version")
         generation = document.get("generation")
         fields = {
-                "schema_version",
-                "owner",
-                "instance_id",
-                "core_id",
-                "bridge_id",
-                "bridge_config_path",
-                "socket_path",
-                "workdirs",
-            }
+            "schema_version",
+            "owner",
+            "instance_id",
+            "core_id",
+            "bridge_id",
+            "bridge_config_path",
+            "socket_path",
+            "workdirs",
+        }
         if (
             type(schema) is not int
             or schema not in (1, 3)
             or set(document) != (fields | {"generation"} if schema == 3 else fields)
-            or (schema == 3 and (
-                not isinstance(generation, str)
-                or not re.fullmatch(r"[0-9a-f]{32}", generation)
-            ))
+            or (
+                schema == 3
+                and (
+                    not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
+                )
+            )
             or document["owner"] != "v0.26-named-owned-core-v2"
             or document["instance_id"] != identity.instance_id
             or document["core_id"] != identity.instance_id
@@ -228,7 +234,9 @@ def load_owned_v2_clients(
         bridge_service = services.get("agent-bridge") if isinstance(services, dict) else None
         mutable = isinstance(core, dict) and core.get("policy_mode") == "managed-owned"
         if not mutable and (
-            staged or _core_update or (root / "activation.json").exists()
+            staged
+            or _core_update
+            or (root / "activation.json").exists()
             or (root / "activation.json").is_symlink()
         ):
             raise _deny()
@@ -305,9 +313,11 @@ def load_owned_v2_clients(
             or manifest.get("bridge_id") != identity.instance_id
             or owned_protocol_marker(identity, home=home)[0] != "v2"
             or not isinstance(core, dict)
-            or set(core) != (
+            or set(core)
+            != (
                 {"config", "port", "hostname", "policy_mode", "source_env_parent"}
-                if mutable else {"config", "sha256", "port", "hostname"}
+                if mutable
+                else {"config", "sha256", "port", "hostname"}
             )
             or core.get("config") != str(core_config_path)
             or (not mutable and core.get("sha256") != hashlib.sha256(raw_config).hexdigest())
@@ -437,7 +447,12 @@ def load_owned_v2_clients(
     except DarwinOwnedV2BootstrapError:
         raise
     except (
-        OSError, ValueError, TypeError, KeyError, UnicodeError,
-        json.JSONDecodeError, NativeConfigError,
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        UnicodeError,
+        json.JSONDecodeError,
+        NativeConfigError,
     ):
         raise _deny() from None
