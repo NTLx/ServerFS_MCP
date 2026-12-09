@@ -2,6 +2,8 @@
 
 > Status: **CONTRACT FROZEN / SELECTED FRESH AND MIGRATION NATIVE ACCEPTANCE / GATES B AND C OPEN / NOT RELEASE-AUTHORIZED** (2026-12-08). Gate A is complete. Selected native migration and fresh lifecycle acceptance passes on all three platforms for the recorded topologies. Fresh macOS managed Owned v1 and released-v1 migration (live released Owner/stopped released Core to candidate runtimes, retaining the signed released App) pass. The old full-pair startup and signed App replacement EX_CONFIG remain separate unresolved observations; do not infer their internal cause. macOS Shared normal restart and all three journal crash boundaries have positive native evidence, with an earlier intermittent Core-only refusal still unexplained. Windows Owned and Shared dual dummy Connector lifecycle acceptance pass. All three platforms' recursive Python format/lint gates passed. Final independent Core/Bridge source repeats pass across all three platforms (11927 passed, 515 skipped, zero failures); misplaced macOS Core-only socket namespace tests were moved unchanged to Core. Fresh macOS managed Owned v2 native repeat passes. Root workflow regressions pass (26), distribution 202 and synthetic Pages shell guard 16 cases pass. Second candidate hosted Linux, Windows and Pages jobs pass, including canonical Linux installed unit and exact-image lifecycle; queued macOS assertion cancelled, dependent macOS/asset gates not executed. Exact-candidate local macOS suites and isolation pass; ordinary-user Windows Shared, Core rollback and candidate Bridge restart pass; historical v0.26.0 Bridge rollback blocked by verified legacy absent-task refusal. Pages sequencing corrected to build-only on main pushes and explicitly gated post-release dispatch; actual deployment not executed. Third candidate Linux/Windows/Pages CI pass, macOS queued cancellation remains; five exact-run wheel artifacts, preview provenance and version parity independently verified. Immediate published v0.27.0 source Bridge rollback passes on Windows (published Core and Bridge hashes match, native locally rebuilt), Linux installed signed single real Claude and macOS Shared single real Claude diagnostics pass. Windows real Claude repeat passed (1 passed/100.07 s) with test-only primary-error/state diagnostics and unchanged runtime, timeout and ACL; previous intermittent timeout remains unexplained. Public ingress remains open. Historical v0.26.0 rollback and cross-version downgrades are out of scope by the maintainer's 2026-12-09 forward-only decision. Redundant standalone macOS assertion VM removed; full independent assertions before checkout retained in both suites, workflow 26/distribution 202 pass. Fourth candidate Linux/Windows/Pages CI pass; both macOS jobs cancelled without runner assignment (runner_id=0, no steps); no registered self-hosted runner. Do not rerun unchanged candidate without a runner disposition. Hosted macOS and final exact-SHA bundle gates remain open. Detailed interfaces below remain binding targets; evidence is recorded in the [release checklist](../v0.28.0-release-checklist.md) and [ledger](../releases/v0.28.0-evidence.md).
 >
+> Continuation (2026-12-09): macOS PR #57 and Windows PR #58 have been merged into `integration/v0.28.0` (merge commits `42837770c56cefa5596787be6dea39055cf54c5b` and `474b3e6c69a9610fcf24a46aa2effdca70131c09`). Exact integrated push SHA `474b3e6c69a9610fcf24a46aa2effdca70131c09`, run 48222476795, passed Linux Bridge (1219/30 skipped), Linux Docker forward upgrade/restart (1), macOS Core/Bridge and installed-wheel checks, Windows Native/Agent/Scheduler gates, and Pages build; Pages deployment was skipped. Linux Core source passed (2049/48 skipped), but its distribution suite had 201 passed and one stale assertion failure: remote SHA still expected the historical Windows reverse sequence. Local integration commit `110d215` already changes that contract to forward-only; local distribution suite passes 202 and the exact assertion passes 1. The local integration branch is synchronized with the merged remote head at `fe4f312f9b9aecb0c30632cbec4a2d6703d5ebca`, with five unpublished commits and scoped dirty documentation/workflow/Linux test corrections; the next exact candidate still needs push and full CI. Linux cross-invocation recovery remains NOT_VERIFIED; a separate start-generation prototype did not produce a stop receipt and was discarded after two failed native attempts. No main merge, stable tag/publication or production deployment is authorized.
+>
 > Release baseline: GitHub `main` and `v0.27.0` tag use the published baseline `666cc04e015ae2cca908cfbf1a6008fbda046d17`. Frozen common contract `c1ac26ba2f86ea286beb5b0556c20ee9668d7678` is the common platform-branch base. On 2026-12-08 the maintainer requested continuation into the scoped development commits, pushes and integration CI; All three platform branches were committed, pushed and their disjoint trees verified. First exact integration SHA `d6ce34b181d4825e217acdff7601d0473d661544` passed combined metadata, distribution, Plugin and Linux contract checks. First hosted CI (run 48089966985) proved canonical Linux systemd, exact-image Docker lifecycle and rollback, and Pages build/static checks; Linux Bridge and Windows fixture failures require a corrected successor. Local correction gates passed (Linux clean Bridge 1221 passed/28 skipped; Windows ordinary-user targeted 41 passed without skips). Second SHA `bfaad494e21c8bf65fac88b2ea2b0b4f9dfcd800` corrected first-run fixture failures in CI run 48092880720; macOS hosted cancellation prevented the full bundle. Third SHA `5a4e55b2b55a5bba59305e6b752c2216c4c26576` CI run 48097236530 confirms Pages ordering and Linux/Windows gates; macOS hosted cancellation again prevents full bundle. Fourth SHA `50eb05ccff6a41a2a2d8c816df5766c44bc4d20d` (CI 48102514452) passed all non-macOS build/test gates. Windows provider diagnostic-only commit `e0ecb13232aa0841c678823eb19ead049fc9e446` is pushed on its platform feature branch. Keep fourth remote integration candidate frozen until runner availability is resolved; subsequent integration requires final exact-SHA CI. Final same-SHA gates remain open. No main merge, stable tag/publication or production deployment is authorized by this continuation.
 >
 > Binding constraints: [AGENTS.md](../../AGENTS.md), [invariants](../maintainers/invariants.md), [workflow](../maintainers/workflow.md), [platform independence ADR](../architecture/v0.27.0-platform-independence.md), [v0.27.0 release notes](../releases/v0.27.0.md), [release checklist](../v0.27.0-release-checklist.md), [approved scope](../../contracts/v0.27.0/release-scope-review.md). These links target the release baseline, not necessarily the older VPS checkout. Preserve historical release evidence.
@@ -302,21 +304,52 @@ identity is absent or changed. Never call `LoadUnit` to reconstruct history.
 The default `CollectMode=inactive` must remain unchanged; do not add a live
 helper, test-only pin, or retention override to make the test pass.
 
-Prototype gaps to close before a recovery PASS:
-- `_linux_stop_receipt_prototype.py` currently allows an empty/zero
-  post-stop `InvocationID`; require exact equality with the captured old
-  invocation and reject cleared history.
-- It records FragmentPath/DropInPaths and selected settings, but not their
-  content digests, `NRestarts`, `CollectMode`, the full effective
-  executable/configuration fingerprint, or automatic activation edges.
-- Its A/B native experiment waits only 3 seconds. Repeat after at least a
-  60-second no-helper/no-hold delay for both transient and runtime-file
-  fixture registrations; if Unit GC clears the evidence, the result is
-  `NOT_VERIFIED`, not a reason to alter production retention.
-- `test_linux_admission_continuity_prototype.py` explicitly demonstrates that
-  the existing activation baseline is receipt-blind. The Shared commit marker
-  now fences new Core HTTP requests and Bridge signed IPC while a Shared
-  transaction is pending/failed, but it is not the stop receipt and does not
+Prototype review and native continuity result (2026-12-09):
+- `_linux_stop_receipt_prototype.py` now requires the exact captured nonzero
+  post-stop `InvocationID`; cleared, empty or zero history is refused.
+  `REGISTRATION_FIELDS` includes `NRestarts`, `CollectMode`, executable and
+  environment properties, and automatic activation/dependency edges. The
+  remaining registration-fingerprint gap is content hashing of the exact
+  `FragmentPath` and every `DropInPaths` file; current hashing covers their
+  reported paths/properties, not file contents.
+- `test_linux_stop_receipt_prototype.py` now runs fresh-process A/B/C
+  verification for both transient and runtime-file fixtures, with a 65-second
+  no-helper/no-hold interval.
+- Native run 2026-12-09: the opt-in test exited 0, `2 passed in 134.34s`.
+  Both fixtures established `LIVE_PIDFD_CGROUP_STOP=PASS`, but independent
+  non-loading `GetUnit` observation and receipt verification were refused
+  immediately after stop and again after 65 seconds because the native Unit
+  history was unavailable. Both reported
+  `CROSS_PROCESS_CONTINUITY=NOT_VERIFIED`; both exact fixture cleanups passed.
+  The pytest pass means the refusal-or-proof experiment behaved as designed;
+  it is not a recovery acceptance.
+- This demonstrates that a real stop can be proven in process A while process
+  B cannot independently revalidate the systemd Unit history after stop under
+  the tested transient and runtime-file registrations. Do not call
+  `LoadUnit` to reconstruct history, change `CollectMode`, add a retention
+  pin/live helper, or expose a recovery mutation entry. Cross-invocation Linux
+  recovery remains `NOT_VERIFIED`. Any alternative must prove that every
+  possible service start invalidates the receipt before the main Owner process
+  can execute, and must independently verify manager, registration, jobs,
+  cgroup, Core set, leases and guards after Unit GC; this is a design proposal,
+  not an approved implementation.
+- A separate test-only `ExecStartPre` start-generation receipt prototype was
+  investigated. The initial helper incorrectly called the nonexistent
+  `org.freedesktop.systemd1.Manager.GetId`; this was corrected to
+  `org.freedesktop.DBus.GetId`. The first native run then showed systemd clears
+  `ControlGroup` after stop; the prototype was changed to use the captured
+  cgroup path/inode and check for an absent or empty cgroup. A second native run
+  still failed to observe `stop-receipt.json`; the 65-second independent
+  verifier and second-start invalidation checks were not reached. The exact
+  synthetic unit/runtime files were cleaned and the manager later reported the
+  fixture `not-found`/inactive with no failed unit remaining. The untracked
+  prototype was removed. No product code or installed unit was changed; this
+  experiment receives no acceptance credit and Linux recovery remains
+  `NOT_VERIFIED`.
+- `test_linux_admission_continuity_prototype.py` demonstrates that the
+  existing activation baseline is receipt-blind. The Shared commit marker
+  fences new Core HTTP requests and Bridge signed IPC while a Shared
+  transaction is pending/failed, but it is not a stop receipt and does not
   prove old provider execution has terminated. Receipt invalidation must be
   checked by every future mutation/admission path before any recovery entry is
   exposed.

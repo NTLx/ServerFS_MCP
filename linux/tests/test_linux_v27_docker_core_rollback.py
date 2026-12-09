@@ -38,7 +38,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
     docker = shutil.which("docker")
     assert docker
     suffix = uuid4().hex[:16]
-    project = "sf27rollback-" + suffix
+    project = "sf27upgrade-" + suffix
     daemon = [docker, "--host", "unix:///var/run/docker.sock"]
     env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]}
     candidate = os.environ["GITHUB_SHA"]
@@ -145,7 +145,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
                 assert all(m.isfile() or m.isdir() for m in bundle.getmembers())
                 bundle.extractall(source, filter="data")
             sources.append(source)
-            tag = f"serverfs-rollback-test:{suffix}-{label}"
+            tag = f"serverfs-upgrade-test:{suffix}-{label}"
             assert not run([*daemon, "image", "ls", "-q", tag])
             tags.append(tag)
             run([*daemon, "build", "--tag", tag, str(source)], timeout=600)
@@ -165,9 +165,9 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
                 == "io.github.NTLx/serverfs-mcp"
             )
             images.append(image)
-            print(f"DOCKER_ROLLBACK_IMAGE {label} {image}", flush=True)
+            print(f"DOCKER_UPGRADE_IMAGE {label} {image}", flush=True)
         # Exercise the actual candidate image, not a source overlay or old
-        # published image. Keep this managed project independent of rollback.
+        # published image. Keep this managed project independent of the historical image build.
         from serverfs_mcp.instance_identity import InstanceIdentity
         from serverfs_mcp.instance_operator import LinuxOperator
         from test_linux_legacy_migration import exercise_fresh_managed_file_only
@@ -194,7 +194,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             )
         finally:
             # This random project was absent before the test; never operate
-            # on the historical rollback project or remove the candidate image.
+            # on the historical source project or remove the candidate image.
             for container in docker_command("ps", "-aq", "--filter", managed_label).splitlines():
                 docker_command("rm", "-f", container)
             for network in docker_command(

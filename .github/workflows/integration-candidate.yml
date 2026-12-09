@@ -13,6 +13,8 @@ permissions:
   contents: read
 
 jobs:
+  # Keep historical *-rollback job IDs and legacy opt-in names during branch integration.
+  # These gates test forward upgrade/restart or refusal only; no reverse migration is run.
   linux-gate:
     name: Linux / Container gate
     permissions:
@@ -197,7 +199,7 @@ jobs:
         env:
           SERVERFS_WINDOWS_SCHEDULER_ROLLBACK: "1"
         run: |
-          $report = Join-Path $env:RUNNER_TEMP "windows-scheduler-rollback.xml"
+          $report = Join-Path $env:RUNNER_TEMP "windows-scheduler-acceptance.xml"
           $sid = & .venv/Scripts/python.exe -I -B -c "from serverfs_mcp.native_endpoint import current_user_sid; print(current_user_sid())"
           if ($LASTEXITCODE -ne 0 -or $sid -isnot [string] -or $sid -notmatch '^S-1-\d+(?:-\d+)+$') {
             throw "Runner SID cannot be verified"
