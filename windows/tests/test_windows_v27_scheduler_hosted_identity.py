@@ -1,4 +1,4 @@
-"""Verify the known hosted built-in Administrator ACL refusal, not rollback."""
+"""Verify hosted built-in Administrator ACL refusal, not a version downgrade."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def test_hosted_builtin_admin_refuses_private_owner(tmp_path: Path) -> None:
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     sid = current_user_sid()
-    assert sid.endswith("-500"), "unexpected account; full rollback required"
+    assert sid.endswith("-500"), "unexpected account; ordinary-user Scheduler acceptance required"
     path = tmp_path / "private"
     path.mkdir()
     protect_new_file(path, sid)
