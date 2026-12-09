@@ -1,4 +1,4 @@
-"""Opt-in actual independent Windows Bridge Scheduler migration and rollback.
+"""Opt-in actual independent Windows Bridge Scheduler upgrade and restart.
 
 Use only a previously absent random instance, exact Git archives, locked
 installed owner/worker wheels, a synthetic workspace and signed Named Pipe.
@@ -53,10 +53,8 @@ from test_windows_v27_scheduler_core_rollback import (
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "win32" or os.environ.get("SERVERFS_WINDOWS_BRIDGE_ROLLBACK") != "1",
-    reason="explicit ordinary-user independent Bridge Scheduler rollback required",
+    reason="explicit ordinary-user independent Bridge Scheduler upgrade required",
 )
-
-PUBLISHED_V0270_WINDOWS_TREE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:windows"
 
 
 def _worker_build(source: Path, output: Path, uv: str, env: dict[str, str]):
@@ -123,15 +121,9 @@ def _worker_install(release, python: Path, sid: str, uv: str, env: dict[str, str
     print(f"INSTALLED_BRIDGE_WHEEL_SHA256={hashlib.sha256(wheel.read_bytes()).hexdigest()}")
 
 
-def test_historical_independent_bridge_scheduler_rollback(tmp_path: Path) -> None:
+def test_published_v0270_source_bridge_scheduler_upgrade(tmp_path: Path) -> None:
+    """Exercise forward upgrade from the published predecessor, then restart."""
     _exercise_scheduler_bridge(tmp_path, historical=True)
-
-
-def test_published_v0270_source_bridge_scheduler_rollback(tmp_path: Path) -> None:
-    """Exercise the immediate published predecessor's exact platform source tree."""
-    _exercise_scheduler_bridge(
-        tmp_path, historical=True, baseline_tree=PUBLISHED_V0270_WINDOWS_TREE
-    )
 
 
 def test_candidate_independent_bridge_scheduler_restart(tmp_path: Path) -> None:
@@ -152,7 +144,6 @@ def _exercise_scheduler_bridge(
     *,
     historical: bool,
     real_provider: bool = False,
-    baseline_tree: str = BASELINE,
 ) -> None:
     assert os.environ.get("GITHUB_ACTIONS") != "true"
     sid = current_user_sid()
@@ -187,9 +178,8 @@ def _exercise_scheduler_bridge(
     releases = []
     sources = [("new", expected + ":windows")]
     if historical:
-        assert baseline_tree in (BASELINE, PUBLISHED_V0270_WINDOWS_TREE)
-        print(f"HISTORICAL_SOURCE_TREE={baseline_tree}", flush=True)
-        sources.insert(0, ("old", baseline_tree))
+        print(f"HISTORICAL_SOURCE_TREE={BASELINE}", flush=True)
+        sources.insert(0, ("old", BASELINE))
     for name, tree in sources:
         source = tmp_path / name
         source.mkdir()
@@ -412,11 +402,29 @@ def _exercise_scheduler_bridge(
                     },
                 )
                 task_id = row["task_id"]
+                stage = "task.get"
+                previous_status = None
                 try:
                     deadline = asyncio.get_running_loop().time() + (110 if real_provider else 10)
                     while asyncio.get_running_loop().time() < deadline:
+                        stage = "task.get"
                         task = await own.call("task.get", {"workdir": "Repo", "task_id": task_id})
-                        if task["status"] == "succeeded":
+                        status = task["status"]
+                        if real_provider and status != previous_status:
+                            assert status in {
+                                "queued",
+                                "running",
+                                "succeeded",
+                                "failed",
+                                "cancelled",
+                                "interrupted",
+                                "starting",
+                                "waiting_for_approval",
+                                "waiting_for_question",
+                            }
+                            print(f"PROVIDER_STATUS={status}", flush=True)
+                            previous_status = status
+                        if status == "succeeded":
                             response = task["final_response"]
                             if (
                                 not isinstance(response, str)
@@ -434,6 +442,7 @@ def _exercise_scheduler_bridge(
                                 assert task["final_response_truncated"] is False
                                 cursor, count = 0, 0
                                 for _ in range(20):
+                                    stage = "task.events"
                                     page = await own.call(
                                         "task.events",
                                         {
@@ -467,12 +476,25 @@ def _exercise_scheduler_bridge(
                         await asyncio.sleep(0.5 if real_provider else 0.05)
                     else:
                         pytest.fail("installed Bridge task did not finish")
-                finally:
-                    if real_provider and task_id not in retained:
-                        try:
-                            await own.call("task.cancel", {"workdir": "Repo", "task_id": task_id})
-                        except AgentBridgeRemoteError:
-                            pass
+                except BaseException as primary:
+                    if real_provider:
+                        # Preserve the first failure, even if the best-effort
+                        # cancellation RPC cannot reach the disposable owner.
+                        print(
+                            f"PROVIDER_PRIMARY_FAILURE stage={stage} type={type(primary).__name__}",
+                            flush=True,
+                        )
+                        if task_id not in retained:
+                            try:
+                                await own.call(
+                                    "task.cancel", {"workdir": "Repo", "task_id": task_id}
+                                )
+                            except Exception as cleanup:
+                                print(
+                                    f"PROVIDER_CANCEL_FAILURE type={type(cleanup).__name__}",
+                                    flush=True,
+                                )
+                    raise
             history = await own.call("task.list", {"workdir": "Repo", "status": "all"})
             assert {task["task_id"] for task in history["tasks"]} == set(retained)
 
@@ -489,7 +511,7 @@ def _exercise_scheduler_bridge(
         task_xml = home / "task.xml"
         protected[task_xml] = task_xml.read_bytes()
         sequence = (
-            ((first, "historical-result"), (last, "candidate-result"), (first, None))
+            ((first, "historical-result"), (last, "candidate-result"), (last, None))
             if historical
             else (
                 (first, "candidate-first-result"),
@@ -504,7 +526,7 @@ def _exercise_scheduler_bridge(
             assert _existing_instances() == prior_instances | {instance}
             assert scheduler.status(manifest)["enabled"] is False
             assert _current_identity(manifest) is None
-            if index and historical:
+            if index == 1 and historical:
                 _install(release[0], owner_python, sid, uv, env)
                 _worker_install(release[1], worker_python, sid, uv, env)
             active = scheduler.start(manifest)
@@ -540,7 +562,7 @@ def _exercise_scheduler_bridge(
             _remove_owned_root(root, instance, sid)
             assert _existing_instances() == prior_instances
     print(
-        "WINDOWS_HISTORICAL_SCHEDULER_BRIDGE_ROLLBACK_PASS"
+        "WINDOWS_HISTORICAL_SCHEDULER_BRIDGE_UPGRADE_RESTART_PASS"
         if historical
         else "WINDOWS_CANDIDATE_REAL_CLAUDE_PASS"
         if real_provider

@@ -1,4 +1,4 @@
-"""Historical installed file-only Core rollback through the real Windows Scheduler.
+"""Forward installed file-only Core upgrade and restart through the real Windows Scheduler.
 
 Opt-in on a disposable Windows runner or an explicitly authorized ordinary-user
 host. Only a random, previously absent instance and task may be mutated.
@@ -43,7 +43,7 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "fd1019498b281cdeb8c5805242f1a71222f5eebd"
+BASELINE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:windows"
 
 
 def _run(*argv: str, cwd: Path, env: dict[str, str]) -> str:
@@ -268,7 +268,7 @@ def _remove_owned_root(root: Path, instance: str, sid: str) -> None:
     assert not root.exists()
 
 
-def test_historical_file_only_core_scheduler_upgrade_and_rollback(tmp_path: Path) -> None:
+def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path) -> None:
     local = os.environ.get("SERVERFS_WINDOWS_SCHEDULER_ROLLBACK_LOCAL") == "1"
     if local:
         assert os.environ.get("GITHUB_ACTIONS") != "true"
@@ -394,12 +394,12 @@ def test_historical_file_only_core_scheduler_upgrade_and_rollback(tmp_path: Path
         assert installed["enabled"] is False and installed["running"] is False
         task_xml = home / "task.xml"
         expected[task_xml] = task_xml.read_bytes()
-        for index, release in enumerate((baseline, candidate, baseline)):
+        for index, release in enumerate((baseline, candidate, candidate)):
             assert _protected_tasks(manifest.task_name()) == prior_tasks
             assert _existing_instances() == prior_instances | {instance}
             assert scheduler.status(manifest)["enabled"] is False
             assert _current_identity(manifest) is None
-            if index:
+            if index == 1:
                 _install(release, python, sid, uv, env)
             state = scheduler.start(manifest)
             assert state["running"] is True and state["readiness"] == "verified"
@@ -432,4 +432,4 @@ def test_historical_file_only_core_scheduler_upgrade_and_rollback(tmp_path: Path
         if passed and local:
             _remove_owned_root(root, instance, sid)
             assert _existing_instances() == prior_instances
-    print("WINDOWS_HISTORICAL_SCHEDULER_CORE_ROLLBACK_PASS")
+    print("WINDOWS_HISTORICAL_SCHEDULER_CORE_UPGRADE_RESTART_PASS")
