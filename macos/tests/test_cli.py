@@ -123,9 +123,7 @@ class TestOwner:
                 "cores": ["peer"],
             }
 
-        monkeypatch.setattr(
-            "serverfs_mcp.darwin_shared_owner_operator.restart_shared_owner", run
-        )
+        monkeypatch.setattr("serverfs_mcp.darwin_shared_owner_operator.restart_shared_owner", run)
         code = main(["owner", operation, "--bridge-id", "fixture", "--json"])
         captured = capsys.readouterr()
         report = json.loads(captured.out)

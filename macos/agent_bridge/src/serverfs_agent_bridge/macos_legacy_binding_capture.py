@@ -298,7 +298,8 @@ def capture_legacy_darwin_candidate(
         history_only = verified_old_scope is None
         scope = (
             capture_shared_scope(tuple(config.policies._by_alias.values()))
-            if history_only else verified_old_scope
+            if history_only
+            else verified_old_scope
         )
         candidate = prepare_legacy_grant_candidate(
             raw_grants,
@@ -312,7 +313,9 @@ def capture_legacy_darwin_candidate(
             state, candidate, require_complete_root_history=history_only
         )
         if blockers:
-            reason = "ROOT_EVIDENCE_REQUIRED" if blockers == {"missing-root-history"} else "NOT_VERIFIED"
+            reason = (
+                "ROOT_EVIDENCE_REQUIRED" if blockers == {"missing-root-history"} else "NOT_VERIFIED"
+            )
             raise ReconciliationError(reason)
         check_legacy()
         if (

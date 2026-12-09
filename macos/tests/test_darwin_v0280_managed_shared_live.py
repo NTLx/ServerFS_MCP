@@ -58,7 +58,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.parametrize(
-    "crash_after", [None, "last-core", "owner", "committed"],
+    "crash_after",
+    [None, "last-core", "owner", "committed"],
     ids=["restart", "crash-last-core", "crash-owner", "crash-committed"],
 )
 def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
@@ -144,30 +145,54 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
         source_toml.chmod(0o600)
         attachment_file = owner_inputs / "attachments.json"
         requested = [
-            {"core_id": identity.instance_id, "aliases": [alias],
-             "methods": ["bridge.ping", "task.list", "task.get"]}
+            {
+                "core_id": identity.instance_id,
+                "aliases": [alias],
+                "methods": ["bridge.ping", "task.list", "task.get"],
+            }
             for identity, alias in zip(identities, aliases, strict=True)
         ]
         owner_prefix = [
-            str(python), "-B", "-m", "serverfs_mcp.darwin_instance_cli", "--instance", owner_id,
+            str(python),
+            "-B",
+            "-m",
+            "serverfs_mcp.darwin_instance_cli",
+            "--instance",
+            owner_id,
         ]
 
         def owner_cli(action, *args, expected=0):
             result = subprocess.run(
-                [*owner_prefix, action, *args], capture_output=True, text=True,
-                timeout=120, check=False,
+                [*owner_prefix, action, *args],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
             )
             assert result.returncode == expected, f"Shared owner {action} refused"
             return json.loads(result.stdout) if expected == 0 else None
 
         owner_stage_args = (
-            "--config", str(source_toml), "--attachments-file", str(attachment_file),
-            "--template-app", str(template), "--supervisor-python", str(python),
-            "--bridge-python", str(source / "agent_bridge/.venv/bin/python"),
+            "--config",
+            str(source_toml),
+            "--attachments-file",
+            str(attachment_file),
+            "--template-app",
+            str(template),
+            "--supervisor-python",
+            str(python),
+            "--bridge-python",
+            str(source / "agent_bridge/.venv/bin/python"),
         )
-        _private_json(attachment_file, {"attachments": [
-            {**requested[0], "methods": ["bridge.ping", "task.submit"]}, requested[1],
-        ]})
+        _private_json(
+            attachment_file,
+            {
+                "attachments": [
+                    {**requested[0], "methods": ["bridge.ping", "task.submit"]},
+                    requested[1],
+                ]
+            },
+        )
         owner_cli("shared-owner-stage", *owner_stage_args, expected=2)
         assert not owner_service_home.parent.exists()
         attachment_file.unlink()
@@ -182,18 +207,22 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
         owner_manifest = (owner_service_home / "services.json").read_bytes()
         owner_toml = owner_root / "serverfs.toml"
         rows = [
-            json.loads((binding_dir / (i.instance_id + ".json")).read_text())
-            for i in identities
+            json.loads((binding_dir / (i.instance_id + ".json")).read_text()) for i in identities
         ]
         generation = rows[0]["generation"]
         assert all(row["generation"] == generation for row in rows)
         secrets_by_core = tuple(bytes.fromhex(row["secret_hex"]) for row in rows)
         clients = tuple(
             CoreBridgeClientV2(
-                socket, bridge_id=owner_id, core_id=row["core_id"], key_id=row["key_id"],
-                secret=secret, workdir_alias=alias,
+                socket,
+                bridge_id=owner_id,
+                core_id=row["core_id"],
+                key_id=row["key_id"],
+                secret=secret,
+                workdir_alias=alias,
                 policy_revision=row["workdirs"][0]["policy_revision"],
-                managed_generation=generation, timeout_seconds=4,
+                managed_generation=generation,
+                timeout_seconds=4,
             )
             for row, secret, alias in zip(rows, secrets_by_core, aliases, strict=True)
         )
@@ -238,30 +267,56 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
                 env.chmod(0o600)
                 _private_json(binding, row)
                 prefix = [
-                    str(python), "-B", "-m", "serverfs_mcp.darwin_instance_cli",
-                    "--instance", identity.instance_id,
+                    str(python),
+                    "-B",
+                    "-m",
+                    "serverfs_mcp.darwin_instance_cli",
+                    "--instance",
+                    identity.instance_id,
                 ]
 
                 def cli(operation, *args, expected=0, prefix=prefix):
                     result = subprocess.run(
                         [*prefix, operation, "--bridge-id", owner_id, "--managed-shared", *args],
-                        capture_output=True, text=True, timeout=90, check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=90,
+                        check=False,
                     )
                     assert result.returncode == expected, f"Shared {operation} refused"
                     return json.loads(result.stdout) if expected == 0 else None
 
-                cli("shared-stage", "--config", str(toml), "--env-file", str(env),
-                    "--binding-file", str(binding), "--http-port", str(port),
-                    "--hostname", "fixture.invalid", "--template-app", str(template),
-                    "--core-python", str(python))
+                cli(
+                    "shared-stage",
+                    "--config",
+                    str(toml),
+                    "--env-file",
+                    str(env),
+                    "--binding-file",
+                    str(binding),
+                    "--http-port",
+                    str(port),
+                    "--hostname",
+                    "fixture.invalid",
+                    "--template-app",
+                    str(template),
+                    "--core-python",
+                    str(python),
+                )
                 proofs[identity.instance_id] = _pin_test_candidate(
                     identity, root / "serverfs.toml", port, python
                 )
                 _signed_preflight(identity)
                 before_gate = (root / "activation.json").read_bytes()
                 cli("shared-preflight", "--config", str(toml), "--http-port", str(port), expected=2)
-                cli("shared-start", "--config", str(root / "serverfs.toml"),
-                    "--http-port", str(port + 1 if port < 65535 else port - 1), expected=2)
+                cli(
+                    "shared-start",
+                    "--config",
+                    str(root / "serverfs.toml"),
+                    "--http-port",
+                    str(port + 1 if port < 65535 else port - 1),
+                    expected=2,
+                )
                 assert (root / "activation.json").read_bytes() == before_gate
                 assert _nothing_registered(identity)
                 args = ("--config", str(root / "serverfs.toml"), "--http-port", str(port))
@@ -379,12 +434,19 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
             def prepare(payload, expected):
                 result = subprocess.run(
                     [
-                        str(source / "agent_bridge/.venv/bin/python"), "-B", "-m",
+                        str(source / "agent_bridge/.venv/bin/python"),
+                        "-B",
+                        "-m",
                         "serverfs_agent_bridge.macos_managed_shared_update",
-                        str(owner_root), owner_id, "prepare",
+                        str(owner_root),
+                        owner_id,
+                        "prepare",
                     ],
-                    input=json.dumps(payload), capture_output=True, text=True,
-                    timeout=60, check=False,
+                    input=json.dumps(payload),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
                 )
                 assert result.returncode == expected, "Shared worker preparation differs"
                 return json.loads(result.stdout) if expected == 0 else None
@@ -395,9 +457,14 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
             assert receipt["cores"] == sorted(i.instance_id for i in identities)
             assert prepare(request, 0) == receipt
             prepare(
-                {**request, "core_requests": {
-                    identities[0].instance_id: request["core_requests"][identities[0].instance_id]
-                }},
+                {
+                    **request,
+                    "core_requests": {
+                        identities[0].instance_id: request["core_requests"][
+                            identities[0].instance_id
+                        ]
+                    },
+                },
                 2,
             )
             verify()
@@ -405,9 +472,21 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
 
             def owner_report(operation):
                 result = subprocess.run(
-                    [str(python), "-B", "-m", "serverfs_mcp.cli", "owner", operation,
-                     "--bridge-id", owner_id, "--json"],
-                    capture_output=True, text=True, timeout=120, check=False,
+                    [
+                        str(python),
+                        "-B",
+                        "-m",
+                        "serverfs_mcp.cli",
+                        "owner",
+                        operation,
+                        "--bridge-id",
+                        owner_id,
+                        "--json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
                 )
                 assert result.returncode == 0, "Shared owner observation refused"
                 report = json.loads(result.stdout)
@@ -431,9 +510,10 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
                 assert report["configured_revision"] is None
                 assert report["effective_revision"] == read_record(state).revision
             verify()
-            assert tuple(
-                darwin_service._launchd_job_pid(i.macos_label("core")) for i in identities
-            ) == second_pids
+            assert (
+                tuple(darwin_service._launchd_job_pid(i.macos_label("core")) for i in identities)
+                == second_pids
+            )
             print("MANAGED_SHARED_OWNER_READ_ONLY_CLI_PENDING=PASS", flush=True)
             if crash_after is None:
                 import fcntl
@@ -456,25 +536,48 @@ def test_managed_shared_two_real_http_cores_and_core_only_restart(crash_after):
                     assert owner_report("status")["configuration_state"] == "pending"
                     for operation in ("validate", "restart"):
                         refused = subprocess.run(
-                            [str(python), "-B", "-m", "serverfs_mcp.cli", "owner", operation,
-                             "--bridge-id", owner_id, "--json"],
-                            capture_output=True, text=True, timeout=120, check=False,
+                            [
+                                str(python),
+                                "-B",
+                                "-m",
+                                "serverfs_mcp.cli",
+                                "owner",
+                                operation,
+                                "--bridge-id",
+                                owner_id,
+                                "--json",
+                            ],
+                            capture_output=True,
+                            text=True,
+                            timeout=120,
+                            check=False,
                         )
                         assert refused.returncode != 0
                         assert json.loads(refused.stdout)["outcome"] == "refused"
                     assert all(p.read_bytes() == raw for p, raw in protected.items())
                     verify()
-                    assert tuple(
-                        darwin_service._launchd_job_pid(i.macos_label("core"))
-                        for i in identities
-                    ) == second_pids
+                    assert (
+                        tuple(
+                            darwin_service._launchd_job_pid(i.macos_label("core"))
+                            for i in identities
+                        )
+                        == second_pids
+                    )
                     assert tuple(process_birth(pid) for pid in second_pids) == second_births
                 finally:
                     os.close(fd)
                 print("MANAGED_SHARED_OWNER_HELD_LEASE_STATUS_AND_REFUSAL=PASS", flush=True)
             if crash_after is None:
-                argv = [str(python), "-B", "-m", "serverfs_mcp.cli", "owner", "restart",
-                        "--bridge-id", owner_id]
+                argv = [
+                    str(python),
+                    "-B",
+                    "-m",
+                    "serverfs_mcp.cli",
+                    "owner",
+                    "restart",
+                    "--bridge-id",
+                    owner_id,
+                ]
             else:
                 # Kill only the fresh coordinator process after an actual
                 # fsynced journal publication; leave native services running.
@@ -512,7 +615,12 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
 """
                 argv = [str(python), "-B", "-c", code, str(boundary), owner_id, crash_after]
             result = subprocess.run(
-                argv, capture_output=True, text=True, timeout=180, check=False, close_fds=True,
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+                close_fds=True,
             )
             if crash_after is None:
                 assert result.returncode == 0, "formal Shared owner restart refused"
@@ -546,14 +654,17 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
             assert all(pid is not None for pid in third_pids)
             third_births = tuple(process_birth(pid) for pid in third_pids)
             assert all(
-                old != new for old, new in zip(
+                old != new
+                for old, new in zip(
                     zip(second_pids, second_births, strict=True),
-                    zip(third_pids, third_births, strict=True), strict=True,
+                    zip(third_pids, third_births, strict=True),
+                    strict=True,
                 )
             )
             new_owner = darwin_service._launchd_job_pid(owner_label)
             assert new_owner is not None and (new_owner, process_birth(new_owner)) != (
-                owner_pid, owner_birth
+                owner_pid,
+                owner_birth,
             )
             assert (owner_root / "owner-installation.json").read_bytes() == owner_files[
                 owner_root / "owner-installation.json"
@@ -571,7 +682,8 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
                 frozen = {
                     path: path.read_bytes()
                     for path in (
-                        state / "activation.json", state / "shared-commit.json",
+                        state / "activation.json",
+                        state / "shared-commit.json",
                         *(root / "activation.json" for root in roots),
                     )
                 }
@@ -591,10 +703,14 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
                     for extra_headers in denied_headers:
                         req = urllib.request.Request(
                             f"http://127.0.0.1:{port}/mcp",
-                            data=json.dumps({
-                                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                "params": {"name": "list_workdirs", "arguments": {}},
-                            }).encode(),
+                            data=json.dumps(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": 1,
+                                    "method": "tools/call",
+                                    "params": {"name": "list_workdirs", "arguments": {}},
+                                }
+                            ).encode(),
                             headers={
                                 "Authorization": "Bearer " + token,
                                 "Content-Type": "application/json",
@@ -609,10 +725,15 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
                         assert error.value.code == 503
                         error.value.close()
                     client = CoreBridgeClientV2(
-                        socket, bridge_id=owner_id, core_id=new["core_id"],
-                        key_id=new["key_id"], secret=bytes.fromhex(new["secret_hex"]),
-                        workdir_alias=alias, policy_revision=new["workdirs"][0]["policy_revision"],
-                        managed_generation=new["generation"], timeout_seconds=4,
+                        socket,
+                        bridge_id=owner_id,
+                        core_id=new["core_id"],
+                        key_id=new["key_id"],
+                        secret=bytes.fromhex(new["secret_hex"]),
+                        workdir_alias=alias,
+                        policy_revision=new["workdirs"][0]["policy_revision"],
+                        managed_generation=new["generation"],
+                        timeout_seconds=4,
                     )
                     with pytest.raises(CoreBridgeClientV2Error):
                         asyncio.run(old_client.call("bridge.ping", {}))
@@ -676,7 +797,8 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', owner]))
                     if status in {"enabled", "requires-approval"}:
                         _manager(owner_identity, "unregister", "agent-bridge")
                     assert _manager(owner_identity, "status", "agent-bridge") in {
-                        "not-registered", "not-found",
+                        "not-registered",
+                        "not-found",
                     }
                     _wait_component_stopped(owner_identity, "bridge", timeout=20)
                 assert not darwin_service._launchd_job_present(owner_label)

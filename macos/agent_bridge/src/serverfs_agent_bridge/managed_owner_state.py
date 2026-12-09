@@ -55,9 +55,7 @@ def _read_at(parent: int, name: str, mode: int) -> dict:
 
 
 def _read_raw_at(parent: int, name: str, mode: int) -> bytes:
-    fd = os.open(
-        name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent
-    )
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
     with os.fdopen(fd, "rb") as stream:
         before = os.fstat(stream.fileno())
         _check_darwin_acl(stream.fileno())
@@ -315,9 +313,12 @@ def prepare_owner_state(
             raise ValueError("invalid prepared owner grants")
         retained[alias] = entry
     return OwnerState(
-        state.owner_id, state.credentials,
+        state.owner_id,
+        state.credentials,
         tuple(sorted(retained.values(), key=lambda e: e.alias)),
-        scope, generation, tuple(prepared[e.alias] for e in scope),
+        scope,
+        generation,
+        tuple(prepared[e.alias] for e in scope),
     )
 
 
@@ -359,6 +360,7 @@ def _require_manager_lock(parent: int) -> None:
     finally:
         os.close(fd)
 
+
 def _require_current_directory(path: Path, parent: int) -> None:
     with _directory(path) as current:
         original, named = os.fstat(parent), os.fstat(current)
@@ -367,8 +369,12 @@ def _require_current_directory(path: Path, parent: int) -> None:
 
 
 def publish_prepared_ledger(
-    root: Path, *, previous: OwnerState, plan: ReconciliationPlan,
-    generation: str, transaction: str,
+    root: Path,
+    *,
+    previous: OwnerState,
+    plan: ReconciliationPlan,
+    generation: str,
+    transaction: str,
 ) -> OwnerState:
     """Publish under the existing blocked manager transaction, never activate.
 
@@ -387,9 +393,7 @@ def publish_prepared_ledger(
         "retained_scope": _encode_scope(prepared.retained_scope),
         "prepared_scope": _encode_scope(prepared.prepared_scope),
         "prepared_generation": generation,
-        "prepared_methods": {
-            g.workdirs[0][0]: sorted(g.methods) for g in prepared.prepared_grants
-        },
+        "prepared_methods": {g.workdirs[0][0]: sorted(g.methods) for g in prepared.prepared_grants},
     }
     name = ".owner-scope-" + secrets.token_hex(16)
     with _directory(root) as parent:
@@ -416,13 +420,14 @@ def publish_prepared_ledger(
     return observed
 
 
-def replace_private_record(
-    directory: Path, name: str, *, previous: dict, document: dict
-) -> None:
+def replace_private_record(directory: Path, name: str, *, previous: dict, document: dict) -> None:
     """Replace an existing private record under the caller's manager fence."""
     if name not in {
-        "bridge.json", "core-grants.json", "owned-bridge-v2-binding.json",
-        "shared-bridge-binding.json", LEDGER,
+        "bridge.json",
+        "core-grants.json",
+        "owned-bridge-v2-binding.json",
+        "shared-bridge-binding.json",
+        LEDGER,
     }:
         raise ValueError("invalid owner record target")
     temporary = ".owner-record-" + secrets.token_hex(16)

@@ -141,11 +141,16 @@ def capture_policy(directory: Path) -> PolicySnapshot:
 
 def _capture_private_file(directory: Path, name: str) -> PolicySnapshot:
     if name not in {
-        "serverfs.toml", "services.json", "services.v0270.json",
-        "http-origin-environment.json", "attachments.json",
-        "owned-bridge-v2-binding.json", "shared-bridge-binding.json",
+        "serverfs.toml",
+        "services.json",
+        "services.v0270.json",
+        "http-origin-environment.json",
+        "attachments.json",
+        "owned-bridge-v2-binding.json",
+        "shared-bridge-binding.json",
     } and not (
-        name.startswith(".migration-") and len(name) == 43
+        name.startswith(".migration-")
+        and len(name) == 43
         and all(c in "0123456789abcdef" for c in name[11:])
     ):
         raise PolicyInputError("unsupported private policy artifact")

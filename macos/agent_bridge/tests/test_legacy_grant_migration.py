@@ -308,10 +308,13 @@ def test_duplicate_core_alias_grant_cannot_be_adopted(legacy):
     duplicate = replace(original, key_id="other-key", secret=b"v" * 32)
     bindings = (*legacy["verified_bindings"], duplicate)
     with pytest.raises(ReconciliationError, match="OWNER_AUTH_REQUIRED"):
-        prepare_legacy_grant_candidate(**{
-            **legacy, "verified_bindings": bindings,
-            "document": _legacy_document("owner", bindings),
-        })
+        prepare_legacy_grant_candidate(
+            **{
+                **legacy,
+                "verified_bindings": bindings,
+                "document": _legacy_document("owner", bindings),
+            }
+        )
 
 
 @pytest.mark.parametrize("change", ["replace", "mode"])

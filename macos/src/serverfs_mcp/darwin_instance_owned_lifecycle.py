@@ -220,7 +220,9 @@ def _rollback_one(identity: InstanceIdentity, component: str, *, home: Path | No
 
 
 def owned_instance_status(
-    identity: InstanceIdentity, *, home: Path | None = None,
+    identity: InstanceIdentity,
+    *,
+    home: Path | None = None,
     default_bridge_config: Path | None = None,
 ) -> dict[str, object]:
     """Read-only owned Core/Bridge lifecycle snapshot, without any repair."""
@@ -267,9 +269,15 @@ def owned_instance_status(
     if doc["core"].get("policy_mode") == "managed-owned":
         from .darwin_managed_lifecycle import managed_owned_configuration_status
 
-        result.update(managed_owned_configuration_status(
-            identity, doc, result, home=home, default_bridge_config=default_bridge_config,
-        ))
+        result.update(
+            managed_owned_configuration_status(
+                identity,
+                doc,
+                result,
+                home=home,
+                default_bridge_config=default_bridge_config,
+            )
+        )
     return result
 
 
@@ -296,7 +304,10 @@ def start_owned_bridge(
         raise DarwinOwnedLifecycleError("named Bridge IPC namespace is occupied")
     root = instance_service_home(identity, home=home)
     _assert_available_port(
-        root.parents[2], identity.instance_id, port, allow_candidate=True,
+        root.parents[2],
+        identity.instance_id,
+        port,
+        allow_candidate=True,
         reuse_address=_restart_port,
     )
     state = _manager(identity, "register", "agent-bridge", home=home)
@@ -344,7 +355,10 @@ def start_owned_core(
     _bridge_ready(identity, path, timeout=3.0, clients=clients)
     root = instance_service_home(identity, home=home)
     _assert_available_port(
-        root.parents[2], identity.instance_id, port, allow_candidate=True,
+        root.parents[2],
+        identity.instance_id,
+        port,
+        allow_candidate=True,
         reuse_address=_restart_port,
     )
     state = _manager(identity, "register", "http-origin", home=home)
@@ -382,7 +396,11 @@ def start_owned_pair(
     _, manifest = owned_protocol_marker(identity, home=home)
     if manifest.get("core", {}).get("policy_mode") == "managed-owned":
         return _activate_initial_managed_pair(
-            identity, config, port, manifest, home=home,
+            identity,
+            config,
+            port,
+            manifest,
+            home=home,
             default_bridge_config=default_bridge_config,
         )
     return _start_admitted_pair(
@@ -438,24 +456,33 @@ def _activate_initial_managed_pair(
         core_gate = read_record(root)
         owner_gate = read_record(state)
         phase = "blocked" if staged else "authorized"
-        if (
-            core_gate != ActivationRecord(phase, revision, generation)
-            or owner_gate != ActivationRecord(phase, owner_revision, generation)
-        ):
+        if core_gate != ActivationRecord(
+            phase, revision, generation
+        ) or owner_gate != ActivationRecord(phase, owner_revision, generation):
             raise DarwinOwnedLifecycleError("initial managed owned activation differs")
         if protocol == "v2":
             load_owned_v2_clients(
-                identity, config, home=home, staged=staged,
+                identity,
+                config,
+                home=home,
+                staged=staged,
                 expected_policy=(candidate.workdirs, candidate.settings),
             )
         else:
             resolve_owned_core_binding(
-                identity, config, port, home=home,
-                default_bridge_config=default_bridge_config, staged=staged,
+                identity,
+                config,
+                port,
+                home=home,
+                default_bridge_config=default_bridge_config,
+                staged=staged,
                 expected_policy=(candidate.workdirs, candidate.settings),
             )
         check_owned_bridge_policy(
-            identity, config, bridge_python, home=home,
+            identity,
+            config,
+            bridge_python,
+            home=home,
             default_bridge_config=default_bridge_config,
             staged_generation=generation if staged else None,
             attached_generation=None if staged else generation,
@@ -474,10 +501,10 @@ def _activate_initial_managed_pair(
 
     def require_offline():
         for component in ("core", "bridge"):
-            if (
-                _status(identity, component, home) not in {"not-registered", "not-found"}
-                or darwin_service._launchd_job_present(identity.macos_label(component))
-            ):
+            if _status(identity, component, home) not in {
+                "not-registered",
+                "not-found",
+            } or darwin_service._launchd_job_present(identity.macos_label(component)):
                 raise DarwinOwnedLifecycleError("initial managed pair must be unregistered")
         if resources.socket_path.parent.exists() or resources.socket_path.parent.is_symlink():
             raise DarwinOwnedLifecycleError("initial owner socket namespace is occupied")
@@ -508,9 +535,11 @@ def _activate_initial_managed_pair(
                 or effective_revision(root, result["core_pid"]) != core_gate.revision
                 or _core_ready(identity, port) != result["core_pid"]
                 or _bridge_ready(
-                    identity, resources.socket_path,
+                    identity,
+                    resources.socket_path,
                     clients=_v2_clients(identity, config, home),
-                ) != result["bridge_pid"]
+                )
+                != result["bridge_pid"]
                 or capture(staged=False)[:4] != initial[:4]
             ):
                 raise DarwinOwnedLifecycleError("managed owned pair readiness is unverified")

@@ -230,8 +230,11 @@ def legacy(tmp_path, request, released):
 
 @pytest.mark.parametrize(
     ("legacy", "case"),
-    [("owned-coordinated", "ok"), ("owned", "external-execution"),
-     ("owned-coordinated", "lost-stop")],
+    [
+        ("owned-coordinated", "ok"),
+        ("owned", "external-execution"),
+        ("owned-coordinated", "lost-stop"),
+    ],
     indirect=["legacy"],
 )
 def test_local_legacy_owned_coordinator(legacy, released, monkeypatch, case):
@@ -255,18 +258,24 @@ def test_local_legacy_owned_coordinator(legacy, released, monkeypatch, case):
     result = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(root / "locks"), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert result.returncode == 0
     binding = _binding(root, args)
     snapshot = inventory._capture_private_file(binding.parent, binding.name)
     entry = inventory.LegacyDarwinAttachment(
-        bridge_id, args["cores"][0].roots, None, snapshot, None, (),
-        (("http-origin", "not-registered"),), (),
+        bridge_id,
+        args["cores"][0].roots,
+        None,
+        snapshot,
+        None,
+        (),
+        (("http-origin", "not-registered"),),
+        (),
     )
-    after = replace(entry, registrations=(
-        ("agent-bridge", "not-registered"), *entry.registrations
-    ))
+    after = replace(entry, registrations=(("agent-bridge", "not-registered"), *entry.registrations))
     running = True
     stops = []
 
@@ -302,9 +311,7 @@ def test_local_legacy_owned_coordinator(legacy, released, monkeypatch, case):
     monkeypatch.setattr(core_migration, "_stage_legacy_owned_core_candidate_locked", plan)
     monkeypatch.setattr(core_migration, "stage_blocked_legacy_owned_core", stage_core)
 
-    def publish_core(
-        selected, attachment, plan, *, generation, home, write, verify_owner_stopped
-    ):
+    def publish_core(selected, attachment, plan, *, generation, home, write, verify_owner_stopped):
         assert selected == identity and attachment == after and plan == generation
         verify_owner_stopped()
         published.append(generation)
@@ -352,7 +359,10 @@ def test_local_legacy_owned_coordinator(legacy, released, monkeypatch, case):
         lifecycle.require_migration_worker()
         monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
         argv = [
-            "migrate-v0270", "--instance", bridge_id, "--owned-bridge",
+            "migrate-v0270",
+            "--instance",
+            bridge_id,
+            "--owned-bridge",
             "--publish-core-selectors",
         ]
         with redirect_stdout(io.StringIO()):
@@ -360,12 +370,15 @@ def test_local_legacy_owned_coordinator(legacy, released, monkeypatch, case):
         assert not stops and not (root / "legacy-v027-migration").exists()
         rows = [
             [core.core_id, alias, str(path), "terminal"]
-            for core in args["cores"] for alias, path in core.roots
+            for core in args["cores"]
+            for alias, path in core.roots
         ]
         history = subprocess.run(
             [sys.executable, "-B", "-c", _HISTORY_SCRIPT, released],
             input=json.dumps({"state": str(root / "state"), "rows": rows}),
-            capture_output=True, text=True, timeout=30,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         assert history.returncode == 0, "released history fixture failed"
         with redirect_stdout(io.StringIO()) as output:
@@ -454,7 +467,9 @@ def test_released_private_migration_stage(legacy, released):
     proc = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(root / "locks"), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0, "released lease fixture failed"
     before = _snapshot(root.parents[3])
@@ -483,7 +498,9 @@ def test_publish_blocked_darwin_migration(legacy, released, monkeypatch, interru
     proc = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(root / "locks"), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0
     stage = _assert_private_migration_stage(root, args)
@@ -492,9 +509,13 @@ def test_publish_blocked_darwin_migration(legacy, released, monkeypatch, interru
     instances = root.parents[3]
     prefix = str(root.relative_to(instances)) + "/"
     stage_prefix = str(stage.relative_to(instances)) + "/"
+
     def live():
-        return {key: value for key, value in _snapshot(instances).items()
-                if not key.startswith(stage_prefix)}
+        return {
+            key: value
+            for key, value in _snapshot(instances).items()
+            if not key.startswith(stage_prefix)
+        }
 
     calls = []
     # Native process/registration exclusion is deliberately not asserted in
@@ -577,7 +598,9 @@ def test_blocked_darwin_publication_never_overwrites_racing_new_record(
     proc = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(root / "locks"), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0
     stage = _assert_private_migration_stage(root, args)
@@ -588,7 +611,8 @@ def test_blocked_darwin_publication_never_overwrites_racing_new_record(
 
     def live():
         return {
-            key: value for key, value in _snapshot(instances).items()
+            key: value
+            for key, value in _snapshot(instances).items()
             if not key.startswith(stage_prefix)
         }
 
@@ -647,7 +671,9 @@ def test_released_darwin_config_first_fence(legacy, released, tmp_path):
     proc = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(root / "locks"), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0
     stage = _assert_private_migration_stage(root, args)
@@ -668,9 +694,20 @@ main.main()
     def refuse(source, expected):
         before = _snapshot(root.parents[3])
         proc = subprocess.run(
-            [sys.executable, "-B", "-c", script, str(source),
-             "--config", str(root / "bridge.json")],
-            cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=15,
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                script,
+                str(source),
+                "--config",
+                str(root / "bridge.json"),
+            ],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=15,
         )
         assert proc.returncode != 0, "partial generation unexpectedly started"
         assert expected in proc.stderr, "unexpected startup refusal"
@@ -685,7 +722,9 @@ main.main()
         document = json.loads(source.read_text())
         if target.exists():
             replace_private_record(
-                target.parent, target.name, previous=json.loads(target.read_text()),
+                target.parent,
+                target.name,
+                previous=json.loads(target.read_text()),
                 document=document,
             )
         else:
@@ -696,8 +735,12 @@ main.main()
     refuse(released, "managed_generation")
     refuse(current, "owner activation is not authorized")
     print("LEGACY_DARWIN_CONFIG_FIRST_BOTH_REFUSE=PASS", flush=True)
-    for relative in ("state/activation.json", "owner-installation.json",
-                     "owner-scope.json", "state/core-grants.json"):
+    for relative in (
+        "state/activation.json",
+        "owner-installation.json",
+        "owner-scope.json",
+        "state/core-grants.json",
+    ):
         publish(prepared / "owner" / relative, root / relative)
         refuse(released, "managed_generation")
         refuse(current, "owner activation is not authorized")
@@ -834,15 +877,25 @@ for index, row in enumerate(payload["rows"]):
 """
 
 
-@pytest.mark.parametrize("case", [
-    "empty", "owner-only", "partial", "complete", "replaced-root", "active", "foreign",
-])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "empty",
+        "owner-only",
+        "partial",
+        "complete",
+        "replaced-root",
+        "active",
+        "foreign",
+    ],
+)
 def test_history_only_binding_capture(legacy, released, case):
     root, args = legacy
     args = {**args, "verified_old_scope": None}
     rows = [
         [core.core_id, alias, str(source), "terminal"]
-        for core in args["cores"] for alias, source in core.roots
+        for core in args["cores"]
+        for alias, source in core.roots
     ]
     all_rows = list(rows)
     if case == "empty":
@@ -859,7 +912,9 @@ def test_history_only_binding_capture(legacy, released, case):
         proc = subprocess.run(
             [sys.executable, "-B", "-c", _HISTORY_SCRIPT, released],
             input=json.dumps({"state": str(root / "state"), "rows": rows}),
-            capture_output=True, text=True, timeout=30,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         assert proc.returncode == 0, "legacy history fixture failed"
     if case == "replaced-root":
@@ -873,12 +928,14 @@ def test_history_only_binding_capture(legacy, released, case):
         assert len(result.bindings) == len(args["cores"])
     else:
         expected = (
-            "ROOT_EVIDENCE_REQUIRED" if case in {"empty", "owner-only", "partial"}
+            "ROOT_EVIDENCE_REQUIRED"
+            if case in {"empty", "owner-only", "partial"}
             else "NOT_VERIFIED"
         )
         with pytest.raises(ReconciliationError, match=expected):
             capture_legacy_darwin_candidate(root, **args)
     assert _snapshot(root.parents[3]) == before
+
 
 _LEASE_SCRIPT = """
 import json, os, sys
@@ -899,9 +956,18 @@ ActiveGuardManager(path, shared_gid=gid)
 """
 
 
-@pytest.mark.parametrize("case", [
-    "idle", "held", "guard", "missing", "replace-lease", "replace-active", "mode",
-])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "idle",
+        "held",
+        "guard",
+        "missing",
+        "replace-lease",
+        "replace-active",
+        "mode",
+    ],
+)
 def test_legacy_native_lease_inventory(legacy, released, case):
     from serverfs_agent_bridge.lease_identity import alias_lease_id, lock_artifact_name
     from serverfs_agent_bridge.leases import hold_existing_owner_leases
@@ -913,7 +979,9 @@ def test_legacy_native_lease_inventory(legacy, released, case):
     proc = subprocess.run(
         [sys.executable, "-B", "-c", _LEASE_SCRIPT, released],
         input=json.dumps({"path": str(locks), "aliases": aliases, "shared": False}),
-        capture_output=True, text=True, timeout=30,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert proc.returncode == 0, "legacy native lease initialization failed"
     lease = locks / lock_artifact_name(alias_lease_id(aliases[0]))
@@ -927,11 +995,17 @@ def test_legacy_native_lease_inventory(legacy, released, case):
     before = _snapshot(root.parents[3])
     if case == "held":
         holder = subprocess.Popen(
-            [sys.executable, "-B", "-c",
-             "import fcntl,sys; f=open(sys.argv[1],'rb'); "
-             "fcntl.flock(f,fcntl.LOCK_EX); print('READY',flush=True); sys.stdin.read()",
-             str(lease)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'rb'); "
+                "fcntl.flock(f,fcntl.LOCK_EX); print('READY',flush=True); sys.stdin.read()",
+                str(lease),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
         )
         try:
             assert holder.stdout.readline().strip() == "READY"
@@ -1019,24 +1093,25 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
     assert not combined or switch_core
     connectors = ("cloudflare", "openai") if combined else ()
     source = Path(__file__).resolve().parents[2]
-    bridge_python = Path(os.environ["SERVERFS_MIGRATION_BRIDGE_PYTHON"]) if activate else (
-        source / "agent_bridge/.venv/bin/python"
+    bridge_python = (
+        Path(os.environ["SERVERFS_MIGRATION_BRIDGE_PYTHON"])
+        if activate
+        else (source / "agent_bridge/.venv/bin/python")
     )
     assert bridge_python.is_file()
     release = "666cc04e015ae2cca908cfbf1a6008fbda046d17"
     bridge_id = "lgi-owned-" + secrets.token_hex(5)
     identity = InstanceIdentity(bridge_id, "owned", bridge_id)
-    labels = {
-        identity.macos_label(component) for component in ("core", "bridge", *connectors)
-    }
+    labels = {identity.macos_label(component) for component in ("core", "bridge", *connectors)}
     baseline = _protected_launchd_snapshot()
     assert not labels.intersection(baseline)
     assert all(runtime.darwin_service._launchd_job_present(label) is False for label in labels)
 
     # The released wheel extraction's parent is treated as its checkout.
     # Keep the private installation and inputs outside the pytest source tree.
-    with tempfile.TemporaryDirectory(prefix="owned-inventory-", dir="/tmp",
-                                     delete=not activate) as value:
+    with tempfile.TemporaryDirectory(
+        prefix="owned-inventory-", dir="/tmp", delete=not activate
+    ) as value:
         scratch = Path(value).resolve(strict=True)
         home = Path.home() if activate else scratch / "home"
         base = home / "Library/Application Support/ServerFS"
@@ -1049,13 +1124,13 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
         resources = named_owned_bridge_resources(identity, home=home)
         assert not os.path.lexists(resources.socket_path.parent)
         fixture_root = instance_service_home(identity, home=home)
+
         def retire_empty_socket_namespace():
             # This exact random namespace was absent before this fixture started.
             # Never remove a socket, a symlink, or a nonempty directory.
             import stat
 
-            assert all(not runtime.darwin_service._launchd_job_present(label)
-                       for label in labels)
+            assert all(not runtime.darwin_service._launchd_job_present(label) for label in labels)
             parent = resources.socket_path.parent
             if os.path.lexists(parent):
                 info = parent.lstat()
@@ -1078,8 +1153,9 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
                             ):
                                 runtime.stop_component(identity, component, home=home)
                         owned.stop_owned_pair(identity, home=home)
-                    assert all(not runtime.darwin_service._launchd_job_present(label)
-                               for label in labels)
+                    assert all(
+                        not runtime.darwin_service._launchd_job_present(label) for label in labels
+                    )
                     retire_empty_socket_namespace()
                     shutil.rmtree(fixture_root.parent)
                 assert _protected_launchd_snapshot() == baseline
@@ -1089,17 +1165,32 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
             request.addfinalizer(cleanup)
         archive = scratch / "old.tar"
         subprocess.run(
-            ["git", "-C", str(source.parent), "archive", "--format=tar",
-             "--output", str(archive), f"{release}:macos"],
-            check=True, capture_output=True, timeout=90,
+            [
+                "git",
+                "-C",
+                str(source.parent),
+                "archive",
+                "--format=tar",
+                "--output",
+                str(archive),
+                f"{release}:macos",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=90,
         )
         old_source = scratch / "old-source"
         _extract_archive(archive, old_source)
         archive.unlink()
         subprocess.run(
-            ["bash", str(old_source / "native/macos/service_manager/build.sh"),
-             str(scratch / "native-build")],
-            check=True, capture_output=True, timeout=180,
+            [
+                "bash",
+                str(old_source / "native/macos/service_manager/build.sh"),
+                str(scratch / "native-build"),
+            ],
+            check=True,
+            capture_output=True,
+            timeout=180,
         )
         template = scratch / "native-build" / APP_NAME
         aliases = ("alpha", "beta")
@@ -1110,19 +1201,25 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
         if pair_update or v1:
             # Supported native quiescence path: local SDK policy only,
             # no Repo Ops, Codex, ACP, fake runtime or submitted tasks.
-            header = ("[agent]\nenabled = true\n[agent.claude]\nenabled = true\n"
-                      "[agent.qoder]\nenabled = true\n")
-            workdir_policy = ("read_only = false\nagent_mode = 'workspace-write'\n"
-                              "agent_runtimes = ['claude', 'qoder']\n")
+            header = (
+                "[agent]\nenabled = true\n[agent.claude]\nenabled = true\n"
+                "[agent.qoder]\nenabled = true\n"
+            )
+            workdir_policy = (
+                "read_only = false\nagent_mode = 'workspace-write'\n"
+                "agent_runtimes = ['claude', 'qoder']\n"
+            )
         elif activate:
             header = ""
             workdir_policy = "read_only = true\nrepo_ops_enabled = true\n"
         else:
             header = "[agent]\nenabled = true\n[agent.codex]\nenabled = true\n"
-            workdir_policy = ("read_only = false\nagent_mode = 'workspace-write'\n"
-                              "agent_runtimes = ['codex']\n")
+            workdir_policy = (
+                "read_only = false\nagent_mode = 'workspace-write'\nagent_runtimes = ['codex']\n"
+            )
         config.write_text(
-            header + "".join(
+            header
+            + "".join(
                 f"[[workdirs]]\nalias = '{alias}'\npath = '{path}'\n" + workdir_policy
                 for alias, path in roots
             ),
@@ -1157,10 +1254,16 @@ def test_released_owned_native_inventory_and_candidate(released, monkeypatch, re
         default_root = scratch / "default"
         default_root.mkdir(mode=0o700)
         default = scratch / "default-bridge.json"
-        default.write_text(json.dumps({
-            "lease_key": "alias",
-            "workdirs": [{"alias": "default", "host_path": str(default_root), "read_only": False}],
-        }))
+        default.write_text(
+            json.dumps(
+                {
+                    "lease_key": "alias",
+                    "workdirs": [
+                        {"alias": "default", "host_path": str(default_root), "read_only": False}
+                    ],
+                }
+            )
+        )
         default.chmod(0o600)
         if activate:
             from serverfs_mcp.darwin_bridge_policy import bridge_config_path
@@ -1187,10 +1290,27 @@ assert result["state"] == "staged-not-registered"
             "PYTHONDONTWRITEBYTECODE": "1",
         }
         result = subprocess.run(
-            [sys.executable, "-B", "-c", stage, released, bridge_id, str(config),
-             str(env), str(port), str(template), str(bridge_python), str(home), str(default),
-             "v1" if v1 else "v2"],
-            cwd=scratch, env=stage_env, capture_output=True, text=True, timeout=120,
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                stage,
+                released,
+                bridge_id,
+                str(config),
+                str(env),
+                str(port),
+                str(template),
+                str(bridge_python),
+                str(home),
+                str(default),
+                "v1" if v1 else "v2",
+            ],
+            cwd=scratch,
+            env=stage_env,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
         assert result.returncode == 0, "released Owned native staging failed"
         if combined:
@@ -1210,9 +1330,23 @@ runtime.stage_openai_http_connector(identity, inputs / "tunnel-client", tunnel,
                                     inputs / "control.key", inputs / "bearer.key", **kwargs)
 """
             result = subprocess.run(
-                [sys.executable, "-B", "-c", stage_connectors, released, bridge_id,
-                 str(scratch), str(home), str(default), "tunnel_" + secrets.token_hex(16)],
-                cwd=scratch, env=stage_env, capture_output=True, text=True, timeout=120,
+                [
+                    sys.executable,
+                    "-B",
+                    "-c",
+                    stage_connectors,
+                    released,
+                    bridge_id,
+                    str(scratch),
+                    str(home),
+                    str(default),
+                    "tunnel_" + secrets.token_hex(16),
+                ],
+                cwd=scratch,
+                env=stage_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
             )
             assert result.returncode == 0, "released Owned connector staging failed"
             connector_bytes = {name: p.read_bytes() for name, p in connector_inputs.items()}
@@ -1237,23 +1371,37 @@ runtime.stage_openai_http_connector(identity, inputs / "tunnel-client", tunnel,
                 assert prefix.parent.parent == source / "dist"
                 assert prefix.parent.name.startswith("v028-worker-")
                 assert prefix.name == "venv" and site.is_relative_to(prefix)
-                candidate_wheel = Path(
-                    os.environ["SERVERFS_MIGRATION_CORE_WHEEL"]
-                ).resolve(strict=True)
+                candidate_wheel = Path(os.environ["SERVERFS_MIGRATION_CORE_WHEEL"]).resolve(
+                    strict=True
+                )
                 assert candidate_wheel.is_relative_to(prefix.parent)
                 released_wheel = next(
                     Path(os.environ["SERVERFS_LEGACY_DARWIN_WHEELS"]).glob("serverfs_mcp-*.whl")
                 )
-                assert hashlib.sha256(released_wheel.read_bytes()).hexdigest() == (
-                    _HASHES[released_wheel.name]
+                assert (
+                    hashlib.sha256(released_wheel.read_bytes()).hexdigest()
+                    == (_HASHES[released_wheel.name])
                 )
                 uv = os.environ["SERVERFS_MIGRATION_UV"]
 
                 def install_core(wheel):
                     subprocess.run(
-                        [uv, "pip", "install", "--offline", "--no-deps", "--reinstall",
-                         "--link-mode", "copy", "--python", sys.executable, str(wheel)],
-                        capture_output=True, check=True, timeout=120,
+                        [
+                            uv,
+                            "pip",
+                            "install",
+                            "--offline",
+                            "--no-deps",
+                            "--reinstall",
+                            "--link-mode",
+                            "copy",
+                            "--python",
+                            sys.executable,
+                            str(wheel),
+                        ],
+                        capture_output=True,
+                        check=True,
+                        timeout=120,
                     )
                     with zipfile.ZipFile(wheel) as archive:
                         expected = {
@@ -1267,8 +1415,12 @@ runtime.stage_openai_http_connector(identity, inputs / "tunnel-client", tunnel,
                         if p.is_file() and p.suffix != ".pyc"
                     }
                     assert expected and actual == expected
-                    subprocess.run([uv, "pip", "check", "--python", sys.executable],
-                                   capture_output=True, check=True, timeout=30)
+                    subprocess.run(
+                        [uv, "pip", "check", "--python", sys.executable],
+                        capture_output=True,
+                        check=True,
+                        timeout=30,
+                    )
 
                 install_core(released_wheel)
                 print("LEGACY_RELEASED_CORE_WHEEL_INSTALLED=PASS", flush=True)
@@ -1306,12 +1458,29 @@ else:
             runtime.stop_component(identity, component, home=Path(home))
     old.stop_owned_pair(identity, home=Path(home))
 """
+
                 def old_command(verb):
                     result = subprocess.run(
-                        [sys.executable, "-I", "-B", "-c", old_lifecycle, verb, bridge_id,
-                         str(config), str(port), str(home), str(default), str(site),
-                         "1" if combined else "0", "v1" if v1 else "v2"],
-                        cwd=scratch, capture_output=True, text=True, timeout=120,
+                        [
+                            sys.executable,
+                            "-I",
+                            "-B",
+                            "-c",
+                            old_lifecycle,
+                            verb,
+                            bridge_id,
+                            str(config),
+                            str(port),
+                            str(home),
+                            str(default),
+                            str(site),
+                            "1" if combined else "0",
+                            "v1" if v1 else "v2",
+                        ],
+                        cwd=scratch,
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
                     )
                     if result.returncode and verb == "start" and combined:
                         log = root / "logs/http-origin.stderr.log"
@@ -1329,16 +1498,20 @@ else:
                             "symlink",
                         )
                         matches = [message for message in checks if message in observed]
-                        print("LEGACY_OWNED_CONNECTOR_LAUNCHER_DIAGNOSTIC=" +
-                              repr(matches), flush=True)
+                        print(
+                            "LEGACY_OWNED_CONNECTOR_LAUNCHER_DIAGNOSTIC=" + repr(matches),
+                            flush=True,
+                        )
                     assert result.returncode == 0, "released Core native lifecycle failed"
                     return json.loads(result.stdout) if verb == "start" else None
 
                 running_components = ("bridge",) if v1 else ("bridge", "core", *connectors)
                 try:
                     old = old_command("start")
-                    births = {component: readiness.process_birth(old[f"{component}_pid"])
-                              for component in running_components}
+                    births = {
+                        component: readiness.process_birth(old[f"{component}_pid"])
+                        for component in running_components
+                    }
                     assert all(births.values())
                     namespace = _legacy_socket_namespace(resources.socket_path.parent)
                     if v1:
@@ -1350,22 +1523,29 @@ else:
                 assert all(
                     not runtime.darwin_service._launchd_job_present(label) for label in labels
                 )
-                assert all(readiness.process_birth(old[f"{component}_pid"]) != births[component]
-                           for component in running_components)
+                assert all(
+                    readiness.process_birth(old[f"{component}_pid"]) != births[component]
+                    for component in running_components
+                )
                 if combined:
                     print("LEGACY_OWNED_DUAL_CONNECTOR_STOPPED=PASS", flush=True)
                 install_core(candidate_wheel)
                 print("LEGACY_CORE_PINNED_RUNTIME_REPLACED=PASS", flush=True)
             else:
-                old = owned.start_owned_pair(identity, config, port, home=home,
-                                             default_bridge_config=default)
-                births = {component: readiness.process_birth(old[f"{component}_pid"])
-                          for component in ("bridge", "core")}
+                old = owned.start_owned_pair(
+                    identity, config, port, home=home, default_bridge_config=default
+                )
+                births = {
+                    component: readiness.process_birth(old[f"{component}_pid"])
+                    for component in ("bridge", "core")
+                }
                 assert all(births.values())
                 namespace = _legacy_socket_namespace(resources.socket_path.parent)
                 owned.stop_owned_pair(identity, home=home)
-            assert all(readiness.process_birth(old[f"{component}_pid"]) != births[component]
-                       for component in (("bridge",) if v1 else ("bridge", "core")))
+            assert all(
+                readiness.process_birth(old[f"{component}_pid"]) != births[component]
+                for component in (("bridge",) if v1 else ("bridge", "core"))
+            )
             assert all(not runtime.darwin_service._launchd_job_present(label) for label in labels)
             _retire_legacy_socket_namespace(resources.socket_path.parent, namespace)
             assert not os.path.lexists(resources.socket_path.parent)
@@ -1388,9 +1568,13 @@ else:
         observed = capture_stopped_legacy_darwin_attachments(bridge_id, mode="owned", home=home)
         assert len(observed) == 1
         assert observed[0].core_id == bridge_id and observed[0].roots == roots
-        assert {key for key, status in observed[0].registrations
-                if status in {"not-registered", "not-found"}} == (
-            {"agent-bridge", "http-origin", "cloudflare", "tunnel"} if combined
+        assert {
+            key
+            for key, status in observed[0].registrations
+            if status in {"not-registered", "not-found"}
+        } == (
+            {"agent-bridge", "http-origin", "cloudflare", "tunnel"}
+            if combined
             else {"agent-bridge", "http-origin"}
         )
         assert _snapshot(root) == before
@@ -1407,16 +1591,37 @@ else:
             # binaries against the new managed configuration.
             wheel = Path(os.environ["SERVERFS_MIGRATION_BRIDGE_WHEEL"]).resolve(strict=True)
             uv = os.environ["SERVERFS_MIGRATION_UV"]
-            site = Path(subprocess.check_output(
-                [str(bridge_python), "-I", "-B", "-c",
-                 "import sysconfig; print(sysconfig.get_path('purelib'))"],
-                text=True, timeout=30,
-            ).strip()).resolve(strict=True)
+            site = Path(
+                subprocess.check_output(
+                    [
+                        str(bridge_python),
+                        "-I",
+                        "-B",
+                        "-c",
+                        "import sysconfig; print(sysconfig.get_path('purelib'))",
+                    ],
+                    text=True,
+                    timeout=30,
+                ).strip()
+            ).resolve(strict=True)
             assert site.is_relative_to(bridge_python.parent.parent)
             subprocess.run(
-                [uv, "pip", "install", "--offline", "--no-deps", "--reinstall",
-                 "--link-mode", "copy", "--python", str(bridge_python), str(wheel)],
-                check=True, capture_output=True, timeout=120,
+                [
+                    uv,
+                    "pip",
+                    "install",
+                    "--offline",
+                    "--no-deps",
+                    "--reinstall",
+                    "--link-mode",
+                    "copy",
+                    "--python",
+                    str(bridge_python),
+                    str(wheel),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=120,
             )
             with zipfile.ZipFile(wheel) as archive:
                 expected = {
@@ -1430,8 +1635,12 @@ else:
                     if p.is_file() and p.suffix != ".pyc"
                 }
                 assert expected and actual == expected
-            subprocess.run([uv, "pip", "check", "--python", str(bridge_python)],
-                           capture_output=True, check=True, timeout=30)
+            subprocess.run(
+                [uv, "pip", "check", "--python", str(bridge_python)],
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
             assert resources.config_path.read_bytes() == old_policy
             print("LEGACY_V1_PINNED_BRIDGE_RUNTIME_REPLACED=PASS", flush=True)
             from serverfs_mcp.darwin_managed_lifecycle import _require_managed_owned_v1_app
@@ -1445,16 +1654,29 @@ else:
             assert all(
                 runtime.darwin_service._launchd_job_present(label) is False for label in labels
             )
-            started = owned.start_owned_bridge(identity, config, port, home=home,
-                                               default_bridge_config=default)
+            started = owned.start_owned_bridge(
+                identity, config, port, home=home, default_bridge_config=default
+            )
             assert _snapshot(old_app) == old_app_bytes
             print("LEGACY_V1_CANDIDATE_RUNTIME_OLD_APP=PASS", flush=True)
             birth = readiness.process_birth(started["pid"])
             assert birth is not None
             result = subprocess.run(
-                [sys.executable, "-I", "-B", "-m", "serverfs_mcp.cli", "migrate-v0270",
-                 "--instance", bridge_id, "--owned-bridge", "--publish-core-selectors"],
-                capture_output=True, text=True, timeout=180,
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    "-m",
+                    "serverfs_mcp.cli",
+                    "migrate-v0270",
+                    "--instance",
+                    bridge_id,
+                    "--owned-bridge",
+                    "--publish-core-selectors",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=180,
             )
             assert result.returncode == 0, "legacy v1 migration worker refused"
             migrated = json.loads(result.stdout)
@@ -1463,6 +1685,7 @@ else:
             assert readiness.process_birth(started["pid"]) != birth
             assert all(not runtime.darwin_service._launchd_job_present(label) for label in labels)
             from serverfs_mcp.managed_activation import read_record
+
             assert read_record(root).phase == read_record(resources.state_dir).phase == "blocked"
             assert read_record(root).transaction == generation
             assert (root / "services.v0270.json").read_bytes() == old_manifest
@@ -1475,11 +1698,13 @@ else:
             assert not (root / "owned-bridge-v2-binding.json").exists()
             assert not (resources.state_dir / "core-grants.json").exists()
             print("LEGACY_V1_NATIVE_COORDINATOR_BLOCKED=PASS", flush=True)
-            admitted = owned.start_owned_pair(identity, target_policy, port, home=home,
-                                              default_bridge_config=default)
+            admitted = owned.start_owned_pair(
+                identity, target_policy, port, home=home, default_bridge_config=default
+            )
             assert admitted["activation_phase"] == "applied"
             assert read_record(root).phase == read_record(resources.state_dir).phase == "applied"
             from serverfs_mcp.native_config import load_native_config
+
             workdirs, _ = load_native_config(target_policy)
             auth = json.loads(old_environment)["SERVERFS_HTTP_API_KEY"]
             assert verify_owned_core(port, auth, workdirs)
@@ -1489,38 +1714,57 @@ else:
             print("LEGACY_OWNED_NATIVE_FIXTURE_CLEANUP=PASS", flush=True)
             return
         args = dict(
-            bridge_id=bridge_id, mode="owned",
+            bridge_id=bridge_id,
+            mode="owned",
             cores=tuple(LegacyDarwinCore(row.core_id, row.roots) for row in observed),
-            verified_old_scope=None, generation=secrets.token_hex(16),
+            verified_old_scope=None,
+            generation=secrets.token_hex(16),
         )
         with pytest.raises(ReconciliationError, match="ROOT_EVIDENCE_REQUIRED"):
             capture_legacy_darwin_candidate(bridge_home, **args)
         assert _snapshot(root) == before
         print("LEGACY_OWNED_MISSING_HISTORY_REFUSED=PASS", flush=True)
         for script, payload in (
-            (_HISTORY_SCRIPT, {"state": str(resources.state_dir),
-                               "rows": [[bridge_id, alias, str(path), "terminal"]
-                                        for alias, path in roots]}),
-            (_LEASE_SCRIPT, {"path": str(resources.lock_dir),
-                             "aliases": aliases, "shared": False}),
+            (
+                _HISTORY_SCRIPT,
+                {
+                    "state": str(resources.state_dir),
+                    "rows": [[bridge_id, alias, str(path), "terminal"] for alias, path in roots],
+                },
+            ),
+            (_LEASE_SCRIPT, {"path": str(resources.lock_dir), "aliases": aliases, "shared": False}),
         ):
             result = subprocess.run(
                 [str(bridge_python), "-B", "-c", script, released],
-                input=json.dumps(payload), capture_output=True, text=True, timeout=30,
-                cwd=scratch, env=stage_env,
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                timeout=30,
+                cwd=scratch,
+                env=stage_env,
             )
             assert result.returncode == 0, "released history/lease fixture failed"
         protected = _snapshot(root)
         original = json.loads(protected["owned-bridge-v2-binding.json"])
         with hold_existing_owner_leases(resources.lock_dir, aliases):
-            assert capture_stopped_legacy_darwin_attachments(
-                bridge_id, mode="owned", home=home,
-            ) == observed
+            assert (
+                capture_stopped_legacy_darwin_attachments(
+                    bridge_id,
+                    mode="owned",
+                    home=home,
+                )
+                == observed
+            )
             candidate = capture_legacy_darwin_candidate(bridge_home, **args)
             assert capture_legacy_darwin_candidate(bridge_home, **args) == candidate
-            assert capture_stopped_legacy_darwin_attachments(
-                bridge_id, mode="owned", home=home,
-            ) == observed
+            assert (
+                capture_stopped_legacy_darwin_attachments(
+                    bridge_id,
+                    mode="owned",
+                    home=home,
+                )
+                == observed
+            )
             assert len(candidate.grants.grants) == len(aliases)
             assert len(candidate.bindings) == 1
             core_id, binding = candidate.bindings[0]
@@ -1530,9 +1774,14 @@ else:
         assert _snapshot(root) == protected
         print("LEGACY_OWNED_HISTORY_LEASE_BOUND_CANDIDATE=PASS", flush=True)
         stage = _assert_private_migration_stage(bridge_home, args)
-        assert capture_stopped_legacy_darwin_attachments(
-            bridge_id, mode="owned", home=home,
-        ) == observed
+        assert (
+            capture_stopped_legacy_darwin_attachments(
+                bridge_id,
+                mode="owned",
+                home=home,
+            )
+            == observed
+        )
         print("LEGACY_OWNED_SIGNED_NATIVE_PRIVATE_STAGE=PASS", flush=True)
 
         from serverfs_mcp.darwin_file_core_migration import (
@@ -1554,16 +1803,19 @@ else:
         assert core_policy.snapshot.raw == config.read_bytes()
         assert new["core"]["policy_mode"] == "managed-owned"
         assert new["core"]["config"] == str(root / "serverfs.toml")
-        assert new["services"]["agent-bridge"] == (
-            json.loads(old_manifest)["services"]["agent-bridge"]
+        assert (
+            new["services"]["agent-bridge"]
+            == (json.loads(old_manifest)["services"]["agent-bridge"])
         )
-        assert new["services"]["http-origin"]["executable"] == (
-            json.loads(old_manifest)["services"]["http-origin"]["executable"]
+        assert (
+            new["services"]["http-origin"]["executable"]
+            == (json.loads(old_manifest)["services"]["http-origin"]["executable"])
         )
         if combined:
             for key in ("cloudflare", "tunnel"):
                 assert new["services"][key] == {
-                    **json.loads(old_manifest)["services"][key], "working_directory": str(root)
+                    **json.loads(old_manifest)["services"][key],
+                    "working_directory": str(root),
                 }
         assert core_gate.phase == "blocked" and core_gate.transaction == args["generation"]
         assert (root / "services.json").read_bytes() == old_manifest
@@ -1590,8 +1842,9 @@ else:
             with pytest.raises(ValueError, match="not authorized"):
                 owner_admission(resources.state_dir, args["generation"])
             plan = (new, core_policy, core_gate)
-            kwargs = dict(generation=args["generation"], home=home,
-                          verify_inhibited=verify_inhibited)
+            kwargs = dict(
+                generation=args["generation"], home=home, verify_inhibited=verify_inhibited
+            )
             with pytest.raises(ActivationError, match="fence differs"):
                 stage_blocked_legacy_owned_core(identity, observed[0], plan, **kwargs)
             with hold_activation(root) as write:
@@ -1602,7 +1855,9 @@ else:
                 sealed = selector.read_bytes()
                 selector.write_bytes(sealed + b"\n")
                 publication = dict(
-                    generation=args["generation"], home=home, write=write,
+                    generation=args["generation"],
+                    home=home,
+                    write=write,
                     verify_owner_stopped=lambda: None,
                 )
                 with pytest.raises(ActivationError, match="sealed legacy Core"):
@@ -1618,10 +1873,10 @@ else:
             assert read_record(prepared_core) == core_gate
             with pytest.raises(ActivationError, match="not authorized"):
                 require_activation(prepared_core, core_gate.revision)
-        assert all((stage / "backup" / name).read_bytes() == raw
-                   for name, raw in backup.items())
-        assert all((stage / "prepared" / name).read_bytes() == raw
-                   for name, raw in prepared.items())
+        assert all((stage / "backup" / name).read_bytes() == raw for name, raw in backup.items())
+        assert all(
+            (stage / "prepared" / name).read_bytes() == raw for name, raw in prepared.items()
+        )
         assert (backup_core / "services.json").read_bytes() == old_manifest
         assert (backup_core / "http-origin-environment.json").read_bytes() == old_environment
         assert (prepared_core / "serverfs.toml").read_bytes() == core_policy.snapshot.raw
@@ -1642,25 +1897,50 @@ else:
             wheel = Path(os.environ["SERVERFS_MIGRATION_BRIDGE_WHEEL"]).resolve(strict=True)
             uv = os.environ["SERVERFS_MIGRATION_UV"]
             selected = subprocess.run(
-                [str(bridge_python), "-I", "-B", "-c",
-                 "import sysconfig; print(sysconfig.get_path('purelib'))"],
-                check=True, capture_output=True, text=True, timeout=30,
+                [
+                    str(bridge_python),
+                    "-I",
+                    "-B",
+                    "-c",
+                    "import sysconfig; print(sysconfig.get_path('purelib'))",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=30,
             ).stdout.strip()
             site = Path(selected).resolve(strict=True)
             assert site.is_relative_to(bridge_python.parent.parent)
             subprocess.run(
-                [uv, "pip", "install", "--offline", "--no-deps", "--reinstall",
-                 "--link-mode", "copy", "--python", str(bridge_python), str(wheel)],
-                check=True, capture_output=True, timeout=120,
+                [
+                    uv,
+                    "pip",
+                    "install",
+                    "--offline",
+                    "--no-deps",
+                    "--reinstall",
+                    "--link-mode",
+                    "copy",
+                    "--python",
+                    str(bridge_python),
+                    str(wheel),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=120,
             )
             with zipfile.ZipFile(wheel) as archive:
-                names = [n for n in archive.namelist()
-                         if n.startswith("serverfs_agent_bridge/") and not n.endswith("/")]
+                names = [
+                    n
+                    for n in archive.namelist()
+                    if n.startswith("serverfs_agent_bridge/") and not n.endswith("/")
+                ]
                 assert names and all((site / n).read_bytes() == archive.read(n) for n in names)
             assert read_record(root) == core_gate
             print("LEGACY_BRIDGE_PINNED_RUNTIME_REPLACED=PASS", flush=True)
-            admitted = owned.start_owned_pair(identity, target_policy, port, home=home,
-                                              default_bridge_config=default)
+            admitted = owned.start_owned_pair(
+                identity, target_policy, port, home=home, default_bridge_config=default
+            )
             assert admitted["activation_phase"] == "applied"
             assert admitted["effective_revision"] == core_gate.revision
             assert read_record(root).phase == read_record(resources.state_dir).phase == "applied"
@@ -1683,12 +1963,14 @@ else:
                         result[component] = (pid, birth)
                     return result
 
-                assert all(not runtime.darwin_service._launchd_job_present(
-                    identity.macos_label(component)
-                ) for component in connectors)
+                assert all(
+                    not runtime.darwin_service._launchd_job_present(identity.macos_label(component))
+                    for component in connectors
+                )
                 for component in connectors:
-                    runtime.start_component(identity, component, home=home,
-                                            default_bridge_config=default)
+                    runtime.start_component(
+                        identity, component, home=home, default_bridge_config=default
+                    )
                 before_connectors = connector_identities()
                 before_owner = runtime.darwin_service._launchd_job_pid(
                     identity.macos_label("bridge")
@@ -1696,8 +1978,9 @@ else:
                 before_core = runtime.darwin_service._launchd_job_pid(identity.macos_label("core"))
                 manifest_bytes = (root / "services.json").read_bytes()
                 app_bytes = _snapshot(root / APP_NAME)
-                target_policy.write_bytes(target_policy.read_bytes() +
-                                          b"\ndescription = 'migrated connector metadata'\n")
+                target_policy.write_bytes(
+                    target_policy.read_bytes() + b"\ndescription = 'migrated connector metadata'\n"
+                )
                 report = restart_managed_owned_core(
                     identity, home=home, default_bridge_config=default
                 )
@@ -1739,20 +2022,23 @@ else:
                     assert report["owner_restarted"] and report["configuration_state"] == "applied"
                     assert (
                         read_record(resources.state_dir).phase
-                        == read_record(root).phase == "applied"
+                        == read_record(root).phase
+                        == "applied"
                     )
                     assert read_record(resources.state_dir).revision != old_gate.revision
                     current = json.loads((root / "owned-bridge-v2-binding.json").read_bytes())
                     assert current["generation"] != old_binding["generation"]
-                    assert [(v["alias"], v["key_id"], v["secret_hex"])
-                            for v in current["workdirs"]] == [
-                        (v["alias"], v["key_id"], v["secret_hex"])
-                        for v in old_binding["workdirs"]
+                    assert [
+                        (v["alias"], v["key_id"], v["secret_hex"]) for v in current["workdirs"]
+                    ] == [
+                        (v["alias"], v["key_id"], v["secret_hex"]) for v in old_binding["workdirs"]
                     ]
                     assert owner_installation.read_bytes() == install_bytes
-                    assert all(runtime.darwin_service._launchd_job_pid(
-                        identity.macos_label(key)
-                    ) not in {None, before_pair[key]} for key in before_pair)
+                    assert all(
+                        runtime.darwin_service._launchd_job_pid(identity.macos_label(key))
+                        not in {None, before_pair[key]}
+                        for key in before_pair
+                    )
                     assert connector_identities() == before_connectors
                     assert (root / "services.json").read_bytes() == manifest_bytes
                     assert _snapshot(root / APP_NAME) == app_bytes
@@ -1873,8 +2159,9 @@ def test_released_shared_native_inventory_and_candidate(released, monkeypatch, r
     assert not labels.intersection(baseline)
     assert all(runtime.darwin_service._launchd_job_present(label) is False for label in labels)
 
-    with tempfile.TemporaryDirectory(prefix="shared-inventory-", dir="/tmp",
-                                     delete=not activate_shared) as value:
+    with tempfile.TemporaryDirectory(
+        prefix="shared-inventory-", dir="/tmp", delete=not activate_shared
+    ) as value:
         scratch = Path(value).resolve(strict=True)
         home = Path.home() if activate_shared else scratch / "home"
         base = home / "Library/Application Support/ServerFS"
@@ -1883,21 +2170,21 @@ def test_released_shared_native_inventory_and_candidate(released, monkeypatch, r
             for path in (home, home / "Library", base.parent, base):
                 path.chmod(0o700)
             (home / ".codex").mkdir(mode=0o700)
-        fixture_roots = {
-            i.instance_id: instance_service_home(i, home=home)
-            for i in (*ids, owner)
-        }
+        fixture_roots = {i.instance_id: instance_service_home(i, home=home) for i in (*ids, owner)}
         assert all(not os.path.lexists(p.parent) for p in fixture_roots.values())
 
         def fixture_snapshot():
             result = {}
             for fixture in fixture_roots.values():
                 if fixture.parent.exists():
-                    result.update({
-                        str(Path(fixture.parent.name) / name): raw
-                        for name, raw in _snapshot(fixture.parent).items()
-                    })
+                    result.update(
+                        {
+                            str(Path(fixture.parent.name) / name): raw
+                            for name, raw in _snapshot(fixture.parent).items()
+                        }
+                    )
             return result
+
         resources = named_owned_bridge_resources(owner, home=home)
         assert not os.path.lexists(resources.socket_path.parent)
         if activate_shared:
@@ -1913,14 +2200,16 @@ def test_released_shared_native_inventory_and_candidate(released, monkeypatch, r
                 if (fixture_roots[bridge_id] / APP_NAME).is_dir():
                     pid = runtime.darwin_service._launchd_job_pid(owner.macos_label("bridge"))
                     if runtime._manager(owner, "status", "agent-bridge") not in {
-                        "not-registered", "not-found"
+                        "not-registered",
+                        "not-found",
                     }:
                         runtime._manager(owner, "unregister", "agent-bridge")
                     runtime._wait_component_stopped(owner, "bridge", timeout=20)
                     if pid is not None:
                         runtime.darwin_service._wait_process_exit(pid, description="fixture Owner")
-                assert all(runtime.darwin_service._launchd_job_present(label) is False
-                           for label in labels)
+                assert all(
+                    runtime.darwin_service._launchd_job_present(label) is False for label in labels
+                )
                 parent = resources.socket_path.parent
                 if os.path.lexists(parent):
                     info = parent.lstat()
@@ -1959,21 +2248,31 @@ def test_released_shared_native_inventory_and_candidate(released, monkeypatch, r
         }
         root = resources.config_path.parent
         payload = dict(
-            root=str(root), inputs=str(inputs), bridge_id=bridge_id,
+            root=str(root),
+            inputs=str(inputs),
+            bridge_id=bridge_id,
             socket=str(resources.socket_path),
             policy={
                 "runtimes": {
                     "codex": {"enabled": True, "codex_bin": "codex", "use_proxy": False},
                 },
                 "workdirs": [
-                    dict(alias=alias, host_path=str(path), read_only=False,
-                         agent_mode="workspace-write", agent_runtimes=["codex"])
+                    dict(
+                        alias=alias,
+                        host_path=str(path),
+                        read_only=False,
+                        agent_mode="workspace-write",
+                        agent_runtimes=["codex"],
+                    )
                     for alias, path in roots
                 ],
             },
             cores=[
-                dict(core_id=i.instance_id, roots=[(a, str(p)) for a, p in expected[i.instance_id]],
-                     methods=sorted(methods[i.instance_id]))
+                dict(
+                    core_id=i.instance_id,
+                    roots=[(a, str(p)) for a, p in expected[i.instance_id]],
+                    methods=sorted(methods[i.instance_id]),
+                )
                 for i in ids
             ],
         )
@@ -1981,9 +2280,17 @@ def test_released_shared_native_inventory_and_candidate(released, monkeypatch, r
         def released_bridge(script, document):
             result = subprocess.run(
                 [str(bridge_python), "-B", "-c", script, released],
-                input=json.dumps(document), capture_output=True, text=True, timeout=40,
-                cwd=scratch, env={"HOME": str(home), "PATH": os.defpath,
-                                  "PYTHONPATH": released, "PYTHONDONTWRITEBYTECODE": "1"},
+                input=json.dumps(document),
+                capture_output=True,
+                text=True,
+                timeout=40,
+                cwd=scratch,
+                env={
+                    "HOME": str(home),
+                    "PATH": os.defpath,
+                    "PYTHONPATH": released,
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                },
             )
             assert result.returncode == 0, "released Shared fixture operation refused"
 
@@ -2043,10 +2350,25 @@ assert result["state"] == "staged-not-registered"
             env.chmod(0o600)
             binding = inputs / f"{i.instance_id}.json"
             subprocess.run(
-                [str(python), "-I", "-B", "-c", stage, i.instance_id, bridge_id,
-                 str(config), str(env), str(binding), str(port), str(template),
-                 str(python), str(home)],
-                check=True, capture_output=True, timeout=120,
+                [
+                    str(python),
+                    "-I",
+                    "-B",
+                    "-c",
+                    stage,
+                    i.instance_id,
+                    bridge_id,
+                    str(config),
+                    str(env),
+                    str(binding),
+                    str(port),
+                    str(template),
+                    str(python),
+                    str(home),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=120,
             )
             installed = instance_service_home(i, home=home) / "shared-bridge-binding.json"
             assert installed.read_bytes() == binding.read_bytes()
@@ -2062,14 +2384,23 @@ assert result["state"] == "staged-not-registered"
         before = fixture_snapshot()
         observed = capture_stopped_legacy_darwin_attachments(bridge_id, mode="shared", home=home)
         assert {row.core_id: row.roots for row in observed} == expected
-        assert all(row.registrations == (("http-origin", "not-registered"),)
-                   or row.registrations == (("http-origin", "not-found"),) for row in observed)
+        assert all(
+            row.registrations == (("http-origin", "not-registered"),)
+            or row.registrations == (("http-origin", "not-found"),)
+            for row in observed
+        )
         print("LEGACY_SHARED_RELEASED_SIGNED_NATIVE_INVENTORY=PASS", flush=True)
 
-        cores = tuple(LegacyDarwinCore(row.core_id, row.roots, methods[row.core_id])
-                      for row in observed)
-        args = dict(bridge_id=bridge_id, mode="shared", cores=cores,
-                    verified_old_scope=None, generation=secrets.token_hex(16))
+        cores = tuple(
+            LegacyDarwinCore(row.core_id, row.roots, methods[row.core_id]) for row in observed
+        )
+        args = dict(
+            bridge_id=bridge_id,
+            mode="shared",
+            cores=cores,
+            verified_old_scope=None,
+            generation=secrets.token_hex(16),
+        )
         with pytest.raises(ReconciliationError, match="OWNER_AUTH_REQUIRED"):
             capture_legacy_darwin_candidate(root, **{**args, "cores": cores[:1]})
         wrong = replace(cores[0], shared_methods=frozenset({"bridge.ping"}))
@@ -2081,13 +2412,20 @@ assert result["state"] == "staged-not-registered"
         print("LEGACY_SHARED_INCOMPLETE_OR_UNAUTHORIZED_CANDIDATE_REFUSED=PASS", flush=True)
 
         aliases = tuple(alias for alias, _ in roots)
-        released_bridge(_HISTORY_SCRIPT, {
-            "state": str(resources.state_dir),
-            "rows": [[c.core_id, alias, str(path), "terminal"]
-                     for c in cores for alias, path in c.roots],
-        })
-        released_bridge(_LEASE_SCRIPT, {"path": str(resources.lock_dir),
-                                        "aliases": aliases, "shared": False})
+        released_bridge(
+            _HISTORY_SCRIPT,
+            {
+                "state": str(resources.state_dir),
+                "rows": [
+                    [c.core_id, alias, str(path), "terminal"]
+                    for c in cores
+                    for alias, path in c.roots
+                ],
+            },
+        )
+        released_bridge(
+            _LEASE_SCRIPT, {"path": str(resources.lock_dir), "aliases": aliases, "shared": False}
+        )
         if os.environ.get("SERVERFS_MIGRATION_SHARED_NATIVE_STOP") == "1":
             # Exercise the actual released manual Owner, not a managed
             # registration or a production process-discovery mechanism.
@@ -2107,24 +2445,42 @@ assert result["state"] == "staged-not-registered"
             clients = []
             for identity in ids:
                 binding = json.loads((inputs / f"{identity.instance_id}.json").read_bytes())
-                entries = binding.get("workdirs") or [{
-                    "alias": binding["workdir_alias"],
-                    "policy_revision": binding["policy_revision"],
-                }]
+                entries = binding.get("workdirs") or [
+                    {
+                        "alias": binding["workdir_alias"],
+                        "policy_revision": binding["policy_revision"],
+                    }
+                ]
                 for entry in entries:
-                    clients.append(CoreBridgeClientV2(
-                        resources.socket_path, bridge_id=bridge_id, core_id=identity.instance_id,
-                        key_id=binding["key_id"], secret=bytes.fromhex(binding["secret_hex"]),
-                        workdir_alias=entry["alias"], policy_revision=entry["policy_revision"],
-                        timeout_seconds=1,
-                    ))
+                    clients.append(
+                        CoreBridgeClientV2(
+                            resources.socket_path,
+                            bridge_id=bridge_id,
+                            core_id=identity.instance_id,
+                            key_id=binding["key_id"],
+                            secret=bytes.fromhex(binding["secret_hex"]),
+                            workdir_alias=entry["alias"],
+                            policy_revision=entry["policy_revision"],
+                            timeout_seconds=1,
+                        )
+                    )
             assert len(clients) == len(aliases)
             assert not os.path.lexists(resources.socket_path.parent)
             process = subprocess.Popen(
-                [str(old_python), "-I", "-B", "-m", "serverfs_agent_bridge.main",
-                 "--config", str(resources.config_path)],
-                cwd=scratch, env={**os.environ, "HOME": str(home)},
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                [
+                    str(old_python),
+                    "-I",
+                    "-B",
+                    "-m",
+                    "serverfs_agent_bridge.main",
+                    "--config",
+                    str(resources.config_path),
+                ],
+                cwd=scratch,
+                env={**os.environ, "HOME": str(home)},
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
             birth = process_birth(process.pid)
             namespace = None
@@ -2135,9 +2491,16 @@ assert result["state"] == "staged-not-registered"
                     assert process.poll() is None, "released manual Shared Owner exited"
                     if os.path.lexists(resources.socket_path.parent) and namespace is None:
                         namespace = _legacy_socket_namespace(resources.socket_path.parent)
-                    if all(asyncio.run(probe_shared_v2_bridge(
-                        client, resources.socket_path, require_private_parent=True,
-                    )) for client in clients):
+                    if all(
+                        asyncio.run(
+                            probe_shared_v2_bridge(
+                                client,
+                                resources.socket_path,
+                                require_private_parent=True,
+                            )
+                        )
+                        for client in clients
+                    ):
                         break
                     time.sleep(0.2)
                 else:
@@ -2165,22 +2528,38 @@ assert result["state"] == "staged-not-registered"
 
         protected = fixture_snapshot()
         with hold_existing_owner_leases(resources.lock_dir, aliases):
-            assert capture_stopped_legacy_darwin_attachments(
-                bridge_id, mode="shared", home=home,
-            ) == observed
+            assert (
+                capture_stopped_legacy_darwin_attachments(
+                    bridge_id,
+                    mode="shared",
+                    home=home,
+                )
+                == observed
+            )
             candidate = capture_legacy_darwin_candidate(root, **args)
             assert capture_legacy_darwin_candidate(root, **args) == candidate
-            assert capture_stopped_legacy_darwin_attachments(
-                bridge_id, mode="shared", home=home,
-            ) == observed
+            assert (
+                capture_stopped_legacy_darwin_attachments(
+                    bridge_id,
+                    mode="shared",
+                    home=home,
+                )
+                == observed
+            )
             assert {g.core_id: g.methods for g in candidate.grants.grants} == methods
             assert len(candidate.bindings) == 2
             for core_id, binding in candidate.bindings:
                 old = json.loads((inputs / f"{core_id}.json").read_text())
                 assert binding["schema_version"] == 3
                 assert binding["generation"] == args["generation"]
-                for key in ("bridge_id", "core_id", "key_id", "secret_hex",
-                            "bridge_config_path", "socket_path"):
+                for key in (
+                    "bridge_id",
+                    "core_id",
+                    "key_id",
+                    "secret_hex",
+                    "bridge_config_path",
+                    "socket_path",
+                ):
                     assert binding[key] == old[key]
                 assert old["secret_hex"] not in repr(candidate)
                 assert {(e["alias"], Path(e["path"])) for e in binding["workdirs"]} == (
@@ -2260,8 +2639,12 @@ assert result["state"] == "staged-not-registered"
 
                 def publish():
                     publish_blocked_legacy_shared_cores(
-                        bridge_id, expected=observed, generation=args["generation"],
-                        home=home, writers=writers, verify_owner_stopped=verify_no_process,
+                        bridge_id,
+                        expected=observed,
+                        generation=args["generation"],
+                        home=home,
+                        writers=writers,
+                        verify_owner_stopped=verify_no_process,
                     )
 
                 # Conflict in the second Core must refuse before any selector.
@@ -2285,9 +2668,8 @@ assert result["state"] == "staged-not-registered"
                     entry = next(e for e in observed if e.core_id == identity.instance_id)
                     assert (core_home / "services.v0270.json").read_bytes() == entry.manifest.raw
                     assert (
-                        (core_home / "http-origin-environment.json").read_bytes()
-                        == entry.environment.raw
-                    )
+                        core_home / "http-origin-environment.json"
+                    ).read_bytes() == entry.environment.raw
                     gate = read_record(core_home)
                     assert gate.phase == "blocked" and gate.transaction == args["generation"]
                     with pytest.raises(ValueError, match="not authorized"):
@@ -2299,9 +2681,11 @@ assert result["state"] == "staged-not-registered"
                     from serverfs_agent_bridge.macos_managed_shared_update import inspect_staged
 
                     requests = {
-                        i.instance_id: render_request_from_config(*load_native_config(
-                            instance_service_home(i, home=home) / "serverfs.toml"
-                        ))
+                        i.instance_id: render_request_from_config(
+                            *load_native_config(
+                                instance_service_home(i, home=home) / "serverfs.toml"
+                            )
+                        )
                         for i in ids
                     }
                     revisions = {
@@ -2311,10 +2695,12 @@ assert result["state"] == "staged-not-registered"
                     kwargs = dict(
                         owner_request=render_request_from_config(*load_native_config(owner_toml)),
                         core_requests=requests,
-                        generation=args["generation"], transaction=args["generation"],
+                        generation=args["generation"],
+                        transaction=args["generation"],
                         core_revisions=revisions,
                     )
                     private_before = fixture_snapshot()
+
                     def renamed(request):
                         rows = request["workdirs"]
                         return {
@@ -2331,12 +2717,14 @@ assert result["state"] == "staged-not-registered"
                     with pytest.raises(ValueError, match="independent policy differs"):
                         inspect_staged(root, bridge_id, **{**kwargs, "core_revisions": {}})
                     wrong_core = {
-                        **requests, ids[0].instance_id: renamed(requests[ids[0].instance_id]),
+                        **requests,
+                        ids[0].instance_id: renamed(requests[ids[0].instance_id]),
                     }
                     with pytest.raises(ValueError, match="Core policy differs"):
                         inspect_staged(root, bridge_id, **{**kwargs, "core_requests": wrong_core})
                     assert inspect_staged(root, bridge_id, **kwargs) == {
-                        "generation": args["generation"], "cores": sorted(requests),
+                        "generation": args["generation"],
+                        "cores": sorted(requests),
                     }
                     assert fixture_snapshot() == private_before
                     verify_no_process()
@@ -2356,7 +2744,10 @@ assert result["state"] == "staged-not-registered"
             pinned = python.parent.parent
             candidate_dir = pinned.parent / "candidate"
             installed = create_shared_core_runtime(
-                candidate_dir, source, Path(sys.executable), uv,
+                candidate_dir,
+                source,
+                Path(sys.executable),
+                uv,
             )
             assert Path(installed["python"]) == candidate_dir / "bin/serverfs-core-python"
             verify_no_process()
@@ -2364,16 +2755,25 @@ assert result["state"] == "staged-not-registered"
             assert not os.path.lexists(old_dir)
             pinned.rename(old_dir)
             candidate_dir.rename(pinned)
-            verified = verify_shared_core_runtime(pinned, project_root=source,
-                                                  require_site_packages=True)
+            verified = verify_shared_core_runtime(
+                pinned, project_root=source, require_site_packages=True
+            )
             assert verified["python"] == str(python)
 
             def verify_package(executable, wheel, name):
-                site = Path(subprocess.check_output(
-                    [str(executable), "-I", "-B", "-c",
-                     "import sysconfig; print(sysconfig.get_path('purelib'))"],
-                    text=True, timeout=30,
-                ).strip()).resolve(strict=True)
+                site = Path(
+                    subprocess.check_output(
+                        [
+                            str(executable),
+                            "-I",
+                            "-B",
+                            "-c",
+                            "import sysconfig; print(sysconfig.get_path('purelib'))",
+                        ],
+                        text=True,
+                        timeout=30,
+                    ).strip()
+                ).resolve(strict=True)
                 assert site.is_relative_to(executable.parent.parent)
                 with zipfile.ZipFile(wheel) as archive:
                     expected = {
@@ -2383,20 +2783,38 @@ assert result["state"] == "staged-not-registered"
                     }
                 actual = {
                     p.relative_to(site / name).as_posix(): p.read_bytes()
-                    for p in (site / name).rglob("*") if p.is_file() and p.suffix != ".pyc"
+                    for p in (site / name).rglob("*")
+                    if p.is_file() and p.suffix != ".pyc"
                 }
                 assert expected and actual == expected
-                subprocess.run([str(uv), "pip", "check", "--python", str(executable)],
-                               capture_output=True, check=True, timeout=30)
+                subprocess.run(
+                    [str(uv), "pip", "check", "--python", str(executable)],
+                    capture_output=True,
+                    check=True,
+                    timeout=30,
+                )
 
             verify_package(python, candidate_core, "serverfs_mcp")
-            candidate_bridge = Path(
-                os.environ["SERVERFS_MIGRATION_BRIDGE_WHEEL"]
-            ).resolve(strict=True)
+            candidate_bridge = Path(os.environ["SERVERFS_MIGRATION_BRIDGE_WHEEL"]).resolve(
+                strict=True
+            )
             subprocess.run(
-                [str(uv), "pip", "install", "--offline", "--no-deps", "--reinstall",
-                 "--link-mode", "copy", "--python", str(old_python), str(candidate_bridge)],
-                capture_output=True, check=True, timeout=120,
+                [
+                    str(uv),
+                    "pip",
+                    "install",
+                    "--offline",
+                    "--no-deps",
+                    "--reinstall",
+                    "--link-mode",
+                    "copy",
+                    "--python",
+                    str(old_python),
+                    str(candidate_bridge),
+                ],
+                capture_output=True,
+                check=True,
+                timeout=120,
             )
             verify_package(old_python, candidate_bridge, "serverfs_agent_bridge")
             print("LEGACY_SHARED_PINNED_CANDIDATE_RUNTIMES=PASS", flush=True)
@@ -2405,14 +2823,18 @@ assert result["state"] == "staged-not-registered"
             independent.write_bytes(owner_toml.read_bytes())
             independent.chmod(0o600)
             subprocess.run(
-                ["bash", str(source / "native/macos/service_manager/build.sh"),
-                 str(scratch / "candidate-native-build")],
-                check=True, capture_output=True, timeout=180,
+                [
+                    "bash",
+                    str(source / "native/macos/service_manager/build.sh"),
+                    str(scratch / "candidate-native-build"),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=180,
             )
             new_template = scratch / "candidate-native-build" / APP_NAME
             old_apps = {
-                i.instance_id: _snapshot(fixture_roots[i.instance_id] / APP_NAME)
-                for i in ids
+                i.instance_id: _snapshot(fixture_roots[i.instance_id] / APP_NAME) for i in ids
             }
             stage_migrated_shared_owner_app(bridge_id, new_template, python, old_python)
             launcher = Path("Contents/Resources/serverfs-service-launcher")
@@ -2420,20 +2842,20 @@ assert result["state"] == "staged-not-registered"
                 saved_app = root / "legacy-v027-migration/backup/apps" / i.instance_id / APP_NAME
                 installed_app = fixture_roots[i.instance_id] / APP_NAME
                 assert _snapshot(saved_app) == old_apps[i.instance_id]
-                assert (
-                    (installed_app / launcher).read_bytes()
-                    == (new_template / launcher).read_bytes()
-                )
-                assert (
-                    (installed_app / launcher).read_bytes() != (saved_app / launcher).read_bytes()
-                )
+                assert (installed_app / launcher).read_bytes() == (
+                    new_template / launcher
+                ).read_bytes()
+                assert (installed_app / launcher).read_bytes() != (
+                    saved_app / launcher
+                ).read_bytes()
             print("LEGACY_SHARED_SIGNED_CORE_APPS_REPLACED=PASS", flush=True)
             print("LEGACY_SHARED_SIGNED_OWNER_STAGED=PASS", flush=True)
             verify_no_process()
             before_activate = fixture_snapshot()
             original = independent.read_bytes()
-            independent.write_bytes(original.replace(b"alias = 'alpha'",
-                                                      b"alias = 'wrong-alpha'", 1))
+            independent.write_bytes(
+                original.replace(b"alias = 'alpha'", b"alias = 'wrong-alpha'", 1)
+            )
             try:
                 with pytest.raises(ActivationError, match="Shared owner worker refused"):
                     activate_migrated_shared_owner(bridge_id)
@@ -2458,8 +2880,9 @@ assert result["state"] == "staged-not-registered"
                 doc = json.loads((core_home / "services.json").read_bytes())
                 auth = json.loads((core_home / "http-origin-environment.json").read_bytes())
                 workdirs, _ = load_native_config(core_home / "serverfs.toml")
-                assert verify_owned_core(doc["core"]["port"], auth["SERVERFS_HTTP_API_KEY"],
-                                         workdirs)
+                assert verify_owned_core(
+                    doc["core"]["port"], auth["SERVERFS_HTTP_API_KEY"], workdirs
+                )
             assert _protected_launchd_snapshot(frozenset(labels)) == baseline
             print("LEGACY_SHARED_NATIVE_TWO_CORES_APPLIED=PASS", flush=True)
             from serverfs_mcp.darwin_managed_readiness import process_birth
@@ -2485,8 +2908,10 @@ assert result["state"] == "staged-not-registered"
             for i in (*ids, owner):
                 fixed_paths.append(fixture_roots[i.instance_id] / "services.json")
             fixed = {p: p.read_bytes() for p in fixed_paths}
-            apps = {i.instance_id: _snapshot(fixture_roots[i.instance_id] / APP_NAME)
-                    for i in (*ids, owner)}
+            apps = {
+                i.instance_id: _snapshot(fixture_roots[i.instance_id] / APP_NAME)
+                for i in (*ids, owner)
+            }
             for operation in ("status", "validate"):
                 report = restart_shared_owner(bridge_id, operation=operation)
                 assert report["configuration_state"] == "applied"
@@ -2517,14 +2942,16 @@ assert result["state"] == "staged-not-registered"
             assert grants == {**before_grants, "generation": grants["generation"]}
             for i, path in binding_paths.items():
                 assert json.loads(path.read_bytes()) == {
-                    **before_bindings[i], "generation": grants["generation"],
+                    **before_bindings[i],
+                    "generation": grants["generation"],
                 }
                 core_home = fixture_roots[i]
                 doc = json.loads((core_home / "services.json").read_bytes())
                 auth = json.loads((core_home / "http-origin-environment.json").read_bytes())
                 workdirs, _ = load_native_config(core_home / "serverfs.toml")
-                assert verify_owned_core(doc["core"]["port"], auth["SERVERFS_HTTP_API_KEY"],
-                                         workdirs)
+                assert verify_owned_core(
+                    doc["core"]["port"], auth["SERVERFS_HTTP_API_KEY"], workdirs
+                )
             assert all(p.read_bytes() == raw for p, raw in fixed.items())
             assert all(_snapshot(fixture_roots[i] / APP_NAME) == raw for i, raw in apps.items())
             final_status = restart_shared_owner(bridge_id, operation="status")

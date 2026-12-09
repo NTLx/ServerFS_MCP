@@ -71,7 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     shared_stage.add_argument("--bridge-id", required=True)
     shared_stage.add_argument(
-        "--managed-shared", action="store_true",
+        "--managed-shared",
+        action="store_true",
         help="stage a generation-bound Core with private mutable TOML",
     )
     shared_stage.add_argument("--config", type=Path, required=True)
@@ -96,7 +97,9 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--http-port", type=int, required=True)
         command.add_argument(
-            "--managed-shared", action="store_true", help="use managed initial activation",
+            "--managed-shared",
+            action="store_true",
+            help="use managed initial activation",
         )
     for operation in ("shared-status", "shared-stop", "shared-unstage"):
         shared_command = commands.add_parser(
@@ -259,8 +262,12 @@ def main(argv: list[str] | None = None) -> int:
             from .darwin_shared_owner import stage_managed_shared_owner
 
             result = stage_managed_shared_owner(
-                args.instance, args.config, args.attachments_file, args.template_app,
-                args.supervisor_python, args.bridge_python,
+                args.instance,
+                args.config,
+                args.attachments_file,
+                args.template_app,
+                args.supervisor_python,
+                args.bridge_python,
             )
         elif args.operation == "shared-owner-start":
             from .darwin_shared_owner import start_managed_shared_owner
@@ -306,7 +313,9 @@ def main(argv: list[str] | None = None) -> int:
                     from .darwin_managed_shared_core import activate_managed_shared_core
 
                     result = activate_managed_shared_core(
-                        identity, initial=True, expected_config=args.config,
+                        identity,
+                        initial=True,
+                        expected_config=args.config,
                         expected_port=args.http_port,
                     )
                 else:
@@ -338,8 +347,11 @@ def main(argv: list[str] | None = None) -> int:
                 args.template_app,
                 args.bridge_python,
                 **({"connector_ids": connector_ids} if connector_ids else {}),
-                **({"agent_protocol": args.agent_protocol}
-                   if args.agent_protocol == "v2" or args.managed_owned else {}),
+                **(
+                    {"agent_protocol": args.agent_protocol}
+                    if args.agent_protocol == "v2" or args.managed_owned
+                    else {}
+                ),
                 **({"managed_owned": True} if args.managed_owned else {}),
             )
         elif args.operation == "owned-preflight":

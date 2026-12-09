@@ -124,6 +124,8 @@ def _send(child, message):
 
 
 def _manager(directory, generation):
+    if not _PYTHON.is_file():
+        pytest.skip("integration fixture requires the macOS Core dev venv")
     child = subprocess.Popen(
         [
             str(_PYTHON),
@@ -346,7 +348,6 @@ def test_real_owner_journal_fences_native_bridge_ipc(tmp_path):
         runtime.cleanup()
 
 
-
 def _private_file(path: Path, raw: bytes) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as stream:
@@ -457,10 +458,17 @@ def test_native_v1_generation_fences_existing_socket_and_awaited_submission(tmp_
         reader, writer = await asyncio.open_unix_connection(str(path))
 
         async def rpc(method, params):
-            writer.write(json.dumps({
-                "protocol_version": 1, "request_id": "fixture", "method": method,
-                "params": params,
-            }).encode() + b"\n")
+            writer.write(
+                json.dumps(
+                    {
+                        "protocol_version": 1,
+                        "request_id": "fixture",
+                        "method": method,
+                        "params": params,
+                    }
+                ).encode()
+                + b"\n"
+            )
             await writer.drain()
             return json.loads(await asyncio.wait_for(reader.readline(), 5))
 
@@ -479,10 +487,19 @@ def test_native_v1_generation_fences_existing_socket_and_awaited_submission(tmp_
                 return await original_probe()
 
             monkeypatch.setattr(adapter, "probe", paused_probe)
-            submission = asyncio.create_task(rpc("task.submit", {
-                "runtime": "fake", "workdir": "Repo", "path": "", "profile": "review",
-                "prompt": "synthetic", "idempotency_key": "legacy-test",
-            }))
+            submission = asyncio.create_task(
+                rpc(
+                    "task.submit",
+                    {
+                        "runtime": "fake",
+                        "workdir": "Repo",
+                        "path": "",
+                        "profile": "review",
+                        "prompt": "synthetic",
+                        "idempotency_key": "legacy-test",
+                    },
+                )
+            )
             await asyncio.wait_for(entered.wait(), 5)
             replacement = manager("2" * 32)
             release.set()
@@ -539,7 +556,11 @@ def test_managed_v1_staging_and_real_bridge_startup(tmp_path, monkeypatch):
             "serverfs_agent_bridge.macos_owned_config.named_socket_path", lambda _: socket_path
         )
         result = stage_named_owned_config(
-            identifier, home, policy, allow_test_fake=True, managed_owned=True,
+            identifier,
+            home,
+            policy,
+            allow_test_fake=True,
+            managed_owned=True,
         )
         generation = result["generation"]
         path = home / "bridge.json"
@@ -549,9 +570,10 @@ def test_managed_v1_staging_and_real_bridge_startup(tmp_path, monkeypatch):
         assert config.managed_generation == generation
         assert not (config.state_dir / "core-grants.json").exists()
         assert (home / INSTALLATION).stat().st_mode & 0o777 == 0o400
-        assert check_named_owned_config(
-            identifier, home, policy, allow_test_fake=True
-        )["policy"] == "synced"
+        assert (
+            check_named_owned_config(identifier, home, policy, allow_test_fake=True)["policy"]
+            == "synced"
+        )
         records = read_v1_records(identifier, home, document)
         with pytest.raises(ValueError, match="activation"):
             await _serve(config)
@@ -563,7 +585,9 @@ def test_managed_v1_staging_and_real_bridge_startup(tmp_path, monkeypatch):
         _read_marker(child, "AUTHORIZED")
         stop, task = await _start(config)
         request = {
-            "protocol_version": 1, "request_id": "v1-test", "method": "bridge.ping",
+            "protocol_version": 1,
+            "request_id": "v1-test",
+            "method": "bridge.ping",
             "params": {},
         }
         try:

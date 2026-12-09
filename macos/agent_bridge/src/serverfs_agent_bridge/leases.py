@@ -143,6 +143,7 @@ class LeaseManager:
             raise
         return WorkdirLease(fd=fd, path=path)
 
+
 @contextmanager
 def hold_existing_owner_leases(lock_dir: Path, aliases: Iterable[str]):
     """Hold the complete existing native lease set without repairing artifacts.

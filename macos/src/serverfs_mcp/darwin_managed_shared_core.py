@@ -150,9 +150,12 @@ def capture_managed_shared_core(
             topology = require_shared_topology(
                 owner_directory, identity.instance_id, owner_revision
             )
-            if require_shared_owner_commit_admission(
-                owner_directory, owner_directory, owner_revision
-            ) != topology:
+            if (
+                require_shared_owner_commit_admission(
+                    owner_directory, owner_directory, owner_revision
+                )
+                != topology
+            ):
                 raise ActivationError("Shared owner topology changed")
         return owner_gate
 
@@ -185,9 +188,7 @@ def capture_managed_shared_core(
     )
 
 
-def capture_installed_shared_core(
-    identity, *, home=None, allow_coordinated=False
-) -> SharedCapture:
+def capture_installed_shared_core(identity, *, home=None, allow_coordinated=False) -> SharedCapture:
     from .darwin_instance_shared_lifecycle import _signed_shared_core_python
     from .darwin_instance_shared_manifest import resolve_shared_core_manifest
     from .darwin_shared_core_bootstrap import prepare_shared_v2_client
@@ -266,9 +267,14 @@ def _require_initial_shared_core(identity, captured, root, *, home=None):
     gate = read_record(root)
     if gate.phase != "blocked" or gate.revision != captured.revision:
         raise ActivationError("fresh staged managed Shared Core required")
-    if runtime._manager(identity, "status", "http-origin", home=home) not in {
-        "not-registered", "not-found",
-    } or runtime.darwin_service._launchd_job_present(identity.macos_label("core")) is not False:
+    if (
+        runtime._manager(identity, "status", "http-origin", home=home)
+        not in {
+            "not-registered",
+            "not-found",
+        }
+        or runtime.darwin_service._launchd_job_present(identity.macos_label("core")) is not False
+    ):
         raise ActivationError("fresh Shared Core is already registered or unverified")
 
 
@@ -276,10 +282,7 @@ def preflight_managed_shared_core(identity, config_path, port, *, home=None):
     """Read-only initial activation check for an explicitly staged Core."""
     root = instance_service_home(identity, home=home)
     captured = capture_installed_shared_core(identity, home=home)
-    if (
-        Path(config_path) != root / "serverfs.toml"
-        or port != captured.manifest["core"]["port"]
-    ):
+    if Path(config_path) != root / "serverfs.toml" or port != captured.manifest["core"]["port"]:
         raise ActivationError("managed Shared config or port differs")
     _require_initial_shared_core(identity, captured, root, home=home)
     runtime._assert_available_port(
@@ -306,8 +309,10 @@ def activate_managed_shared_core(
     before = capture_installed_shared_core(identity, home=home)
     port = before.manifest["core"]["port"]
     if (
-        expected_config is not None and Path(expected_config) != root / "serverfs.toml"
-        or expected_port is not None and expected_port != port
+        expected_config is not None
+        and Path(expected_config) != root / "serverfs.toml"
+        or expected_port is not None
+        and expected_port != port
     ):
         raise ActivationError("managed Shared config or port differs")
     first = True

@@ -261,8 +261,11 @@ def stage_shared_core(
         "bridge_id": identity.bridge_id,
         "core": {
             "config": str(config),
-            **({"policy_mode": "managed-shared", "source_env_parent": str(env_path.parent)}
-               if managed_shared else {"sha256": hashlib.sha256(config_bytes).hexdigest()}),
+            **(
+                {"policy_mode": "managed-shared", "source_env_parent": str(env_path.parent)}
+                if managed_shared
+                else {"sha256": hashlib.sha256(config_bytes).hexdigest()}
+            ),
             "port": port,
             "hostname": hostname,
         },
@@ -314,8 +317,11 @@ def stage_shared_core(
 
             captured = capture_installed_shared_core(identity, home=home)
             with hold_activation(root) as write:
-                write(ActivationRecord("blocked", captured.revision,
-                                       captured.binding.managed_generation))
+                write(
+                    ActivationRecord(
+                        "blocked", captured.revision, captured.binding.managed_generation
+                    )
+                )
     except BaseException:
         if created_candidate:
             shutil.rmtree(instances / identity.instance_id)

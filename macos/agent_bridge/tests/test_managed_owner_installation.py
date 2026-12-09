@@ -84,8 +84,11 @@ def test_native_owned_alias_ledger(tmp_path, native_manager, monkeypatch):
                     )
                 with pytest.raises(ValueError, match="not blocked"):
                     publish_prepared_ledger(
-                        home, previous=state, plan=disabled_plan,
-                        generation=wrong_generation, transaction=wrong_transaction,
+                        home,
+                        previous=state,
+                        plan=disabled_plan,
+                        generation=wrong_generation,
+                        transaction=wrong_transaction,
                     )
                 assert path.read_bytes() == prior_ledger
                 assert (home / INSTALLATION).read_bytes() == installation
@@ -100,25 +103,37 @@ def test_native_owned_alias_ledger(tmp_path, native_manager, monkeypatch):
                 patch.setattr(managed_owner_state, "_create_at", changed_candidate)
                 with pytest.raises(ValueError, match="candidate changed"):
                     publish_prepared_ledger(
-                        home, previous=state, plan=disabled_plan,
-                        generation=next_generation, transaction=next_generation,
+                        home,
+                        previous=state,
+                        plan=disabled_plan,
+                        generation=next_generation,
+                        transaction=next_generation,
                     )
             assert path.read_bytes() == prior_ledger
             assert (home / INSTALLATION).read_bytes() == installation
             assert not list(home.glob(".owner-scope-*"))
             disabled = publish_prepared_ledger(
-                home, previous=state, plan=disabled_plan,
-                generation=next_generation, transaction=next_generation,
+                home,
+                previous=state,
+                plan=disabled_plan,
+                generation=next_generation,
+                transaction=next_generation,
             )
             with pytest.raises(ValueError, match="state changed"):
                 publish_prepared_ledger(
-                    home, previous=state, plan=disabled_plan,
-                    generation=next_generation, transaction=next_generation,
+                    home,
+                    previous=state,
+                    plan=disabled_plan,
+                    generation=next_generation,
+                    transaction=next_generation,
                 )
         with pytest.raises(ValueError, match="manager lock"):
             publish_prepared_ledger(
-                home, previous=disabled, plan=disabled_plan,
-                generation="3" * 32, transaction="3" * 32,
+                home,
+                previous=disabled,
+                plan=disabled_plan,
+                generation="3" * 32,
+                transaction="3" * 32,
             )
         assert disabled == read_owner_state(home, owner_id="alpha")
         restore = ReconciliationPlan(state.prepared_scope, True, (), state.prepared_grants)

@@ -153,9 +153,13 @@ def inspect_legacy_migration_blockers(
             pins[pair] = digest
 
     def query(con):
-        blockers = set(TaskStore._query_transition_blockers(
-            con, core_id=candidate.grants[0].core_id, rebound_aliases=(),
-        ))
+        blockers = set(
+            TaskStore._query_transition_blockers(
+                con,
+                core_id=candidate.grants[0].core_id,
+                rebound_aliases=(),
+            )
+        )
         observed = set()
         for core, alias, execution_core, execution_alias, digest in con.execute(
             """

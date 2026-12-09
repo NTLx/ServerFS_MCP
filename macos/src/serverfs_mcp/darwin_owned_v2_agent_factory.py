@@ -39,7 +39,10 @@ async def prepare_owned_v2_agent_adapter(
     try:
         _owned_identity(identity)
         clients = load_owned_v2_clients(
-            identity, config_path, home=home, timeout_seconds=timeout_seconds,
+            identity,
+            config_path,
+            home=home,
+            timeout_seconds=timeout_seconds,
             expected_policy=expected_policy,
         )
         socket_path = named_owned_bridge_resources(identity, home=home).socket_path

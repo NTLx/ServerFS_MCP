@@ -514,9 +514,7 @@ def test_owned_v2_loader_rejects_legacy_or_missing_task_list(
         expected = parse_managed_config(core_config.read_bytes())
         clients = load_owned_v2_clients(identity, core_config, home=home, expected_policy=expected)
         assert clients["repo"]._managed_generation == "c" * 32
-        changed_config = core_config.read_bytes().replace(
-            b"read_only = true", b"read_only = false"
-        )
+        changed_config = core_config.read_bytes().replace(b"read_only = true", b"read_only = false")
         earlier = parse_managed_config(changed_config)
         with pytest.raises(DarwinOwnedV2BootstrapError):
             load_owned_v2_clients(identity, core_config, home=home, expected_policy=earlier)
@@ -679,8 +677,7 @@ def test_owned_runtime_v2_stage_is_explicit_and_records_protocol_marker(
     env_dir.mkdir(mode=0o700)
     env_file = env_dir / ".env"
     env_file.write_text(
-        "SERVERFS_HTTP_API_KEY=test\n"
-        "SERVERFS_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1:8765\n"
+        "SERVERFS_HTTP_API_KEY=test\nSERVERFS_HTTP_ALLOWED_HOSTS=localhost,127.0.0.1:8765\n"
     )
     env_file.chmod(0o600)
     template = tmp_path / "ServerFS.app"

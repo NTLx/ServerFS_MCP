@@ -274,14 +274,16 @@ def prepare(root, bridge_id, request, *, require_idle=True):
     return receipt(update)
 
 
-def inspect_staged(root, bridge_id, *, owner_request, core_requests, generation,
-                   transaction, core_revisions):
+def inspect_staged(
+    root, bridge_id, *, owner_request, core_requests, generation, transaction, core_revisions
+):
     """Check a blocked first admission without changing the installed authority.
 
     The native coordinator must separately prove stopped jobs, signed runtime
     selection and process identity. This worker only proves the private inputs,
     gates, exact projections and retained task/lease state.
     """
+
     def captured():
         state, document, config, grants, bindings = _capture(root, bridge_id)
         require_blocked_owner(root / "state", generation=generation, transaction=transaction)
@@ -377,7 +379,12 @@ def publish(root, bridge_id, request, *, expected, transaction, core_revisions):
 
 def main():
     try:
-        if len(sys.argv) != 4 or sys.argv[3] not in {"inspect", "prepare", "publish", "inspect-staged"}:
+        if len(sys.argv) != 4 or sys.argv[3] not in {
+            "inspect",
+            "prepare",
+            "publish",
+            "inspect-staged",
+        }:
             raise ValueError
         root, bridge_id = Path(sys.argv[1]), sys.argv[2]
         raw = sys.stdin.buffer.read(262_145)

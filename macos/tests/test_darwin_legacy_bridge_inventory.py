@@ -58,7 +58,8 @@ def topology(tmp_path, monkeypatch):
         runtime.darwin_service, "_launchd_job_present", lambda label: status["present"]
     )
     monkeypatch.setattr(
-        runtime.darwin_service, "_loopback_port_available",
+        runtime.darwin_service,
+        "_loopback_port_available",
         lambda port, *, reuse_address=False: status["port_available"] and reuse_address,
     )
     return home, root, config, manifest, binding, calls, status
@@ -236,9 +237,19 @@ def _build_released_shared_fixture(scratch, source):
     release = "666cc04e015ae2cca908cfbf1a6008fbda046d17"
     archive = scratch / "old.tar"
     subprocess.run(
-        ["git", "-C", str(source.parent), "archive", "--format=tar",
-         "--output", str(archive), f"{release}:macos"],
-        check=True, capture_output=True, timeout=90,
+        [
+            "git",
+            "-C",
+            str(source.parent),
+            "archive",
+            "--format=tar",
+            "--output",
+            str(archive),
+            f"{release}:macos",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=90,
     )
     old_source = scratch / "old-source"
     _extract_archive(archive, old_source)
@@ -248,21 +259,34 @@ def _build_released_shared_fixture(scratch, source):
     runtime_parent = scratch / "run-times"
     runtime_parent.mkdir(mode=0o700)
     installed = create_shared_core_runtime(
-        runtime_parent / "old-runtime", old_source, Path(sys.executable),
+        runtime_parent / "old-runtime",
+        old_source,
+        Path(sys.executable),
         Path(uv).resolve(strict=True),
     )
     python = Path(installed["python"])
     assert python != Path(sys.executable).absolute()
     version = subprocess.check_output(
-        [str(python), "-I", "-B", "-c",
-         "import importlib.metadata as m; print(m.version('serverfs-mcp'))"],
-        text=True, timeout=30,
+        [
+            str(python),
+            "-I",
+            "-B",
+            "-c",
+            "import importlib.metadata as m; print(m.version('serverfs-mcp'))",
+        ],
+        text=True,
+        timeout=30,
     ).strip()
     assert version == "0.27.0"
     subprocess.run(
-        ["bash", str(old_source / "native/macos/service_manager/build.sh"),
-         str(scratch / "native-build")],
-        check=True, capture_output=True, timeout=180,
+        [
+            "bash",
+            str(old_source / "native/macos/service_manager/build.sh"),
+            str(scratch / "native-build"),
+        ],
+        check=True,
+        capture_output=True,
+        timeout=180,
     )
     template = scratch / "native-build" / APP_NAME
     return python, template
@@ -342,27 +366,53 @@ assert result['state'] == 'staged-not-registered'
             )
             env.chmod(0o600)
             binding = scratch / f"{i.instance_id}.json"
-            _private_json(binding, {
-                "schema_version": 1, "bridge_id": bridge_id, "core_id": i.instance_id,
-                "key_id": f"key-{i.instance_id}", "secret_hex": secrets.token_hex(32),
-                "workdir_alias": "Workspace", "workdir_path": str(work),
-                "policy_revision": secrets.token_hex(32),
-                "bridge_config_path": str(resources.config_path),
-                "socket_path": str(resources.socket_path),
-            })
+            _private_json(
+                binding,
+                {
+                    "schema_version": 1,
+                    "bridge_id": bridge_id,
+                    "core_id": i.instance_id,
+                    "key_id": f"key-{i.instance_id}",
+                    "secret_hex": secrets.token_hex(32),
+                    "workdir_alias": "Workspace",
+                    "workdir_path": str(work),
+                    "policy_revision": secrets.token_hex(32),
+                    "bridge_config_path": str(resources.config_path),
+                    "socket_path": str(resources.socket_path),
+                },
+            )
             subprocess.run(
-                [str(python), "-I", "-B", "-c", stage, i.instance_id, bridge_id,
-                 str(config), str(env), str(binding), str(port), str(template),
-                 str(python), str(home)],
-                check=True, capture_output=True, timeout=120,
+                [
+                    str(python),
+                    "-I",
+                    "-B",
+                    "-c",
+                    stage,
+                    i.instance_id,
+                    bridge_id,
+                    str(config),
+                    str(env),
+                    str(binding),
+                    str(port),
+                    str(template),
+                    str(python),
+                    str(home),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=120,
             )
             root = instance_service_home(i, home=home)
-            for name in ("services.json", "shared-bridge-binding.json",
-                         "http-origin-environment.json"):
+            for name in (
+                "services.json",
+                "shared-bridge-binding.json",
+                "http-origin-environment.json",
+            ):
                 path = root / name
                 protected[path] = path.read_bytes()
             assert runtime._manager(i, "status", "http-origin", home=home) in {
-                "not-registered", "not-found",
+                "not-registered",
+                "not-found",
             }
         # A manual legacy owner has no named ServiceManager manifest. Its
         # private directory is created only after the two create-only stages.
@@ -370,16 +420,21 @@ assert result['state'] == 'staged-not-registered'
         owner_home = instance_service_home(owner, home=home)
         assert owner_home.parent == base / "instances" / bridge_id
         assert resources.config_path.parent == owner_home / "data/agent-bridge"
-        for path in (owner_home.parent, owner_home, owner_home / "data",
-                     resources.config_path.parent):
+        for path in (
+            owner_home.parent,
+            owner_home,
+            owner_home / "data",
+            resources.config_path.parent,
+        ):
             path.chmod(0o700)
         print("LEGACY_RELEASE_SOURCE_TWO_SIGNED_CORES=PASS", flush=True)
         observed = capture_stopped_legacy_darwin_attachments(
-            bridge_id, mode="shared", home=home,
+            bridge_id,
+            mode="shared",
+            home=home,
         )
         assert {row.core_id: row.roots for row in observed} == expected_roots
-        assert all(row.registrations[0][1] in {"not-registered", "not-found"}
-                   for row in observed)
+        assert all(row.registrations[0][1] in {"not-registered", "not-found"} for row in observed)
         assert all(p.read_bytes() == raw for p, raw in protected.items())
         print("LEGACY_NATIVE_SIGNED_ATTACHMENT_INVENTORY=PASS", flush=True)
 
@@ -395,9 +450,14 @@ assert result['state'] == 'staged-not-registered'
         finally:
             manifest.write_bytes(protected[manifest])
         assert all(p.read_bytes() == raw for p, raw in protected.items())
-        assert capture_stopped_legacy_darwin_attachments(
-            bridge_id, mode="shared", home=home,
-        ) == observed
+        assert (
+            capture_stopped_legacy_darwin_attachments(
+                bridge_id,
+                mode="shared",
+                home=home,
+            )
+            == observed
+        )
         print("LEGACY_SIGNED_PIN_MISMATCH_REFUSED=PASS", flush=True)
         assert not resources.socket_path.parent.exists()
         assert all(runtime.darwin_service._launchd_job_present(label) is False for label in labels)

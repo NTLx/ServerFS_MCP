@@ -251,6 +251,17 @@ def test_managed_owned_staging_pins_private_policy_and_activation(
         assert not (resources.state_dir / "core-grants.json").exists()
 
     if scenario == "admission":
+        invalid_protocol = json.loads(manifest_bytes)
+        invalid_protocol["core"]["agent_protocol"] = "invalid"
+        manifest_path.write_text(json.dumps(invalid_protocol))
+        try:
+            with pytest.raises(
+                DarwinOwnedBindingError, match="owned v1 protocol selection differs"
+            ):
+                v1_startup(staged=True)
+        finally:
+            manifest_path.write_bytes(manifest_bytes)
+
         owner_revision = owner_generation_revision(generation)
         with (
             hold_activation(root) as write_core,
