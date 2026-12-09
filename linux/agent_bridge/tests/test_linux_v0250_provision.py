@@ -32,7 +32,6 @@ sys.modules.setdefault("serverfs_mcp", serverfs_package)
 
 from serverfs_mcp.core_bridge_client_v2 import (  # noqa: E402
     CoreBridgeClientV2,
-    CoreBridgeRemoteError,
     CoreBridgeUnavailable,
 )
 from serverfs_mcp.linux_v0250_core_binding import load_linux_core_client  # noqa: E402
@@ -1156,24 +1155,16 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
     )
     retained: dict[str, str] = {}
     snapshots: dict[str, str] = {}
-    partial_id = "agt_fixture_rollback_partial"
+    partial_id = "agt_fixture_upgrade_partial"
     partial_text = "partial-中文-" * 40
     partial_snapshot = None
     retry_key = f"v2.{int(time.time()) + 600}.{'a' * 32}"
 
-    async def check_partial(*, candidate: bool) -> None:
+    async def check_partial() -> None:
         task = await client.call("task.get", {"task_id": partial_id})
         assert task["status"] == "interrupted"
         assert task["final_response"] != partial_text
         result = task["result"]
-        if not candidate and baseline_source.resolve() != (ROOT / "agent_bridge").resolve():
-            # The historical API cannot expose checkpoints. It must not
-            # misrepresent a partial result as a completed spool.
-            assert not result["retrievable"]
-            with pytest.raises(CoreBridgeRemoteError) as denied:
-                await client.call("task.result.read", {"task_id": partial_id, "max_bytes": 4096})
-            assert denied.value.code == "AGENT_RESULT_NOT_RETRIEVABLE"
-            return
         assert result["completeness"] == "partial" and result["retrievable"]
         assert result["snapshot_id"] == partial_snapshot
         assert result["checkpoint_seq"] == 1
@@ -1249,20 +1240,8 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
             for task_id, expected in retained.items():
                 await check_result(task_id, expected, candidate=candidate)
             if partial_snapshot is not None:
-                await check_partial(candidate=candidate)
-                if not candidate and baseline_source.resolve() != (ROOT / "agent_bridge").resolve():
-                    with pytest.raises(CoreBridgeRemoteError) as denied:
-                        await client.call(
-                            "task.submit",
-                            {
-                                "runtime": "fake",
-                                "path": ".",
-                                "profile": "review",
-                                "prompt": "synthetic-keyed-retry",
-                                "idempotency_key": retry_key,
-                            },
-                        )
-                    assert denied.value.code == "CORE_NOT_AUTHORIZED"
+                assert candidate
+                await check_partial()
             if marker is None:
                 return
             submitted = await client.call(
@@ -1370,7 +1349,7 @@ print(checkpoint.snapshot_id)
     assert seeded.returncode == 0, "installed checkpoint fixture failed"
     partial_snapshot = seeded.stdout.strip()
     assert partial_snapshot
-    run_selected("fixture-baseline", baseline, "rollback-result")
+    run_selected("fixture-candidate", target, "restart-result")
     run_selected("fixture-candidate", target, None)
     assert len(retained) == len(snapshots) == 3
     verified = subprocess.run(
@@ -1392,9 +1371,9 @@ print(checkpoint.snapshot_id)
     or os.environ.get("SERVERFS_LINUX_INSTALL_SYSTEMD_ACCEPT") != "1",
     reason="explicit opt-in to installed release and transient systemd lifecycle acceptance",
 )
-def test_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch):
+def test_actual_release_systemd_upgrade_restart(tmp_path, monkeypatch):
     """Exercise two installed releases through a transient per-instance unit."""
-    _exercise_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch, persistent=False)
+    _exercise_actual_release_systemd_upgrade_restart(tmp_path, monkeypatch, persistent=False)
 
 
 @pytest.mark.skipif(
@@ -1402,14 +1381,14 @@ def test_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch):
     or os.environ.get("SERVERFS_LINUX_PERSISTENT_SYSTEMD_ACCEPT") != "1",
     reason="explicit disposable hosted-runner persistent systemd acceptance required",
 )
-def test_actual_release_persistent_systemd_upgrade_rollback(tmp_path, monkeypatch):
+def test_actual_release_persistent_systemd_upgrade_restart(tmp_path, monkeypatch):
     """Use the shipped installed template and its actual current-release pointer."""
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    _exercise_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch, persistent=True)
+    _exercise_actual_release_systemd_upgrade_restart(tmp_path, monkeypatch, persistent=True)
 
 
-def _exercise_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch, *, persistent):
+def _exercise_actual_release_systemd_upgrade_restart(tmp_path, monkeypatch, *, persistent):
     uv = shutil.which("uv")
     systemctl = shutil.which("systemctl")
     systemd_run = shutil.which("systemd-run")
@@ -1727,12 +1706,11 @@ def _exercise_actual_release_systemd_upgrade_rollback(tmp_path, monkeypatch, *, 
         task_b = asyncio.run(create_task("release-b-task"))
 
         stop()
-        assert installer.select(bridge_id, "fixture-release-a") == first
-        assert current.resolve() == first
-        pid_rollback = start(first)
+        assert current.resolve() == second
+        pid_restarted = start(second)
         asyncio.run(wait_ready())
-        assert assert_selected_executable(first) == pid_rollback
-        assert pid_rollback not in {pid_a, pid_b}
+        assert assert_selected_executable(second) == pid_restarted
+        assert pid_restarted not in {pid_a, pid_b}
         for task_id, marker in ((task_a, "release-a-task"), (task_b, "release-b-task")):
             task = asyncio.run(client.call("task.get", {"task_id": task_id}))
             assert task["status"] == "succeeded"

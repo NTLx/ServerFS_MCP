@@ -66,9 +66,11 @@ repository-level verification tools on the owning native host:
 - `linux/agent_bridge/.venv/bin/python -I -B deployment/native/check_linux_upgrade.py`,
   `macos/.venv/bin/python -I -B deployment/native/check_macos_upgrade.py`, or
   `windows/.venv/Scripts/python.exe -I -B deployment/native/check_windows_upgrade.py`
-  for actual historical installed Bridge process rollback against the pinned
-  pre-split Git baseline. These external tests use private state, synthetic
-  providers and offline dependencies. They are not persistent native-service,
+  for installed Bridge process acceptance. Linux checks forward upgrade from
+  the immediately preceding stable release and current-version restart; the
+  macOS/Windows historical rollback drivers are legacy diagnostics, not required
+  release gates. These external tests use private state, synthetic providers
+  and offline dependencies. They are not persistent native-service,
   authenticated ingress or real-provider acceptance; do not substitute them for
   those gates.
 
@@ -245,7 +247,7 @@ Do **not** commit, push, create/move tags or publish a release unless the user e
 - Build is not deploy; verify the running artifact separately when deployment is requested.
 - Linux named recreation must retain the exact project, env, exposure/auth/file-ingress/Bridge and Connector overlays/profiles. Operate only selected services with documented `--no-deps --no-build`; no generic project restart/down.
 - After Core recreation establish fresh authenticated MCP; operate affected ingress separately only when required. No old SSE replay guarantee. Stop ingress before Core where native guards require it; shared Core never stops its owner.
-- Linux host Bridge uses user-scoped named systemd and explicit release stage/select; rollback selects an executable label, not a database/config rollback. Native named staging/helpers are create-only: preserve attempt markers and private state; unsupported updates require explicit migration planning.
+- Linux host Bridge uses user-scoped named systemd and explicit release stage/select for forward upgrades. Cross-version downgrade is unsupported; failure recovery must preserve private state and remain fail-closed. Native named staging/helpers are create-only: preserve attempt markers and private state; unsupported updates require explicit migration planning.
 - Windows development/deployment work belongs on the Windows-native workflow; macOS work belongs on the macOS-native workflow. Do not use one host to infer another host's live state.
 - Windows uses the named component CLI documented in `windows/deployment/windows/native-operations.md`; never replace current-user Task Scheduler with SCM/LocalSystem.
 - macOS uses named SMAppService lifecycle documented in `macos/deployment/macos/README.md`; respect Login Items approval, do not mutate raw launchd state.

@@ -33,6 +33,8 @@ For operational tasks select one matching [Skill](skills/README.md), then its ap
 
 ## Non-negotiable boundaries
 
+- **Forward-only version support (maintainer decision, 2026-12-09).** Support fresh installation of the current release and upgrades from the immediately preceding stable release. Keep the current release complete, secure and recoverable. Cross-version downgrades and historical-version maintenance are out of scope and must not be release gates. Preserve preflight, backup, atomicity, fail-closed behavior, same-version recovery and authorization fences; never reinterpret upgrade failure recovery as a promise to run an older binary against newer state.
+
 - No generic shell/argv/env MCP tool. Apply path/deny/reserved policy to every path-bearing channel; preserve race-resistant FD/NTFS HANDLE containment.
 - Read-only by default; mutations narrow, explicit, revision guarded and atomic where specified. No recursive delete or unguarded overwrite. Binary/file ingress, Repo Ops and Agent are separately gated.
 - Repo Ops has exactly four public tools, operator-owned integrity-pinned actions and writer coordination; never replace deterministic work with Agent delegation.

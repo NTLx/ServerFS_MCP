@@ -442,7 +442,7 @@ def test_macos_platform_assertions_do_not_depend_on_unchecked_out_subtree() -> N
         assert "continue-on-error:" not in before_checkout
 
 
-def test_integration_requires_historical_linux_systemd_rollback() -> None:
+def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  linux-systemd-rollback:\n", 1)[1].split(
         "  linux-docker-rollback:", 1
@@ -471,8 +471,8 @@ def test_integration_requires_historical_linux_systemd_rollback() -> None:
     driver = (ROOT / "deployment/native/check_linux_upgrade.py").read_text(
         encoding="utf-8"
     )
-    assert "test_actual_release_systemd_upgrade_rollback" in driver
-    assert "test_actual_release_persistent_systemd_upgrade_rollback" in driver
+    assert "test_actual_release_systemd_upgrade_restart" in driver
+    assert "test_actual_release_persistent_systemd_upgrade_restart" in driver
     assert '"failure", "error", "skipped"' in driver
     assert "SERVERFS_LINUX_BASELINE_BRIDGE_SOURCE" in driver
     canonical = (
@@ -485,7 +485,7 @@ def test_integration_requires_historical_linux_systemd_rollback() -> None:
     assert "require_inactive_owner(bridge_id)" in canonical
 
 
-def test_integration_requires_historical_linux_docker_core_rollback() -> None:
+def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  linux-docker-rollback:\n", 1)[1].split(
         "  windows-native-gate:", 1
@@ -495,7 +495,7 @@ def test_integration_requires_historical_linux_docker_core_rollback() -> None:
     assert 'SERVERFS_LINUX_DOCKER_ROLLBACK: "1"' in job
     assert "tests/test_linux_v27_docker_core_rollback.py" in job
     assert (
-        'cases[0].get("name") == "test_historical_docker_core_upgrade_and_rollback"'
+        'cases[0].get("name") == "test_historical_docker_core_upgrade_and_restart"'
         in job
     )
     assert '"failure", "error", "skipped"' in job
@@ -504,10 +504,10 @@ def test_integration_requires_historical_linux_docker_core_rollback() -> None:
         encoding="utf-8"
     )
     assert 'os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"' in fixture
-    assert "enumerate((0, 1, 0))" in fixture
+    assert "enumerate((0, 1, 1))" in fixture
     assert '"--no-build", "--pull", "never"' in fixture or '"--no-build",\n' in fixture
     assert 'inspect["Image"] == images[index]' in fixture
-    assert "LINUX_HISTORICAL_DOCKER_CORE_ROLLBACK_PASS" in fixture
+    assert "LINUX_HISTORICAL_DOCKER_CORE_UPGRADE_RESTART_PASS" in fixture
 
 
 def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image() -> (
@@ -529,7 +529,7 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     )
     assert "SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS" in fixture
     assert fixture.index("exercise_fresh_bridge_topology(") < fixture.index(
-        "enumerate((0, 1, 0))"
+        "enumerate((0, 1, 1))"
     )
     native = (ROOT / "linux/tests/test_linux_fresh_owned_native.py").read_text(
         encoding="utf-8"
@@ -543,7 +543,7 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     assert 'if overlay and docker("image", "ls", "-q", tag):' in native
 
 
-def test_integration_requires_historical_windows_scheduler_rollback() -> None:
+def test_integration_requires_forward_windows_scheduler_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  windows-scheduler-rollback:\n", 1)[1].split("  macos-gate:", 1)[
         0
@@ -554,7 +554,7 @@ def test_integration_requires_historical_windows_scheduler_rollback() -> None:
     assert "tests/test_windows_v27_scheduler_core_rollback.py" in job
     assert 'if ($sid.EndsWith("-500"))' in job
     assert "tests/test_windows_v27_scheduler_hosted_identity.py" in job
-    assert "actual rollback NOT EXECUTED" in job
+    assert "actual upgrade NOT EXECUTED" in job
     assert "Separate ordinary-user native evidence required for release." in job
     assert '$cases[0].GetAttribute("name") -ne $case' in job
     assert 'SelectSingleNode("failure|error|skipped")' in job
@@ -581,7 +581,7 @@ def test_integration_requires_historical_windows_scheduler_rollback() -> None:
     ).read_text(encoding="utf-8")
     assert 'os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"' in fixture
     assert (
-        "for index, release in enumerate((baseline, candidate, baseline)):" in fixture
+        "for index, release in enumerate((baseline, candidate, candidate)):" in fixture
     )
     assert 'scheduler.uninstall(manifest)["registered"] is False' in fixture
     assert "GetInstances(0)" in fixture and "InstanceGuid" in fixture

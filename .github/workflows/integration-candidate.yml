@@ -21,7 +21,7 @@ jobs:
     uses: ./.github/workflows/container.yml
 
   linux-systemd-rollback:
-    name: Linux historical Bridge systemd rollback
+    name: Linux forward Bridge systemd upgrade and restart
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -66,14 +66,14 @@ jobs:
           fi
           printf 'XDG_RUNTIME_DIR=%s\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
 
-      - name: Historical installed Bridge upgrade and rollback under systemd
+      - name: Installed Bridge forward upgrade and restart under systemd
         shell: bash
         run: |
           set -euo pipefail
           unset DBUS_SESSION_BUS_ADDRESS
           linux/agent_bridge/.venv/bin/python -I -B deployment/native/check_linux_upgrade.py --systemd --online
 
-      - name: Historical installed Bridge upgrade and rollback using shipped persistent template
+      - name: Installed Bridge forward upgrade and restart using shipped persistent template
         shell: bash
         run: |
           set -euo pipefail
@@ -101,7 +101,7 @@ jobs:
           PY
 
   linux-docker-rollback:
-    name: Linux historical Docker Core rollback
+    name: Linux forward Docker Core upgrade and restart
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -157,7 +157,7 @@ jobs:
           import xml.etree.ElementTree as ET
           cases = list(ET.parse(sys.argv[1]).iter("testcase"))
           assert len(cases) == 1
-          assert cases[0].get("name") == "test_historical_docker_core_upgrade_and_rollback"
+          assert cases[0].get("name") == "test_historical_docker_core_upgrade_and_restart"
           assert all(cases[0].find(k) is None for k in ("failure", "error", "skipped"))
           PY
 
@@ -170,7 +170,7 @@ jobs:
     uses: ./.github/workflows/windows-agent.yml
 
   windows-scheduler-rollback:
-    name: Windows Scheduler environment and rollback gate
+    name: Windows Scheduler environment and upgrade gate
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -203,12 +203,12 @@ jobs:
             throw "Runner SID cannot be verified"
           }
           $file = "tests/test_windows_v27_scheduler_core_rollback.py"
-          $case = "test_historical_file_only_core_scheduler_upgrade_and_rollback"
-          $coverage = "Historical Windows Scheduler rollback executed"
+          $case = "test_historical_file_only_core_scheduler_upgrade_and_restart"
+          $coverage = "Forward Windows Scheduler upgrade and restart executed"
           if ($sid.EndsWith("-500")) {
             $file = "tests/test_windows_v27_scheduler_hosted_identity.py"
             $case = "test_hosted_builtin_admin_refuses_private_owner"
-            $coverage = "Hosted built-in Administrator ACL refusal only; actual rollback NOT EXECUTED. Separate ordinary-user native evidence required for release."
+            $coverage = "Hosted built-in Administrator ACL refusal only; actual upgrade NOT EXECUTED. Separate ordinary-user native evidence required for release."
           }
           .venv/Scripts/python.exe -B -m pytest -q -rs -o addopts='' "${file}::${case}" "--junitxml=$report"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

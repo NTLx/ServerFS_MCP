@@ -1,4 +1,4 @@
-"""Run historical installed Bridge rollback as processes or systemd units."""
+"""Run forward installed Bridge upgrade and current-version restart acceptance."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-BASELINE = "fd1019498b281cdeb8c5805242f1a71222f5eebd"
+BASELINE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:linux/agent_bridge"
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -56,7 +56,7 @@ def main() -> None:
         archive = scratch / "baseline.tar"
         with archive.open("xb") as output:
             subprocess.run(
-                ["git", "-C", str(REPO), "archive", BASELINE, "agent_bridge"],
+                ["git", "-C", str(REPO), "archive", "--prefix=agent_bridge/", BASELINE],
                 stdout=output, check=True, timeout=60,
             )
         with tarfile.open(archive) as bundle:
@@ -66,12 +66,12 @@ def main() -> None:
             raise RuntimeError("historical Bridge archive is incomplete")
         env["SERVERFS_LINUX_BASELINE_BRIDGE_SOURCE"] = str(baseline)
         if args.persistent_systemd:
-            case = "test_actual_release_persistent_systemd_upgrade_rollback"
+            case = "test_actual_release_persistent_systemd_upgrade_restart"
         elif args.systemd:
-            case = "test_actual_release_systemd_upgrade_rollback"
+            case = "test_actual_release_systemd_upgrade_restart"
         else:
             case = "test_actual_release_packaging"
-        report = scratch / "rollback.xml"
+        report = scratch / "upgrade.xml"
         subprocess.run(
             [
                 str(python), "-m", "pytest", "-q", "-rs", "-o", "addopts=",
@@ -90,14 +90,14 @@ def main() -> None:
                 cases[0].find(outcome) is not None for outcome in ("failure", "error", "skipped")
             )
         ):
-            raise RuntimeError("required historical rollback test did not execute successfully")
+            raise RuntimeError("required forward upgrade test did not execute successfully")
     if args.persistent_systemd:
         mode = "PERSISTENT_SYSTEMD"
     elif args.systemd:
         mode = "SYSTEMD"
     else:
         mode = "PROCESS"
-    print(f"LINUX_{mode}_ROLLBACK_PASS baseline={BASELINE}", flush=True)
+    print(f"LINUX_{mode}_UPGRADE_RESTART_PASS baseline={BASELINE}", flush=True)
 
 
 if __name__ == "__main__":

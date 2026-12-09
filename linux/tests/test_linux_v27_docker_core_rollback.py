@@ -23,14 +23,14 @@ from test_linux_v0250_http_e2e import _http_status, _port, _tool
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "fd1019498b281cdeb8c5805242f1a71222f5eebd"
+BASELINE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:linux"
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or os.environ.get("SERVERFS_LINUX_DOCKER_ROLLBACK") != "1",
-    reason="explicit hosted Linux historical Docker Core rollback required",
+    reason="explicit hosted Linux forward Docker Core upgrade required",
 )
 
 
-def test_historical_docker_core_upgrade_and_rollback(tmp_path: Path) -> None:
+def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     assert os.getuid() != 0
@@ -221,7 +221,7 @@ def test_historical_docker_core_upgrade_and_rollback(tmp_path: Path) -> None:
             assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
             print(f"SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS", flush=True)
 
-        for step, index in enumerate((0, 1, 0)):
+        for step, index in enumerate((0, 1, 1)):
             config = json.loads(compose(index, "config", "--format", "json"))
             core = config["services"]["serverfs-mcp"]
             assert core["environment"]["SERVERFS_AGENT_BRIDGE_ENABLED"] == "false"
@@ -297,4 +297,4 @@ def test_historical_docker_core_upgrade_and_rollback(tmp_path: Path) -> None:
             if run([*daemon, "image", "ls", "-q", tag]):
                 run([*daemon, "image", "rm", tag])
             assert not run([*daemon, "image", "ls", "-q", tag])
-    print("LINUX_HISTORICAL_DOCKER_CORE_ROLLBACK_PASS", flush=True)
+    print("LINUX_HISTORICAL_DOCKER_CORE_UPGRADE_RESTART_PASS", flush=True)
