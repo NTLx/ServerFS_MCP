@@ -265,7 +265,7 @@ Use distinct Tunnel resources for separate Connectors. Verify the external regis
 
 Use the same instance identity and ownership selector for each command. To restart a Connector, stop and start only that Connector, then check unrelated PIDs and establish a fresh authenticated MCP session. There is no guarantee of old SSE session replay. The native stop guard refuses to stop a Core/owned pair while its Connectors remain active.
 
-To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and rollback path. Staging is create-only and not an in-place upgrade or credential-rotation command.
+To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and same-version recovery evidence. Cross-version downgrade is not supported; failed upgrades must remain fail-closed. Staging is create-only and not an in-place upgrade or credential-rotation command.
 
 ## Acceptance
 

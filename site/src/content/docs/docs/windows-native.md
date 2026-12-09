@@ -33,6 +33,6 @@ The initial helpers support bearer authentication and explicit per-runtime/ACP `
 
 Check task registration and actual running state, anonymous denial, authorized MCP initialize, workdir access and any opted-in capabilities. Verify public reachability separately. Use exact component, instance and Connector IDs for start, stop, restart and uninstall.
 
-Stop ingress before its Core; retire the Bridge only when all dependent Cores and active tasks are accounted for. Uninstall removes the verified task, not private data. Failed provisioning attempts retain evidence; do not rerun over partial state. Existing installations require an explicit migration/rollback plan.
+Stop ingress before its Core; retire the Bridge only when all dependent Cores and active tasks are accounted for. Uninstall removes the verified task, not private data. Failed provisioning attempts retain evidence; do not rerun over partial state. Existing installations require an explicit migration and failure-recovery plan. v0.28.0 supports forward upgrades from the immediately preceding stable release; cross-version downgrade is not supported.
 
 Managed lifecycle, native provider and public ingress acceptance limits are recorded in the [v0.28.0 checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).

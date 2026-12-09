@@ -33,6 +33,6 @@ ServerFS 支持 Windows 11 x64、本地 NTFS 与匹配的预构建 Rust/ABI3 nat
 
 检查 task 注册与实际运行状态、匿名拒绝、认证后的 MCP initialize、Workdir 访问及显式启用的能力；另行验证公网可达。启动、停止、重启及卸载均使用精确组件、实例和 Connector ID。
 
-先停入口，再停对应 Core；退役 Bridge 前确认所有依赖 Core 和活跃任务。uninstall 仅移除已验证的 task，不删除私有数据。配置失败保留诊断证据，不得在部分状态上盲目重试。已有部署应采用明确的迁移或回滚方案。
+先停入口，再停对应 Core；退役 Bridge 前确认所有依赖 Core 和活跃任务。uninstall 仅移除已验证的 task，不删除私有数据。配置失败保留诊断证据，不得在部分状态上盲目重试。已有部署应采用明确的迁移与失败恢复方案。v0.28.0 仅支持从紧邻的上一稳定版本向前升级，不支持跨版本降级。
 
 Managed 生命周期、原生 Provider 和公网入口的验收限制见 [v0.28.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md)。

@@ -33,4 +33,4 @@ ServerFS 支持 Apple Silicon、原生 arm64、macOS 27.x 与本地 APFS，遵�
 
 检查匿名请求拒绝、认证后 MCP initialize、安全的 Workdir 访问及显式开启的 Agent/Repo Ops 能力。Job 注册成功不能证明公网可达。按精确身份操作 Connector，确认无关组件未停止，并在重启后建立新会话。
 
-先停 Connector，再停相应 Core 或 owned pair。Shared Core 不管理 Bridge owner。命名 staging 命令用于新建实例，已有部署应制定明确的迁移或回滚方案。Managed 生命周期的发布验收及限制见 [v0.28.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md)。
+先停 Connector，再停相应 Core 或 owned pair。Shared Core 不管理 Bridge owner。命名 staging 命令用于新建实例，已有部署应制定明确的迁移与同版本恢复方案；不支持跨版本降级。Managed 生命周期的发布验收及限制见 [v0.28.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md)。

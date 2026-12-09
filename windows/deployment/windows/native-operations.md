@@ -228,9 +228,9 @@ Confirm unrelated Core/Bridge/Connector identity remains unchanged, then establi
 
 The installer and configuration helpers are create-only. They leave one-shot `runtime-install-attempt` and `private-config-attempt` records; failed attempts retain evidence and may have partial private state. Do not blindly rerun, overwrite, re-ACL or remove that state. Plan explicit recovery or migration with preserved versions, configuration and state; no automatic in-place rollback or credential rotation is provided.
 
-### Migration and rollback
+### Migration and failed-upgrade handling
 
-Before any cutover, verify the intended rollback target using its actual artifacts, Scheduler ownership, manifests, configuration, grants and retained state. Stage v0.27.0 with distinct instance IDs, endpoints, credentials and disjoint writable roots while preserving the existing installation. Never create a dummy task, modify a wheel or bypass Scheduler ownership checks to force a rollback. The named Bridge guard distinguishes verified Scheduler not-found from ambiguous queries and refuses active or unverifiable conflicting owners. A fresh-instance acceptance test is not proof of same-state rollback; stop migration if the intended recovery path is unproven.
+Before cutover, verify the immediately preceding stable release source/artifacts, Scheduler ownership, manifests, configuration, grants and retained state. v0.28.0 support is forward-only: fresh installation and upgrade from the immediately preceding stable release. Do not stage v0.27.0 as a downgrade target after v0.28.0 state has been written, and do not run older binaries against newer state. On failed upgrade, preserve private state and evidence, keep affected tasks disabled/offline, and use only a verified same-version recovery path when one exists; otherwise stop and escalate rather than reverse-selecting an older wheel. Never create a dummy task, modify a wheel or bypass Scheduler ownership checks. The named Bridge guard distinguishes verified Scheduler not-found from ambiguous queries and refuses active or unverifiable conflicting owners. A fresh-instance acceptance test is not proof of same-instance recovery; stop migration if the required recovery path is unproven.
 
 ## 7. Advanced: manual configuration and private layout
 
@@ -269,4 +269,4 @@ Only selected components exist; bindings are not needed in file-only mode. The p
 
 ## Acceptance
 
-Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for measured acceptance and rollback limitations.
+Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for historical baseline evidence and the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for current acceptance and forward-only support limits.
