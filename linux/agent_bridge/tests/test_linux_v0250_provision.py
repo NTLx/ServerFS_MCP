@@ -1737,7 +1737,8 @@ def _exercise_actual_release_systemd_upgrade_restart(tmp_path, monkeypatch, *, p
     assert final_fields.get("LoadState") == "not-found"
     assert final_fields.get("ActiveState") == "inactive"
     assert not socket_path.exists()
-    assert current.resolve() == first
+    # Forward-only acceptance leaves the successfully selected candidate active.
+    assert current.resolve() == second
     assert binding_path.read_bytes() == binding_bytes
     assert (root / "config.json").read_bytes() == config_bytes
     print(f"systemd release acceptance cleaned: bridge_id={bridge_id} unit={unit}")
