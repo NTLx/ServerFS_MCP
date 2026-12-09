@@ -111,10 +111,18 @@ def test_owned_start_uses_restart_port_only_when_requested(tmp_path, monkeypatch
 
     monkeypatch.setattr(lifecycle, "_assert_available_port", check_port)
     lifecycle.start_owned_bridge(
-        _id(), tmp_path / "operator.toml", 19283, home=tmp_path, _restart_port=restart_port,
+        _id(),
+        tmp_path / "operator.toml",
+        19283,
+        home=tmp_path,
+        _restart_port=restart_port,
     )
     lifecycle.start_owned_core(
-        _id(), tmp_path / "operator.toml", 19283, home=tmp_path, _restart_port=restart_port,
+        _id(),
+        tmp_path / "operator.toml",
+        19283,
+        home=tmp_path,
+        _restart_port=restart_port,
     )
     assert probes == [restart_port, restart_port]
 

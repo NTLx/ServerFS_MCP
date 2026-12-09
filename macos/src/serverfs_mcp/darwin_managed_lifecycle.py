@@ -303,9 +303,14 @@ def _restart_owned_core_only(
         try:
             clients = (
                 load_owned_v2_clients(
-                    identity, config, home=home, _core_update=True,
+                    identity,
+                    config,
+                    home=home,
+                    _core_update=True,
                     expected_policy=(candidate.workdirs, candidate.settings),
-                ) if protocol == "v2" else None
+                )
+                if protocol == "v2"
+                else None
             )
             if protocol == "v1":
                 from .managed_activation import owner_generation_revision
@@ -472,21 +477,25 @@ def restart_managed_pair(
             raise ActivationError("managed Core loaded revision differs")
         # The publisher authenticated these old binding rows against its
         # retained grants, independently of the edited TOML.
-        clients = {
-            row["alias"]: OwnedV2ScopedClient(
-                resources.socket_path,
-                bridge_id=identity.instance_id,
-                core_id=identity.instance_id,
-                key_id=row["key_id"],
-                secret=bytes.fromhex(row["secret_hex"]),
-                workdir_alias=row["alias"],
-                policy_revision=row["policy_revision"],
-                managed_generation=binding["generation"],
-                agent_enabled=False,
-                repo_ops_enabled=False,
-            )
-            for row in binding["workdirs"]
-        } if protocol == "v2" else None
+        clients = (
+            {
+                row["alias"]: OwnedV2ScopedClient(
+                    resources.socket_path,
+                    bridge_id=identity.instance_id,
+                    core_id=identity.instance_id,
+                    key_id=row["key_id"],
+                    secret=bytes.fromhex(row["secret_hex"]),
+                    workdir_alias=row["alias"],
+                    policy_revision=row["policy_revision"],
+                    managed_generation=binding["generation"],
+                    agent_enabled=False,
+                    repo_ops_enabled=False,
+                )
+                for row in binding["workdirs"]
+            }
+            if protocol == "v2"
+            else None
+        )
         owner_pid = owned._bridge_ready(identity, resources.socket_path, clients=clients)
         if capture() != initial or read_record(root) != old_core:
             raise ActivationError("managed pair changed before stop")
@@ -675,8 +684,11 @@ def _require_managed_owned_v1_app(identity, *, home):
     try:
         manager = runtime._manager_path(identity, home)
         result = subprocess.run(
-            [str(manager), "info"], capture_output=True, text=True,
-            timeout=30, check=True,
+            [str(manager), "info"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
         )
         info = json.loads(result.stdout)
         if (
@@ -691,7 +703,11 @@ def _require_managed_owned_v1_app(identity, *, home):
 
 
 def coordinate_legacy_owned_publication(
-    identity: InstanceIdentity, *, home: Path | None, verified_old_scope, generation,
+    identity: InstanceIdentity,
+    *,
+    home: Path | None,
+    verified_old_scope,
+    generation,
     publish_selector=False,
 ) -> dict:
     """Internal local migration runner with both new packages available.
@@ -756,7 +772,8 @@ def coordinate_legacy_owned_publication(
 
         request = (
             render_request_from_config(*load_native_config(Path(manifest["core"]["config"])))
-            if v1 else None
+            if v1
+            else None
         )
         args = dict(
             bridge_id=bridge_id,
@@ -777,8 +794,9 @@ def coordinate_legacy_owned_publication(
         raw = _read(bridge_home, "bridge.json", 0o600)
         config = BridgeConfig.from_document(raw)
         methods = (
-            set() if v1 else
-            {method for grant in candidate.grants.grants for method in grant.methods}
+            set()
+            if v1
+            else {method for grant in candidate.grants.grants for method in grant.methods}
         )
         if (
             os.path.lexists(bridge_home / "legacy-v027-migration")
@@ -808,15 +826,20 @@ def coordinate_legacy_owned_publication(
 
         owned.stop_owned_bridge(identity, home=home)
         runtime.darwin_service._wait_process_exit(pid, description="previous legacy Owner")
-        expected = capture_stopped_legacy_darwin_attachments(
-            bridge_id, mode="owned", home=home
-        )
-        if tuple(
-            replace(item, registrations=tuple(
-                row for row in item.registrations if row[0] != "agent-bridge"
-            ))
-            for item in expected
-        ) != before or capture() != candidate:
+        expected = capture_stopped_legacy_darwin_attachments(bridge_id, mode="owned", home=home)
+        if (
+            tuple(
+                replace(
+                    item,
+                    registrations=tuple(
+                        row for row in item.registrations if row[0] != "agent-bridge"
+                    ),
+                )
+                for item in expected
+            )
+            != before
+            or capture() != candidate
+        ):
             raise ActivationError("legacy attachment changed during stop")
 
         def verify_owner_stopped():
@@ -842,8 +865,12 @@ def coordinate_legacy_owned_publication(
         verify_inhibited()
         if v1:
             publish_blocked_legacy_v1(
-                bridge_id, bridge_home, request, generation=generation,
-                expected=candidate, verify_inhibited=verify_inhibited,
+                bridge_id,
+                bridge_home,
+                request,
+                generation=generation,
+                expected=candidate,
+                verify_inhibited=verify_inhibited,
             )
         else:
             stage_legacy_darwin_migration(bridge_home, **args)
@@ -852,14 +879,23 @@ def coordinate_legacy_owned_publication(
             )
         verify_inhibited()
         stage_blocked_legacy_owned_core(
-            identity, expected[0], core_plan, generation=generation, home=home,
+            identity,
+            expected[0],
+            core_plan,
+            generation=generation,
+            home=home,
             verify_inhibited=verify_inhibited,
         )
         verify_inhibited()
         if publish_selector:
             publish_blocked_legacy_owned_core(
-                identity, expected[0], core_plan, generation=generation, home=home,
-                write=write, verify_owner_stopped=verify_owner_stopped,
+                identity,
+                expected[0],
+                core_plan,
+                generation=generation,
+                home=home,
+                write=write,
+                verify_owner_stopped=verify_owner_stopped,
             )
     return {"bridge_id": bridge_id, "generation": generation, "phase": "blocked"}
 

@@ -74,13 +74,16 @@ def verified_bridge_command(
                     or spec.get("origin_owner") != "independent-bridge"
                     or spec.get("environment_file") is not None
                     or spec.get("working_directory") != str(root / "data")
-                    or spec.get("arguments") != [
-                        "-B", "-m", "serverfs_mcp.darwin_owned_bridge_supervisor",
-                        "--instance", identity.instance_id,
+                    or spec.get("arguments")
+                    != [
+                        "-B",
+                        "-m",
+                        "serverfs_mcp.darwin_owned_bridge_supervisor",
+                        "--instance",
+                        identity.instance_id,
                     ]
-                    or owner.get("bridge_id") != (
-                        identity.instance_id if protocol == "v2" else None
-                    )
+                    or owner.get("bridge_id")
+                    != (identity.instance_id if protocol == "v2" else None)
                     or owner.get("protocol_mode", "v1") != protocol
                     # owned_protocol_marker already verifies the explicit selection.
                     or (protocol == "v2") != (spec.get("protocol_mode") == "v2")
@@ -141,9 +144,8 @@ def _verified_shared_owner_command(identity, document, *, home=None):
     spec = document["services"]["agent-bridge"]
     python = spec["bridge_python"]
     if (
-        set(document) != {
-            "schema_version", "owner", "instance_id", "bridge_mode", "bridge_id", "services"
-        }
+        set(document)
+        != {"schema_version", "owner", "instance_id", "bridge_mode", "bridge_id", "services"}
         or document["schema_version"] != 1
         or document["instance_id"] != identity.instance_id
         or document["bridge_mode"] != "shared"
@@ -154,9 +156,13 @@ def _verified_shared_owner_command(identity, document, *, home=None):
         or spec.get("origin_owner") != "independent-bridge"
         or spec.get("environment_file") is not None
         or spec.get("working_directory") != str(root / "data")
-        or spec.get("arguments") != [
-            "-B", "-m", "serverfs_mcp.darwin_owned_bridge_supervisor",
-            "--instance", identity.instance_id,
+        or spec.get("arguments")
+        != [
+            "-B",
+            "-m",
+            "serverfs_mcp.darwin_owned_bridge_supervisor",
+            "--instance",
+            identity.instance_id,
         ]
         or owner.get("bridge_id") != identity.instance_id
         or owner.get("protocol_mode") != "v2"
@@ -175,8 +181,13 @@ def _verified_shared_owner_command(identity, document, *, home=None):
         raise OwnedBridgeSupervisorError("managed Shared owner installation differs")
     managed_owner_gate(identity, home=home)()
     return (
-        python, "-B", "-m", "serverfs_agent_bridge.main",
-        "--config", str(resources.config_path), "--supervised",
+        python,
+        "-B",
+        "-m",
+        "serverfs_agent_bridge.main",
+        "--config",
+        str(resources.config_path),
+        "--supervised",
     )
 
 

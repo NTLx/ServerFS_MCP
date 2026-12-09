@@ -329,9 +329,12 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
         lambda _: root / "runtime" / "bridge.sock",
     )
     result = stage_named_owned_v2_config(
-        "managed-v2", home, _request(workdir),
+        "managed-v2",
+        home,
+        _request(workdir),
         [{"alias": "repo", "key_id": "owned-a", "secret_hex": "ab" * 32}],
-        allow_test_fake=True, managed_owned=True,
+        allow_test_fake=True,
+        managed_owned=True,
     )
     config = BridgeConfig.load(home / "bridge.json")
     generation = result["generation"]
@@ -347,13 +350,17 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
         owner_admission(config.state_dir, generation)
     assert not config.socket_path.exists()
     assert "ab" * 32 not in json.dumps(result)
+
     def no_reopen(*args, **kwargs):
         raise AssertionError("owner policy must be parsed from its captured document")
 
     monkeypatch.setattr(BridgeConfig, "load", no_reopen)
-    assert check_named_owned_config(
-        "managed-v2", home, _request(workdir), allow_test_fake=True
-    )["policy"] == "synced"
+    assert (
+        check_named_owned_config("managed-v2", home, _request(workdir), allow_test_fake=True)[
+            "policy"
+        ]
+        == "synced"
+    )
     config_path = home / "bridge.json"
     original_config = config_path.read_bytes()
     legacy = json.loads(original_config)
@@ -377,26 +384,49 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
 
     # Fixture-only applied record: planning must not be mistaken for a native stop proof.
     gate = config.state_dir / "activation.json"
-    gate.write_text(json.dumps({
-        "schema": 1, "phase": "applied",
-        "revision": generation_revision(generation), "transaction": generation,
-    }))
+    gate.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "phase": "applied",
+                "revision": generation_revision(generation),
+                "transaction": generation,
+            }
+        )
+    )
     from serverfs_agent_bridge.macos_owned_config import _binding_document
     from serverfs_agent_bridge.managed_owner_state import _create
 
     binding_path = home.parent.parent / "owned-bridge-v2-binding.json"
     _create(
-        binding_path.parent, binding_path.name,
-        _binding_document("managed-v2", home, json.loads(original_config), state), 0o600,
+        binding_path.parent,
+        binding_path.name,
+        _binding_document("managed-v2", home, json.loads(original_config), state),
+        0o600,
     )
-    paths = (config_path, grant_path, home / "owner-installation.json",
-             home / "owner-scope.json", gate, config.state_dir / "state.sqlite3", binding_path)
+    paths = (
+        config_path,
+        grant_path,
+        home / "owner-installation.json",
+        home / "owner-scope.json",
+        gate,
+        config.state_dir / "state.sqlite3",
+        binding_path,
+    )
     before = tuple(p.read_bytes() for p in paths)
     request = _request(workdir)
-    narrowed = {**request, "workdirs": [
-        {**request["workdirs"][0], "agent_mode": "disabled", "agent_runtimes": [],
-         "read_only": True, "repo_ops_enabled": False}
-    ]}
+    narrowed = {
+        **request,
+        "workdirs": [
+            {
+                **request["workdirs"][0],
+                "agent_mode": "disabled",
+                "agent_runtimes": [],
+                "read_only": True,
+                "repo_ops_enabled": False,
+            }
+        ],
+    }
     from serverfs_agent_bridge.lease_identity import alias_lease_id
     from serverfs_agent_bridge.leases import LeaseManager
     from serverfs_agent_bridge.recovery import ActiveGuardManager
@@ -417,8 +447,11 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
         with pytest.raises(ValueError, match="lease remains held"):
             preflight()
     guards.create(
-        lease_id=lease_id, task_id="fixture", runtime="codex",
-        workdir_alias="repo", correlation_id=None,
+        lease_id=lease_id,
+        task_id="fixture",
+        runtime="codex",
+        workdir_alias="repo",
+        correlation_id=None,
     )
     with pytest.raises(ValueError, match="recovery guard"):
         preflight()
@@ -437,9 +470,12 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
     other.mkdir()
     with pytest.raises(ValueError, match="scope expansion"):
         preflight_named_owner_update(
-            "managed-v2", home, request,
+            "managed-v2",
+            home,
+            request,
             {**narrowed, "workdirs": [{**narrowed["workdirs"][0], "host_path": str(other)}]},
-            generation="e" * 32, allow_test_fake=True,
+            generation="e" * 32,
+            allow_test_fake=True,
         )
     assert tuple(p.read_bytes() for p in paths) == before
 
@@ -454,8 +490,14 @@ def test_managed_owned_v2_stages_pinned_grants_and_blocked_ledger(tmp_path, monk
     )
     with pytest.raises(ValueError, match="execution quiescence"):
         publish_blocked_named_owner_update(
-            "managed-v2", home, request, narrowed, generation="f" * 32,
-            transaction="f" * 32, expected=expected, require_stopped=lambda: None,
+            "managed-v2",
+            home,
+            request,
+            narrowed,
+            generation="f" * 32,
+            transaction="f" * 32,
+            expected=expected,
+            require_stopped=lambda: None,
             allow_test_fake=True,
         )
     assert tuple(p.read_bytes() for p in paths) == before
@@ -497,7 +539,8 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
     if partial == "manager":
         request["runtimes"] = ["claude", "qoder"]
         request["workdirs"][0].update(
-            agent_mode="workspace-write", agent_runtimes=["claude", "qoder"],
+            agent_mode="workspace-write",
+            agent_runtimes=["claude", "qoder"],
         )
     elif partial == "runtime-list":
         request["runtimes"] = ["codex"]
@@ -515,43 +558,78 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
     if partial == "manager":
         methods.update({"task.submit", "task.get", "task.list", "runtime.list"})
     grant = CoreGrant(
-        identifier, "key-a", b"x" * 32, (("repo", digest),),
-        frozenset(methods), (("repo", pin),),
+        identifier,
+        "key-a",
+        b"x" * 32,
+        (("repo", digest),),
+        frozenset(methods),
+        (("repo", pin),),
     )
     state = stage_owner_state(home, owner_id=identifier, grants=(grant,), generation=old_generation)
     _create(home, "bridge.json", document, 0o600)
-    _create(home / "state", "core-grants.json", {
-        "schema_version": 3, "bridge_id": identifier, "generation": old_generation,
-        "grants": [{
-            "core_id": identifier, "key_id": grant.key_id,
-            "secret_hex": grant.secret.hex(), "methods": sorted(methods),
-            "workdirs": [{"alias": "repo", "policy_sha256": digest, "root_sha256": pin}],
-        }],
-    }, 0o600)
+    _create(
+        home / "state",
+        "core-grants.json",
+        {
+            "schema_version": 3,
+            "bridge_id": identifier,
+            "generation": old_generation,
+            "grants": [
+                {
+                    "core_id": identifier,
+                    "key_id": grant.key_id,
+                    "secret_hex": grant.secret.hex(),
+                    "methods": sorted(methods),
+                    "workdirs": [{"alias": "repo", "policy_sha256": digest, "root_sha256": pin}],
+                }
+            ],
+        },
+        0o600,
+    )
     binding_path = home.parent.parent / "owned-bridge-v2-binding.json"
     _create(
-        binding_path.parent, binding_path.name,
-        _binding_document(identifier, home, document, state), 0o600,
+        binding_path.parent,
+        binding_path.name,
+        _binding_document(identifier, home, document, state),
+        0o600,
     )
     TaskStore(config.state_dir)
     lease_id = alias_lease_id("repo")
     leases = LeaseManager(config.lock_dir, lease_ids=(lease_id,))
     guards = ActiveGuardManager(config.lock_dir)
     gate = config.state_dir / "activation.json"
-    gate.write_text(json.dumps({
-        "schema": 1, "phase": "applied", "revision": generation_revision(old_generation),
-        "transaction": old_generation,
-    }))
-    narrowed = {**request, "workdirs": [
-        {**request["workdirs"][0], "agent_mode": "disabled", "read_only": True,
-         "agent_runtimes": []}
-    ]}
+    gate.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "phase": "applied",
+                "revision": generation_revision(old_generation),
+                "transaction": old_generation,
+            }
+        )
+    )
+    narrowed = {
+        **request,
+        "workdirs": [
+            {
+                **request["workdirs"][0],
+                "agent_mode": "disabled",
+                "read_only": True,
+                "agent_runtimes": [],
+            }
+        ],
+    }
     expected = _capture_named_owner_update(
         identifier, home, request, narrowed, generation=generation
     )
-    paths = (home / "bridge.json", home / "owner-installation.json",
-             home / "owner-scope.json", config.state_dir / "core-grants.json",
-             config.state_dir / "state.sqlite3", binding_path)
+    paths = (
+        home / "bridge.json",
+        home / "owner-installation.json",
+        home / "owner-scope.json",
+        config.state_dir / "core-grants.json",
+        config.state_dir / "state.sqlite3",
+        binding_path,
+    )
     before = tuple(p.read_bytes() for p in paths)
     if partial == "runtime-list":
         with pytest.raises(ValueError, match="execution quiescence"):
@@ -569,7 +647,9 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
         assert receipt["aliases"] == ["repo"]
         transaction = receipt["generation"]
         envelope = {
-            "request": request_next, "receipt": receipt, "transaction": transaction,
+            "request": request_next,
+            "receipt": receipt,
+            "transaction": transaction,
             "core_revision": generation_revision(transaction),
         }
         with _blocked_manager(config.state_dir, transaction):
@@ -578,9 +658,14 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
             assert tuple(p.read_bytes() for p in paths) == before
             with _blocked_manager(binding_path.parent, transaction):
                 with pytest.raises(ValueError, match="receipt changed"):
-                    publish_manager_update(identifier, home, {
-                        **envelope, "receipt": {**receipt, "revision": "f" * 64},
-                    })
+                    publish_manager_update(
+                        identifier,
+                        home,
+                        {
+                            **envelope,
+                            "receipt": {**receipt, "revision": "f" * 64},
+                        },
+                    )
                 config.socket_path.parent.mkdir(mode=0o700)
                 config.socket_path.touch()
                 try:
@@ -590,7 +675,8 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
                     config.socket_path.unlink()
                 assert tuple(p.read_bytes() for p in paths) == before
                 assert publish_manager_update(identifier, home, envelope) == {
-                    "generation": transaction, "aliases": ["repo"],
+                    "generation": transaction,
+                    "aliases": ["repo"],
                 }
                 updated_binding = json.loads(binding_path.read_bytes())
                 assert updated_binding["generation"] == transaction
@@ -627,8 +713,12 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
         checks.append(True)
 
     def publish(**overrides):
-        kwargs = dict(generation=generation, transaction=generation,
-                      expected=expected, require_stopped=stopped)
+        kwargs = dict(
+            generation=generation,
+            transaction=generation,
+            expected=expected,
+            require_stopped=stopped,
+        )
         return publish_blocked_named_owner_update(
             identifier, home, request, narrowed, **{**kwargs, **overrides}
         )
@@ -639,8 +729,13 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
         with leases.acquire_exclusive(lease_id):
             with pytest.raises(ValueError, match="lease remains held"):
                 publish()
-        guards.create(lease_id=lease_id, task_id="fixture", runtime="codex",
-                      workdir_alias="repo", correlation_id=None)
+        guards.create(
+            lease_id=lease_id,
+            task_id="fixture",
+            runtime="codex",
+            workdir_alias="repo",
+            correlation_id=None,
+        )
         with pytest.raises(ValueError, match="recovery guard"):
             publish()
         for item in (config.lock_dir / "active").iterdir():
@@ -679,7 +774,9 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
         assert observed.prepared_scope == ()
         assert json.loads(paths[3].read_bytes())["grants"] == []
         assert json.loads(binding_path.read_bytes()) == {
-            **json.loads(before[-1]), "generation": generation, "workdirs": [],
+            **json.loads(before[-1]),
+            "generation": generation,
+            "workdirs": [],
         }
         assert json.loads(paths[0].read_bytes())["managed_generation"] == generation
         assert paths[1].read_bytes() == before[1]

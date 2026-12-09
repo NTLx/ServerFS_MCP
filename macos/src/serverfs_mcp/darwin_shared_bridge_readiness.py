@@ -62,14 +62,11 @@ async def probe_shared_v2_bridge(
         if client._socket_path != path:
             return False
         if probe_token is not None and (
-            not isinstance(probe_token, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", probe_token)
+            not isinstance(probe_token, str) or not re.fullmatch(r"[0-9a-f]{64}", probe_token)
         ):
             return False
         async with asyncio.timeout(float(timeout_seconds)):
-            ping_params = (
-                {"managed_probe_token": probe_token} if probe_token is not None else {}
-            )
+            ping_params = {"managed_probe_token": probe_token} if probe_token is not None else {}
             if await client.call("bridge.ping", ping_params) != {"status": "ok"}:
                 return False
             if require_task_list:

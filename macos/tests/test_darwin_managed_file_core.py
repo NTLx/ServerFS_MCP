@@ -52,7 +52,13 @@ def test_file_only_migration_retains_connector_authority(tmp_path, monkeypatch, 
     old_config.chmod(0o600)
     identity = InstanceIdentity("legacy-dual")
     runtime.stage_file_only_instance(
-        identity, old_config, env, 18781, "example.test", template, home=home,
+        identity,
+        old_config,
+        env,
+        18781,
+        "example.test",
+        template,
+        home=home,
         connector_ids={"cloudflare": ["blue"], "openai": ["green"]},
     )
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
@@ -68,24 +74,26 @@ def test_file_only_migration_retains_connector_authority(tmp_path, monkeypatch, 
     monkeypatch.setattr(runtime, "_manager", manager)
     monkeypatch.setattr(runtime.darwin_service, "_launchd_job_present", lambda _: False)
     monkeypatch.setattr(runtime.darwin_service, "_launchd_job_pid", lambda _: None)
-    monkeypatch.setattr(
-        runtime.darwin_service, "_loopback_port_available", lambda *a, **kw: True
-    )
+    monkeypatch.setattr(runtime.darwin_service, "_loopback_port_available", lambda *a, **kw: True)
     binary, control, bearer, tunnel_id = _openai_inputs(home)
     token = private / "cloudflare.token"
     token.write_text("synthetic-private-token")
     token.chmod(0o600)
-    runtime.stage_cloudflare_connector(
-        identity, binary, token, home=home, connector_id="blue"
-    )
+    runtime.stage_cloudflare_connector(identity, binary, token, home=home, connector_id="blue")
     runtime.stage_openai_http_connector(
         identity, binary, tunnel_id, control, bearer, home=home, connector_id="green"
     )
     root = instance_service_home(identity, home=home)
     app = root / APP_NAME
     snapshots = {
-        path: path.read_bytes() for path in (
-            old_config, env, token, binary, control, bearer,
+        path: path.read_bytes()
+        for path in (
+            old_config,
+            env,
+            token,
+            binary,
+            control,
+            bearer,
             root / "http-origin-environment.json",
             *(p for p in app.rglob("*") if p.is_file()),
         )
@@ -115,9 +123,7 @@ def test_file_only_migration_retains_connector_authority(tmp_path, monkeypatch, 
         new = json.loads(manifest.read_bytes())
         assert new["core"]["policy_mode"] == "managed-file-only"
         for key in ("cloudflare.blue", "tunnel.green"):
-            assert new["services"][key] == {
-                **old["services"][key], "working_directory": str(root)
-            }
+            assert new["services"][key] == {**old["services"][key], "working_directory": str(root)}
         runtime.load_managed_file_policy(identity, target, 18781, home=home)
         with pytest.raises(ValueError, match="migration requires completion"):
             runtime.require_legacy_file_unfenced(root)

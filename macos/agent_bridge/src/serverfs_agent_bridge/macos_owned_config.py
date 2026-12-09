@@ -160,9 +160,7 @@ def stage_named_owned_config(
     if socket.parent.exists() or socket.parent.is_symlink():
         raise BridgeError("SOCKET_PATH_IN_USE", "named Bridge socket namespace is occupied")
     document = _config_document(identifier, bridge_home, request, allow_test_fake=allow_test_fake)
-    if type(managed_owned) is not bool or (
-        managed_owned and os.path.lexists(bridge_home)
-    ):
+    if type(managed_owned) is not bool or (managed_owned and os.path.lexists(bridge_home)):
         raise ValueError("managed v1 requires a new private Bridge home")
     generation = secrets.token_hex(16) if managed_owned else None
     if generation is not None:
@@ -530,16 +528,19 @@ def _binding_document(
         "bridge_config_path": str(bridge_home / "bridge.json"),
         "socket_path": document["socket_path"],
         "generation": state.prepared_generation,
-        "workdirs": sorted([
-            {
-                "alias": grant.workdirs[0][0],
-                "path": str(config.policies.get(grant.workdirs[0][0]).host_path),
-                "key_id": grant.key_id,
-                "secret_hex": grant.secret.hex(),
-                "policy_revision": grant.workdirs[0][1],
-            }
-            for grant in state.prepared_grants
-        ], key=lambda row: row["alias"]),
+        "workdirs": sorted(
+            [
+                {
+                    "alias": grant.workdirs[0][0],
+                    "path": str(config.policies.get(grant.workdirs[0][0]).host_path),
+                    "key_id": grant.key_id,
+                    "secret_hex": grant.secret.hex(),
+                    "policy_revision": grant.workdirs[0][1],
+                }
+                for grant in state.prepared_grants
+            ],
+            key=lambda row: row["alias"],
+        ),
     }
 
 
@@ -548,7 +549,8 @@ def _check_binding(identifier: str, bridge_home: Path, document: dict, state: Ow
 
     binding = _read(bridge_home.parent.parent, "owned-bridge-v2-binding.json", 0o600)
     if {
-        **binding, "workdirs": sorted(binding["workdirs"], key=lambda row: row["alias"])
+        **binding,
+        "workdirs": sorted(binding["workdirs"], key=lambda row: row["alias"]),
     } != _binding_document(identifier, bridge_home, document, state):
         raise ValueError("Core binding differs from prepared owner credentials")
     return binding
@@ -598,15 +600,12 @@ def _capture_named_owner_update(
     from .store import TaskStore
     from .sync_config import _merge_derived_policy, _policy_matches
 
-    check_named_owned_config(
-        identifier, bridge_home, old_request, allow_test_fake=allow_test_fake
-    )
+    check_named_owned_config(identifier, bridge_home, old_request, allow_test_fake=allow_test_fake)
     old = _read(bridge_home, "bridge.json", 0o600)
     config = BridgeConfig.from_document(old)
     state = read_owner_state(bridge_home, owner_id=identifier)
-    if (
-        config.managed_generation != state.prepared_generation
-        or (old_request is not None and not _policy_matches(old, old_request))
+    if config.managed_generation != state.prepared_generation or (
+        old_request is not None and not _policy_matches(old, old_request)
     ):
         raise ValueError("managed owner generation or policy differs")
     with _directory(config.state_dir) as parent:
@@ -650,9 +649,7 @@ def _capture_named_owner_update(
                 raise ValueError("owner scope expansion exceeds installed task authority")
             if policy.repo_ops_enabled and "repo.inspect" not in credential.methods:
                 raise ValueError("owner scope expansion exceeds installed repository authority")
-        if policy.repo_ops_enabled and policy.repo_actions != (
-            prior.repo_actions if prior else ()
-        ):
+        if policy.repo_ops_enabled and policy.repo_actions != (prior.repo_actions if prior else ()):
             raise ValueError("owner repository action changes require separate verification")
     plan = plan_owned_alias_transition(
         owner_id=identifier,
@@ -663,7 +660,7 @@ def _capture_named_owner_update(
         candidate_policies=tuple(next_config.policies._by_alias.values()),
     )
     prepared = prepare_owner_state(state, plan=plan, generation=generation)
-    with (nullcontext() if leases_held else _hold_existing_leases(bridge_home, state)):
+    with nullcontext() if leases_held else _hold_existing_leases(bridge_home, state):
         if TaskStore.inspect_managed_transition_blockers(
             config.state_dir, core_id=identifier, rebound_aliases=plan.rebound_aliases
         ):
@@ -685,13 +682,22 @@ def _capture_named_owner_update(
 
 
 def preflight_named_owner_update(
-    identifier: str, bridge_home: Path, old_request: dict, candidate_request: dict, *,
-    generation: str, allow_test_fake: bool = False,
+    identifier: str,
+    bridge_home: Path,
+    old_request: dict,
+    candidate_request: dict,
+    *,
+    generation: str,
+    allow_test_fake: bool = False,
 ):
     """Read-only candidate preparation, with no service authority."""
     return _capture_named_owner_update(
-        identifier, bridge_home, old_request, candidate_request,
-        generation=generation, allow_test_fake=allow_test_fake,
+        identifier,
+        bridge_home,
+        old_request,
+        candidate_request,
+        generation=generation,
+        allow_test_fake=allow_test_fake,
     ).prepared
 
 
@@ -710,9 +716,16 @@ def _require_publishable_owner(expected: OwnerUpdateCandidate) -> None:
 
 
 def publish_blocked_named_owner_update(
-    identifier: str, bridge_home: Path, old_request: dict | None, candidate_request: dict, *,
-    generation: str, transaction: str, expected: OwnerUpdateCandidate,
-    require_stopped, allow_test_fake: bool = False,
+    identifier: str,
+    bridge_home: Path,
+    old_request: dict | None,
+    candidate_request: dict,
+    *,
+    generation: str,
+    transaction: str,
+    expected: OwnerUpdateCandidate,
+    require_stopped,
+    allow_test_fake: bool = False,
 ):
     """Publish Bridge-owned records only under the verified local stop fence.
 
@@ -740,22 +753,34 @@ def publish_blocked_named_owner_update(
     fenced()
     with _hold_existing_leases(bridge_home, expected.previous):
         captured = _capture_named_owner_update(
-            identifier, bridge_home, old_request, candidate_request,
-            generation=generation, allow_test_fake=allow_test_fake,
-            blocked_transaction=transaction, leases_held=True,
+            identifier,
+            bridge_home,
+            old_request,
+            candidate_request,
+            generation=generation,
+            allow_test_fake=allow_test_fake,
+            blocked_transaction=transaction,
+            leases_held=True,
         )
         if captured != expected:
             raise ValueError("owner update preflight changed")
         prepared = captured.prepared
         grants = {
-            "schema_version": 3, "bridge_id": identifier, "generation": generation,
+            "schema_version": 3,
+            "bridge_id": identifier,
+            "generation": generation,
             "grants": [
                 {
-                    "core_id": g.core_id, "key_id": g.key_id,
-                    "secret_hex": g.secret.hex(), "methods": sorted(g.methods),
+                    "core_id": g.core_id,
+                    "key_id": g.key_id,
+                    "secret_hex": g.secret.hex(),
+                    "methods": sorted(g.methods),
                     "workdirs": [
-                        {"alias": alias, "policy_sha256": digest,
-                         "root_sha256": dict(g.root_pins)[alias]}
+                        {
+                            "alias": alias,
+                            "policy_sha256": digest,
+                            "root_sha256": dict(g.root_pins)[alias],
+                        }
                         for alias, digest in g.workdirs
                     ],
                 }
@@ -764,20 +789,28 @@ def publish_blocked_named_owner_update(
         }
         config = BridgeConfig.from_document(captured.candidate_config)
         verify_prepared_grants(
-            prepared, generation=generation,
+            prepared,
+            generation=generation,
             grants=_parse_grants(grants, identifier, config.policies),
         )
         fenced()
         observed = publish_prepared_ledger(
-            bridge_home, previous=captured.previous, plan=captured.plan,
-            generation=generation, transaction=transaction,
+            bridge_home,
+            previous=captured.previous,
+            plan=captured.plan,
+            generation=generation,
+            transaction=transaction,
         )
         binding = _binding_document(identifier, bridge_home, captured.candidate_config, prepared)
         for directory, name, old, new in (
             (bridge_home, "bridge.json", captured.old_config, captured.candidate_config),
             (state_dir, "core-grants.json", captured.old_grants, grants),
-            (bridge_home.parent.parent, "owned-bridge-v2-binding.json",
-             captured.old_binding, binding),
+            (
+                bridge_home.parent.parent,
+                "owned-bridge-v2-binding.json",
+                captured.old_binding,
+                binding,
+            ),
         ):
             fenced()
             replace_private_record(directory, name, previous=old, document=new)
@@ -795,8 +828,12 @@ def publish_blocked_named_owner_update(
 
 
 def _installed_owner_update(
-    identifier: str, bridge_home: Path, request: dict, *,
-    allow_test_fake: bool = False, blocked_transaction: str | None = None,
+    identifier: str,
+    bridge_home: Path,
+    request: dict,
+    *,
+    allow_test_fake: bool = False,
+    blocked_transaction: str | None = None,
 ) -> tuple[OwnerUpdateCandidate, dict]:
     """Use identical captured inputs for preflight and stopped publication."""
     from .managed_owner_gate import generation_revision
@@ -810,14 +847,18 @@ def _installed_owner_update(
         return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
     generation = hashlib.sha256(
-        b"serverfs-darwin-owner-generation-v1\0"
-        + bytes.fromhex(old_generation) + encode(request)
+        b"serverfs-darwin-owner-generation-v1\0" + bytes.fromhex(old_generation) + encode(request)
     ).hexdigest()[:32]
 
     def capture(*, leases_held=False):
         result = _capture_named_owner_update(
-            identifier, bridge_home, None, request, generation=generation,
-            allow_test_fake=allow_test_fake, leases_held=leases_held,
+            identifier,
+            bridge_home,
+            None,
+            request,
+            generation=generation,
+            allow_test_fake=allow_test_fake,
+            leases_held=leases_held,
             blocked_transaction=blocked_transaction,
         )
         if result.old_config != document:
@@ -833,24 +874,29 @@ def _installed_owner_update(
             raise ValueError("installed owner credential unavailable")
         revision = hmac.new(
             credentials[0].secret,
-            b"serverfs-darwin-owner-update-v1\0" + encode({
-                "configuration": expected.old_config,
-                "grants": expected.old_grants,
-                "binding": expected.old_binding,
-                "candidate": expected.candidate_config,
-                "retained": [
-                    [entry.alias, entry.policy_revision, entry.root_digest]
-                    for entry in expected.previous.retained_scope
-                ],
-                "credentials": [
-                    {
-                        "key_id": grant.key_id, "secret_hex": grant.secret.hex(),
-                        "methods": sorted(grant.methods), "workdirs": grant.workdirs,
-                        "root_pins": grant.root_pins,
-                    }
-                    for grant in credentials
-                ],
-            }),
+            b"serverfs-darwin-owner-update-v1\0"
+            + encode(
+                {
+                    "configuration": expected.old_config,
+                    "grants": expected.old_grants,
+                    "binding": expected.old_binding,
+                    "candidate": expected.candidate_config,
+                    "retained": [
+                        [entry.alias, entry.policy_revision, entry.root_digest]
+                        for entry in expected.previous.retained_scope
+                    ],
+                    "credentials": [
+                        {
+                            "key_id": grant.key_id,
+                            "secret_hex": grant.secret.hex(),
+                            "methods": sorted(grant.methods),
+                            "workdirs": grant.workdirs,
+                            "root_pins": grant.root_pins,
+                        }
+                        for grant in credentials
+                    ],
+                }
+            ),
             hashlib.sha256,
         ).hexdigest()
     return expected, {
@@ -872,10 +918,16 @@ def prepare_installed_owner_update(
         from .macos_managed_v1 import prepare_v1_update
 
         return prepare_v1_update(
-            identifier, bridge_home, request, allow_test_fake=allow_test_fake,
+            identifier,
+            bridge_home,
+            request,
+            allow_test_fake=allow_test_fake,
         )
     expected, receipt = _installed_owner_update(
-        identifier, bridge_home, request, allow_test_fake=allow_test_fake,
+        identifier,
+        bridge_home,
+        request,
+        allow_test_fake=allow_test_fake,
     )
     _require_publishable_owner(expected)
     return receipt
@@ -905,25 +957,39 @@ def publish_manager_update(identifier: str, bridge_home: Path, envelope: dict) -
                 raise ValueError("stopped owner socket remains present")
 
         return publish_v1_update(
-            identifier, bridge_home, envelope, require_stopped=stopped_v1,
+            identifier,
+            bridge_home,
+            envelope,
+            require_stopped=stopped_v1,
         )
     expected, observed = _installed_owner_update(
-        identifier, bridge_home, request, blocked_transaction=transaction,
+        identifier,
+        bridge_home,
+        request,
+        blocked_transaction=transaction,
     )
     if observed != receipt or not observed["aliases"]:
         raise ValueError("owner update receipt changed or scope is empty")
 
     def stopped():
         require_blocked_record(
-            bridge_home.parent.parent, revision=envelope["core_revision"], transaction=transaction,
+            bridge_home.parent.parent,
+            revision=envelope["core_revision"],
+            transaction=transaction,
         )
         socket = Path(expected.old_config["socket_path"])
         if socket.exists() or socket.is_symlink():
             raise ValueError("stopped owner socket remains present")
 
     prepared = publish_blocked_named_owner_update(
-        identifier, bridge_home, None, request, generation=observed["generation"],
-        transaction=transaction, expected=expected, require_stopped=stopped,
+        identifier,
+        bridge_home,
+        None,
+        request,
+        generation=observed["generation"],
+        transaction=transaction,
+        expected=expected,
+        require_stopped=stopped,
     )
     return {
         "generation": prepared.prepared_generation,
@@ -937,7 +1003,11 @@ def check_initial_managed_owner(identifier: str, bridge_home: Path, request: dic
 
 
 def check_managed_attachment(
-    identifier: str, bridge_home: Path, request: dict, *, staged: bool = False,
+    identifier: str,
+    bridge_home: Path,
+    request: dict,
+    *,
+    staged: bool = False,
 ) -> dict:
     """Verify exact private grants and binding without granting startup authority."""
     from .managed_owner_gate import _directory, generation_revision, owner_admission
@@ -959,10 +1029,13 @@ def check_managed_attachment(
     if (
         state.prepared_generation != generation
         or not state.prepared_grants
-        or (staged and (
-            state.credentials != state.prepared_grants
-            or state.retained_scope != state.prepared_scope
-        ))
+        or (
+            staged
+            and (
+                state.credentials != state.prepared_grants
+                or state.retained_scope != state.prepared_scope
+            )
+        )
     ):
         raise ValueError("owner installation or prepared scope differs")
     binding = _check_binding(identifier, bridge_home, document, state)
@@ -1008,10 +1081,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-staged", action="store_true")
     parser.add_argument("--check-attached", action="store_true")
     args = parser.parse_args(argv)
-    if sum((
-        args.prepare_update, args.publish_update, args.check,
-        args.check_staged, args.check_attached, args.managed_owned, args.managed_owned_v1
-    )) > 1:
+    if (
+        sum(
+            (
+                args.prepare_update,
+                args.publish_update,
+                args.check,
+                args.check_staged,
+                args.check_attached,
+                args.managed_owned,
+                args.managed_owned_v1,
+            )
+        )
+        > 1
+    ):
         parser.error("select one owned configuration operation")
     if sys.platform != "darwin":
         print("named Bridge requires macOS", file=sys.stderr)
@@ -1040,14 +1123,20 @@ def main(argv: list[str] | None = None) -> int:
             if set(request) == {"policy", "grant_materials"}:
                 raise ValueError("managed v1 staging cannot accept signing credentials")
             result = stage_named_owned_config(
-                args.instance, args.bridge_home, request, managed_owned=True,
+                args.instance,
+                args.bridge_home,
+                request,
+                managed_owned=True,
             )
         elif set(request) == {"policy", "grant_materials"}:
             policy = request["policy"]
             if not isinstance(policy, dict) or not isinstance(request["grant_materials"], list):
                 raise BridgeError("BRIDGE_CONFIG_INVALID", "owned v2 staging request is invalid")
             result = stage_named_owned_v2_config(
-                args.instance, args.bridge_home, policy, request["grant_materials"],
+                args.instance,
+                args.bridge_home,
+                policy,
+                request["grant_materials"],
                 managed_owned=args.managed_owned,
             )
         else:

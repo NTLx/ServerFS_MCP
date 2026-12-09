@@ -223,7 +223,7 @@ try:
             "-B",
             "-c",
             "import sys; from pathlib import Path; "
-        "from serverfs_mcp import darwin_instance_runtime as r; "
+            "from serverfs_mcp import darwin_instance_runtime as r; "
             "from serverfs_mcp.instance_identity import InstanceIdentity; "
             "i=InstanceIdentity(sys.argv[1]); "
             "r.stage_cloudflare_connector(i, Path(sys.argv[2]), Path(sys.argv[3])); "

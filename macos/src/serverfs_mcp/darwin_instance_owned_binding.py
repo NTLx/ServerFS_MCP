@@ -60,16 +60,21 @@ def managed_owned_binding_snapshot(root: Path, manifest: dict, resources) -> dic
     bridge = _read_private_json(resources.config_path, max_bytes=1_048_576)
     owner_root = resources.config_path.parent
     installation = _read_private_json(
-        owner_root / "owner-installation.json", max_bytes=1_048_576, mode=0o400,
+        owner_root / "owner-installation.json",
+        max_bytes=1_048_576,
+        mode=0o400,
     )
     ledger = _read_private_json(owner_root / "owner-scope.json", max_bytes=1_048_576)
     generation = bridge.get("managed_generation")
     if (
         bridge.get("protocol_mode", "v1") != "v1"
         or bridge.get("bridge_id") is not None
-        or installation != {
-            "schema_version": 1, "owner_id": manifest["instance_id"],
-            "protocol_mode": "v1", "bridge_mode": "owned",
+        or installation
+        != {
+            "schema_version": 1,
+            "owner_id": manifest["instance_id"],
+            "protocol_mode": "v1",
+            "bridge_mode": "owned",
         }
         or not isinstance(generation, str)
         or not re.fullmatch(r"[0-9a-f]{32}", generation)
@@ -97,13 +102,13 @@ class ManagedV1Admission:
         if (
             core.transaction != self.core_transaction
             or owner.transaction != self.owner_transaction
-            or (owner.phase == "authorized" and (
-                core.phase != "authorized" or core.transaction != owner.transaction
-            ))
+            or (
+                owner.phase == "authorized"
+                and (core.phase != "authorized" or core.transaction != owner.transaction)
+            )
             or require_activation(self.core_root, self.revision) != core
-            or require_activation(
-                self.owner_state, owner_generation_revision(self.generation)
-            ) != owner
+            or require_activation(self.owner_state, owner_generation_revision(self.generation))
+            != owner
         ):
             raise DarwinOwnedBindingError("managed v1 admission changed")
 
@@ -176,8 +181,15 @@ def resolve_owned_v1_startup(
         raise DarwinOwnedBindingError("owned v1 protocol selection differs") from exc
     if (
         (managed and protocol != "v1")
-        or (not managed and (marker is not None or "policy_mode" in core
-            or "agent_protocol" in core or os.path.lexists(root / "activation.json")))
+        or (
+            not managed
+            and (
+                marker is not None
+                or "policy_mode" in core
+                or "agent_protocol" in core
+                or os.path.lexists(root / "activation.json")
+            )
+        )
         or (staged and not managed)
     ):
         raise DarwinOwnedBindingError("owned v1 protocol or activation marker differs")
@@ -286,7 +298,6 @@ def resolve_owned_v1_startup(
     # Optional Connector entries are not arbitrary executable permissions:
     # validate their pinned argv, private credentials and Core port binding.
     from .darwin_instance_runtime import (
-        DarwinInstanceRuntimeError,
         _verify_cloudflare_spec,
         _verify_openai_spec,
     )
@@ -342,24 +353,33 @@ def resolve_owned_v1_startup(
             if staged:
                 core_gate = read_record(root)
                 owner_gate = read_record(resources.state_dir)
-                if (
-                    core_gate != ActivationRecord("blocked", revision, generation)
-                    or owner_gate != ActivationRecord("blocked", owner_revision, generation)
-                ):
+                if core_gate != ActivationRecord(
+                    "blocked", revision, generation
+                ) or owner_gate != ActivationRecord("blocked", owner_revision, generation):
                     raise ValueError("managed v1 initial state differs")
             else:
                 core_gate = require_activation(root, revision)
                 owner_gate = require_activation(resources.state_dir, owner_revision)
                 admission = ManagedV1Admission(
-                    root, resources.state_dir, revision, generation,
-                    core_gate.transaction, owner_gate.transaction,
+                    root,
+                    resources.state_dir,
+                    revision,
+                    generation,
+                    core_gate.transaction,
+                    owner_gate.transaction,
                 )
                 admission.check()
         check_owned_bridge_policy(
-            identity, resolved_config, bridge_python, home=home,
+            identity,
+            resolved_config,
+            bridge_python,
+            home=home,
             default_bridge_config=default_bridge_config,
-            **({"staged_generation" if staged else "attached_generation": generation}
-               if managed else {}),
+            **(
+                {"staged_generation" if staged else "attached_generation": generation}
+                if managed
+                else {}
+            ),
         )
         if managed and (
             _read_private_json(manifest_path, max_bytes=1_048_576) != document
@@ -386,8 +406,7 @@ def resolve_owned_v1_startup(
         )
         frames = traceback.extract_tb(exc.__traceback__)
         location = (
-            f"{Path(frames[-1].filename).name}:{frames[-1].lineno}"
-            if frames else "unknown:0"
+            f"{Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else "unknown:0"
         )
         reason = f" ({detail.group(1)} at {detail.group(2)})" if detail else ""
         if overlap:

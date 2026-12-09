@@ -114,12 +114,17 @@ def test_agent_enabled_readiness_respects_probe_rpc_scope(tmp_path):
             pytest.fail("readiness probe dispatched a Bridge RPC")
 
     workdir = Workdir(
-        "fixture", tmp_path.resolve(), None, read_only=False,
-        agent_mode="workspace-write", agent_runtimes=frozenset({"claude"}),
+        "fixture",
+        tmp_path.resolve(),
+        None,
+        read_only=False,
+        agent_mode="workspace-write",
+        agent_runtimes=frozenset({"claude"}),
     )
     registry = WorkdirRegistry([workdir])
     settings = Settings(
-        http_api_key=KEY, http_allowed_hosts=("127.0.0.1:*",),
+        http_api_key=KEY,
+        http_allowed_hosts=("127.0.0.1:*",),
         agent_bridge_enabled=True,
     )
     server = create_server(settings, registry, agent_client=ForbiddenBridge(), managed_shared=True)

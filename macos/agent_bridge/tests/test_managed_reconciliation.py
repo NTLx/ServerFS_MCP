@@ -249,6 +249,7 @@ def test_terminal_unsettled_session_blocks_until_existing_cas_proof(tmp_path):
     assert not reopened.managed_transition_blockers(core_id="alpha", rebound_aliases=())
     assert reopened.get_task("agt_first").final_response == "done"
 
+
 def test_read_only_preflight_never_repairs_or_initializes_state(tmp_path):
     import os
     import sqlite3
@@ -273,7 +274,9 @@ def test_read_only_preflight_never_repairs_or_initializes_state(tmp_path):
     )
     child = subprocess.Popen(
         [sys.executable, "-c", command, str(store.db_path)],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
     )
     try:
         assert child.stdout.readline().strip() == "ready"
@@ -305,15 +308,12 @@ def test_read_only_preflight_never_repairs_or_initializes_state(tmp_path):
     assert db.read_bytes() == b""
 
 
-
 def test_owned_v1_preflight_refuses_alias_only_history(tmp_path):
     state = tmp_path.resolve() / "state"
     store = TaskStore(state)
     create(store, "agt_legacy", core=None, identity=None, legacy_key="legacy-key")
     inspect = TaskStore.inspect_owned_v1_transition_blockers
-    assert inspect(state, changed_aliases=("repo",)) == {
-        "nonterminal-task", "unbound-history"
-    }
+    assert inspect(state, changed_aliases=("repo",)) == {"nonterminal-task", "unbound-history"}
     store.transition_task("agt_legacy", TaskStatus.INTERRUPTED)
     before = store.db_path.read_bytes()
     assert not inspect(state, changed_aliases=())
@@ -328,9 +328,9 @@ def test_owned_v1_preflight_does_not_adopt_signed_history(tmp_path):
     store = TaskStore(state)
     create(store, "agt_signed")
     store.transition_task("agt_signed", TaskStatus.INTERRUPTED)
-    assert TaskStore.inspect_owned_v1_transition_blockers(
-        state, changed_aliases=()
-    ) == {"signed-history-in-v1"}
+    assert TaskStore.inspect_owned_v1_transition_blockers(state, changed_aliases=()) == {
+        "signed-history-in-v1"
+    }
 
 
 @pytest.mark.parametrize("aliases", [("repo", "repo"), ("../repo",), ["repo"], (1,)])

@@ -358,8 +358,10 @@ def check_owned_bridge_policy(
     if staged_generation is not None and attached_generation is not None:
         raise DarwinOwnedPolicyError("choose one managed attachment phase")
     flag = (
-        "--check-staged" if staged_generation is not None
-        else "--check-attached" if attached_generation is not None
+        "--check-staged"
+        if staged_generation is not None
+        else "--check-attached"
+        if attached_generation is not None
         else "--check"
     )
     resources = named_owned_bridge_resources(identity, home=home)

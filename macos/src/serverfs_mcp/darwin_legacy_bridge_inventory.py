@@ -61,12 +61,17 @@ def _offline(identity, manifest, home, *, owner_running=False):
             component, component
         )
         status = runtime._manager(identity, "status", key, home=home)
-        if status not in {
-            "not-registered",
-            "not-found",
-        } or runtime.darwin_service._launchd_job_present(
-            identity.macos_label(component, connector_id or None)
-        ) is not False:
+        if (
+            status
+            not in {
+                "not-registered",
+                "not-found",
+            }
+            or runtime.darwin_service._launchd_job_present(
+                identity.macos_label(component, connector_id or None)
+            )
+            is not False
+        ):
             raise ValueError
         statuses.append((key, status))
     # An unregistered launchd job can still leave a process listening.
@@ -78,8 +83,9 @@ def _offline(identity, manifest, home, *, owner_running=False):
     return tuple(statuses)
 
 
-def _discover(bridge_id, mode, home, owner_home, resources, *, publication=None,
-              shared_publication=None):
+def _discover(
+    bridge_id, mode, home, owner_home, resources, *, publication=None, shared_publication=None
+):
     peers = runtime._read_collision_manifests(
         owner_home.parents[2], bridge_id, allow_candidate=True
     )
@@ -114,7 +120,8 @@ def _discover(bridge_id, mode, home, owner_home, resources, *, publication=None,
         # Legacy v1 has no signed binding. Only the exact named Owned
         # manifest may select this route; a peer cannot claim its endpoint.
         v1 = (
-            mode == "owned" and core_id == bridge_id
+            mode == "owned"
+            and core_id == bridge_id
             and document.get("services", {}).get("agent-bridge", {}).get("protocol_mode")
             in (None, "v1")
         )
@@ -125,7 +132,8 @@ def _discover(bridge_id, mode, home, owner_home, resources, *, publication=None,
             or matches != ([] if v1 else [name])
             or (mode == "owned") != (core_id == bridge_id)
             or (
-                publication is None and shared_publication is None
+                publication is None
+                and shared_publication is None
                 and (
                     set(document["core"]) != {"config", "sha256", "port", "hostname"}
                     or any(
@@ -138,9 +146,10 @@ def _discover(bridge_id, mode, home, owner_home, resources, *, publication=None,
                 publication is not None
                 and (mode != "owned" or core_id != bridge_id or document != publication)
             )
-            or (shared_publication is not None and (
-                mode != "shared" or document != shared_publication.get(core_id)
-            ))
+            or (
+                shared_publication is not None
+                and (mode != "shared" or document != shared_publication.get(core_id))
+            )
         ):
             raise ValueError
         if v1:
@@ -194,19 +203,23 @@ def _capture_legacy_darwin_attachments(bridge_id, *, mode, home, owner_running=F
                 config = Path(document["core"]["config"])
                 port = document["core"]["port"]
                 if mode == "owned":
-                    if (
-                        document["services"]["http-origin"]["executable"]
-                        != str(Path(sys.executable).absolute())
-                        or owned_protocol_marker(identity, home=home)
-                        != ("v1" if name is None else "v2", document)
+                    if document["services"]["http-origin"]["executable"] != str(
+                        Path(sys.executable).absolute()
+                    ) or owned_protocol_marker(identity, home=home) != (
+                        "v1" if name is None else "v2",
+                        document,
                     ):
                         raise ValueError
                     # A conflicting private target cannot be reconciled by
                     # stopping the old Owner. Refuse before native stop, and
                     # retain the same check in stopped inventory captures.
-                    if os.path.lexists(root / "serverfs.toml") and hashlib.sha256(
-                        _capture_private_file(root, "serverfs.toml").raw
-                    ).hexdigest() != document["core"]["sha256"]:
+                    if (
+                        os.path.lexists(root / "serverfs.toml")
+                        and hashlib.sha256(
+                            _capture_private_file(root, "serverfs.toml").raw
+                        ).hexdigest()
+                        != document["core"]["sha256"]
+                    ):
                         raise ValueError
                     if name is None:
                         from .darwin_instance_owned_binding import resolve_owned_v1_startup
@@ -217,7 +230,8 @@ def _capture_legacy_darwin_attachments(bridge_id, *, mode, home, owner_running=F
                         if socket != str(resources.socket_path) or admission is not None:
                             raise ValueError
                         aliases = {
-                            item.alias for item in load_native_config(config)[0]
+                            item.alias
+                            for item in load_native_config(config)[0]
                             if item.agent_mode != "disabled" or item.policy.repo_ops_enabled
                         }
                     else:
@@ -300,39 +314,55 @@ def require_legacy_darwin_attachments_inhibited(
         owner_home = instance_service_home(owner, home=home)
         resources = named_owned_bridge_resources(owner, home=home)
         previous = {entry.core_id: entry for entry in expected}
-        if len(previous) != len(expected) or (
-            _publication is not None and (mode != "owned" or len(expected) != 1)
-        ) or (_shared_publication is not None and (
-            mode != "shared" or _publication is not None
-            or set(_shared_publication) != set(previous)
-        )):
+        if (
+            len(previous) != len(expected)
+            or (_publication is not None and (mode != "owned" or len(expected) != 1))
+            or (
+                _shared_publication is not None
+                and (
+                    mode != "shared"
+                    or _publication is not None
+                    or set(_shared_publication) != set(previous)
+                )
+            )
+        ):
             raise ValueError
 
         def check():
             found = set()
             owner_identity = _root_chain(resources.config_path.parent)
             for core_id, root, manifest, document, _, _, raw in _discover(
-                bridge_id, mode, home, owner_home, resources, publication=_publication,
+                bridge_id,
+                mode,
+                home,
+                owner_home,
+                resources,
+                publication=_publication,
                 shared_publication=_shared_publication,
             ):
                 entry = previous[core_id]
                 old = json.loads(entry.manifest.raw)
-                selected = (_shared_publication[core_id] if _shared_publication is not None
-                            else _publication)
+                selected = (
+                    _shared_publication[core_id]
+                    if _shared_publication is not None
+                    else _publication
+                )
                 if (
                     core_id in found
                     or (raw is None) != (entry.binding is None)
-                    or (raw is not None and (
-                        raw.get("bridge_id") != bridge_id
-                        or raw.get("bridge_config_path") != str(resources.config_path)
-                        or raw.get("socket_path") != str(resources.socket_path)
-                    ))
+                    or (
+                        raw is not None
+                        and (
+                            raw.get("bridge_id") != bridge_id
+                            or raw.get("bridge_config_path") != str(resources.config_path)
+                            or raw.get("socket_path") != str(resources.socket_path)
+                        )
+                    )
                     or (
                         manifest != entry.manifest
                         if selected is None or selected == old
-                        else manifest.raw != json.dumps(
-                            selected, sort_keys=True, separators=(",", ":")
-                        ).encode()
+                        else manifest.raw
+                        != json.dumps(selected, sort_keys=True, separators=(",", ":")).encode()
                     )
                     or owner_identity != entry.owner_identity
                     or _snapshot(root, "http-origin-environment.json")[0] != entry.environment
