@@ -124,6 +124,8 @@ def _send(child, message):
 
 
 def _manager(directory, generation):
+    if not _PYTHON.is_file():
+        pytest.skip("integration fixture requires the macOS Core dev venv")
     child = subprocess.Popen(
         [
             str(_PYTHON),
