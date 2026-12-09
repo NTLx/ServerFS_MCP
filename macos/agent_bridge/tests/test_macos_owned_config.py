@@ -548,6 +548,11 @@ def test_nonexecuting_owner_blocked_publication(tmp_path, monkeypatch, partial):
     old_generation, generation = "a" * 32, "b" * 32
     document = _config_document(identifier, home, request, allow_test_fake=False)
     document.update(protocol_mode="v2", bridge_id=identifier, managed_generation=old_generation)
+    if partial == "runtime-list":
+        codex_home = root / "codex-home"
+        codex_home.mkdir(mode=0o700)
+        codex_settings = document.setdefault("codex", {})
+        codex_settings["codex_home"] = str(codex_home)
     config = BridgeConfig.from_document(document)
     policy = config.policies.get("repo")
     digest = core_workdir_policy_digest(policy)
