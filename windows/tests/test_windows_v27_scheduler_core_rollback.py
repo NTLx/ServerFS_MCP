@@ -38,7 +38,7 @@ from serverfs_mcp.windows_v25.tasks import Scheduler
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "win32" or os.environ.get("SERVERFS_WINDOWS_SCHEDULER_ROLLBACK") != "1",
-    reason="explicit isolated Windows Scheduler rollback opt-in required",
+    reason="explicit isolated Windows Scheduler upgrade acceptance opt-in required",
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,7 +189,7 @@ async def _mcp_read(port: int, token: str) -> None:
             read = await client.call_tool(
                 "read_text_file", {"workdir": "Fixture", "path": "marker.txt"}
             )
-            assert not read.is_error and read.structured_content["content"] == "rollback-proof"
+            assert not read.is_error and read.structured_content["content"] == "upgrade-proof"
 
 
 def _protected_tasks(excluded: str = "") -> dict[str, tuple[str, str, tuple]]:
@@ -332,11 +332,11 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
     assert not root.exists() and not root.is_symlink()
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    (workspace / "marker.txt").write_text("rollback-proof", encoding="utf-8")
+    (workspace / "marker.txt").write_text("upgrade-proof", encoding="utf-8")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    hostname = "core.rollback.fixture"
+    hostname = "core.upgrade.fixture"
     token = secrets.token_hex(32)
     config = root / "core.toml"
     auth = root / "auth.env"
