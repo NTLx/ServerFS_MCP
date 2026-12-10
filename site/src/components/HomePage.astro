@@ -24,7 +24,7 @@ const copy = {
     heroEyebrow: 'SECURE MCP FOR LINUX · WINDOWS · MACOS WORKDIRS',
     headline: ['Give AI access.', 'Keep the boundary explicit.'],
     lede:
-      'Expose explicitly configured workdirs, read-only by default. Choose a file-only, owned or shared Core before provisioning. Add independent OpenAI or Cloudflare Connectors where supported; use guarded writes and separately authorized optional capabilities.',
+      'Expose explicitly configured workdirs, read-only by default. Provision once, edit the managed policy and restart the selected instance. Choose file-only, Owned or Shared before installation; add independently authorized capabilities only where supported.',
     getStarted: 'Get started',
     viewSource: 'View source',
     guaranteesShort: ['No generic shell', 'Scoped workdirs', 'Guarded writes', 'MIT licensed'],
@@ -95,8 +95,8 @@ const copy = {
           ['Remote by design', 'Linux HTTP uses explicit exposure, independent authentication and optional provider overlays; the external reverse proxy remains operator-managed.'],
         ],
         commands: [
-          'cd linux',
-          'docker compose -p serverfs-blue --env-file /absolute/private/blue.env -f compose.yml -f compose.http.yml -f deployment/linux/compose.publish-http.yml -f deployment/linux/compose.bridge-disabled.yml config --quiet',
+          'serverfs instance config-path --instance blue',
+          'serverfs instance status --instance blue',
         ],
         href: 'docs/getting-started/',
         cta: 'Linux deployment guide',
@@ -106,7 +106,7 @@ const copy = {
         name: 'macOS',
         kicker: 'APPLE-NATIVE USER DEPLOYMENT',
         title: 'Darwin-native semantics, owned by the current user.',
-        body: 'Apple Silicon, native arm64, macOS 27 and local APFS. Signed SMAppService jobs manage named file-only/owned instances and Connectors. Shared Core uses an independently provisioned owner with 1–16 authorized Agent workdirs; no Shared Repo Ops or Connector staging. New Owned instances may opt into signed v2.',
+        body: 'Apple Silicon, native arm64, macOS 27 and local APFS. Signed SMAppService jobs manage named file-only/owned instances and Connectors. Shared Core uses an independently provisioned owner with 1–16 authorized workdirs; no Shared Repo Ops or Connector staging. Managed Shared has fixed discovery/readiness scope. New Owned instances may opt into signed v2.',
         path: [
           ['01', 'LIFECYCLE', 'SMAppService', 'Current-user persistence · no LaunchDaemon'],
           ['02', 'TRANSPORT', 'Native stdio / HTTP', 'Named HTTP Core or local stdio'],
@@ -192,7 +192,7 @@ const copy = {
     quickTitleLine1: 'One controlled service.',
     quickTitleLine2: 'Your machine. Your policy.',
     quickBody:
-      'Run this configuration check from the v0.27.0 linux/ platform root for a new file-only HTTP Core. Choose the required Bridge mode before provisioning; native named staging is create-only. Add supported ingress only when needed.',
+      'After provisioning a managed instance with verified v0.28.0 artifacts, locate its authoritative TOML, edit only the intended policy, validate, restart and verify that instance. Follow the platform guide for initial installation and separate ingress or owner operations.',
     readDeployment: 'Read the deployment guide',
     finalTitleLine1: 'Make your server legible to AI.',
     finalTitleLine2: 'Keep the boundary explicit.',
@@ -221,7 +221,7 @@ const copy = {
     heroEyebrow: '面向 Linux · Windows · macOS Workdir 的安全 MCP',
     headline: ['让 AI 访问服务器。', '让边界始终明确。'],
     lede:
-      '只开放显式配置的 Workdir，默认只读。部署前选择纯文件、owned 或 shared Core；在支持的模式下按需增加独立 OpenAI 或 Cloudflare Connector。写入受控，可选能力独立授权。',
+      '只开放显式配置的 Workdir，默认只读。一次安装，后续修改 managed 策略并重启指定实例。部署前选择纯文件、Owned 或 Shared，按实际支持范围独立授权可选能力。',
     getStarted: '快速开始',
     viewSource: '查看源码',
     guaranteesShort: ['无通用 Shell', '限定 Workdir', '受控写入', 'MIT 许可'],
@@ -292,8 +292,8 @@ const copy = {
           ['天然面向远程服务', 'Linux HTTP 使用显式发布、独立认证和可选 Provider overlay；外部反向代理由运维者管理。'],
         ],
         commands: [
-          'cd linux',
-          'docker compose -p serverfs-blue --env-file /absolute/private/blue.env -f compose.yml -f compose.http.yml -f deployment/linux/compose.publish-http.yml -f deployment/linux/compose.bridge-disabled.yml config --quiet',
+          'serverfs instance config-path --instance blue',
+          'serverfs instance status --instance blue',
         ],
         href: 'docs/getting-started/',
         cta: 'Linux 部署指南',
@@ -303,7 +303,7 @@ const copy = {
         name: 'macOS',
         kicker: 'APPLE 原生用户级部署',
         title: '使用原生 Darwin 语义，由当前用户管理。',
-        body: 'Apple Silicon、原生 arm64、macOS 27 和本地 APFS。签名 SMAppService jobs 管理命名纯文件/owned 实例和 Connector。Shared Core 需要独立配置的 owner，支持 1–16 个授权 Agent Workdir，不支持 Shared Repo Ops 或 Connector staging。新建 Owned 实例可显式选择签名 v2。',
+        body: 'Apple Silicon、原生 arm64、macOS 27 和本地 APFS。签名 SMAppService jobs 管理命名纯文件/owned 实例和 Connector。Shared Core 需要独立配置的 owner，支持 1–16 个授权 Workdir，不支持 Shared Repo Ops 或 Connector staging。Managed Shared 仅有固定发现与就绪范围；新建 Owned 实例可显式选择签名 v2。',
         path: [
           ['01', '生命周期', 'SMAppService', '当前用户持久化 · 无 LaunchDaemon'],
           ['02', '传输', '原生 stdio / HTTP', '命名 HTTP Core 或本地 stdio'],
@@ -388,7 +388,7 @@ const copy = {
     quickTitleLine1: '一个受控服务。',
     quickTitleLine2: '你的机器，你的策略。',
     quickBody:
-      '在 v0.27.0 的 linux/ 平台根目录执行此例，校验新建纯文件 HTTP Core 配置。部署前选定所需 Bridge 模式；原生命名 staging 为 create-only。仅按需添加受支持的入口。',
+      '使用经过验证的 v0.28.0 产物完成 managed 实例安装后，定位权威 TOML，修改指定策略，再校验、重启并验收该实例。初始安装、独立入口与 owner 操作遵循平台手册。',
     readDeployment: '阅读部署指南',
     finalTitleLine1: '让 AI 理解你的服务器。',
     finalTitleLine2: '让边界始终清晰。',
@@ -849,14 +849,12 @@ const canonicalUrl = isZh
             <span>{c.quickStartBar}</span>
             <span></span>
           </div>
-          <pre><code><span class="prompt">$</span> docker compose -p serverfs-blue \
-  --env-file /absolute/private/blue.env \
-  -f compose.yml -f compose.http.yml \
-  -f deployment/linux/compose.publish-http.yml \
-  -f deployment/linux/compose.bridge-disabled.yml \
-  config --quiet
+          <pre><code><span class="prompt">$</span> serverfs instance config-path --instance blue
+<span class="prompt">$</span> serverfs instance validate --instance blue
+<span class="prompt">$</span> serverfs instance restart --instance blue
+<span class="prompt">$</span> serverfs instance status --instance blue
 
-<span class="success">{isZh ? '预期：配置校验成功（不是在线验收）' : 'Expected: valid configuration (not live acceptance)'}</span></code></pre>
+<span class="success">{isZh ? '重启后验证实际 MCP 授权与可用性' : 'Verify live MCP authorization and readiness'}</span></code></pre>
         </div>
 
         <div class="quickstart-copy" data-reveal-item>

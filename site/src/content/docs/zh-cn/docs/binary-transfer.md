@@ -9,10 +9,10 @@ description: 启用有界整文件下载和受保护上传。
 
 | 平台 | 配置 |
 | --- | --- |
-| Linux | `SERVERFS_BINARY_TRANSFER_ENABLED=true` 或 `WORKDIR_XX_BINARY_TRANSFER_ENABLED=true` |
+| Linux managed | 在 `[defaults]` 或逐 `[[workdirs]]` 设置 `binary_transfer_enabled = true` |
 | macOS / Windows | 原生 TOML 的 `[defaults]` 中设置 `binary_transfer_enabled = true`（作用于该 Core 全部 Workdir） |
 
-二进制传输本身不需要 Bridge。仍执行普通 Workdir 授权：只读目录可以下载，上传需要可写目录。所有 Workdir 都未开启时，不注册两个二进制工具。
+按[配置](../configuration/)流程应用 managed 策略。显式非 managed Linux Compose 使用其 env 槽位设置，不混用策略来源。二进制传输本身不需要 Bridge。仍执行普通 Workdir 授权：只读目录可以下载，上传需要可写目录。所有 Workdir 都未开启时，不注册两个二进制工具。
 
 ## 下载
 
@@ -29,12 +29,12 @@ description: 启用有界整文件下载和受保护上传。
 
 ## 可选 ChatGPT 文件入口
 
-Linux 在已有部署组合中追加 `file-ingress` Compose profile，并设置 `SERVERFS_FILE_INGRESS_ENABLED=true`。通过 `SERVERFS_FILE_INGRESS_ALLOWED_HOSTS` 配置精确主机，或显式开启 `SERVERFS_FILE_INGRESS_ALLOW_OPENAI_BLOB_HOSTS=true` 允许受限的 `oaisdmntpr<后缀>.blob.core.windows.net` 家族。拒绝通用通配符和非公网 DNS 地址。隔离 sidecar 下载临时 HTTPS 文件；Core 不访问任意 URL。安全边界见[安全模型](../security/)。
+受支持的显式 Linux Compose 部署在原有组合中追加 `file-ingress` Compose profile，并设置 `SERVERFS_FILE_INGRESS_ENABLED=true`。通过 `SERVERFS_FILE_INGRESS_ALLOWED_HOSTS` 配置精确主机，或显式开启 `SERVERFS_FILE_INGRESS_ALLOW_OPENAI_BLOB_HOSTS=true` 允许受限的 `oaisdmntpr<后缀>.blob.core.windows.net` 家族。拒绝通用通配符和非公网 DNS 地址。隔离 sidecar 下载临时 HTTPS 文件；Core 不访问任意 URL。安全边界见[安全模型](../security/)。
 
 启用文件入口的上传工具声明 `_meta["openai/fileParams"] = ["file"]`。不能假定原生命名 Core 存在该 sidecar：macOS 命名 HTTP 实例禁用共享文件入口，Windows 原生使用直接二进制传输。以实际工具 schema 与就绪状态为准，而不是只看 env 开关。
 
 ## 大小与上下文限制
 
-默认原始文件大小为 8 MiB。Linux 全局 `SERVERFS_MAX_BINARY_TRANSFER_BYTES` 提供默认值，槽位的 `WORKDIR_XX_MAX_BINARY_TRANSFER_BYTES` 可替换直接上传/下载限制。文件入口执行槽位限制与 sidecar 全局上限中较小者。原生 TOML 在 `[defaults]` 中使用 `max_binary_transfer_bytes`。HTTP 请求体上限预留最大启用传输的 Base64 扩展空间。
+默认原始文件大小为 8 MiB。Linux managed TOML 在 `[defaults]` 配置 `max_binary_transfer_bytes`，并可逐 Workdir 覆盖直接传输限制。显式 Compose 使用全局 `SERVERFS_MAX_BINARY_TRANSFER_BYTES` 和逐槽位限制；文件入口另行执行全局上限。原生 TOML 在 `[defaults]` 中使用 `max_binary_transfer_bytes`。HTTP 请求体上限预留最大启用传输的 Base64 扩展空间。
 
 整文件传输不支持分块或断点续传。Base64 约增加三分之一字节数，可能显著消耗客户端上下文。Agent 应优先使用客户端支持的二进制资源或文件参数，不在对话提示词中复制大段 Base64。查看文本时使用有界文本读取。传输后核对大小、SHA-256 与目标 revision。

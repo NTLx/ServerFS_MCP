@@ -13,6 +13,8 @@ When disabled, no Jev client is constructed and no advisory request is made. Age
 
 ## Configure the owner
 
+Jev credentials are private owner configuration, not mutable workdir policy. Use a supported initial owner provisioning or separately authorized private configuration path; do not patch generated managed state.
+
 Configure Jev in the selected Bridge owner's private configuration, outside exposed workdirs. For a named Linux owner, the following is a fragment of the private Bridge JSON, not Core environment or a full owner configuration:
 
 ```json
@@ -24,7 +26,7 @@ Configure Jev in the selected Bridge owner's private configuration, outside expo
 }
 ```
 
-Omit the `jev` section or leave the key empty to disable advice. Use the [Linux owner provisioning procedure](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) and protected configuration. Named macOS owned staging does not provision the Jev private overlay. Do not assume a native helper exposes Jev provisioning merely because the Bridge parser accepts it. Follow the exact supported owner procedure for [macOS](../macos-native/) or [Windows](../windows-native/); do not edit an installed owner snapshot or shared grant in place.
+Omit the `jev` section or leave the key empty to disable advice. Use the [Linux owner provisioning procedure](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) and protected configuration. Named macOS owned staging does not provision the Jev private overlay. Do not assume a native helper exposes Jev provisioning merely because the Bridge parser accepts it. Follow the exact supported owner procedure for [macOS](../macos-native/) or [Windows](../windows-native/); do not edit an installed owner snapshot or shared grant in place.
 
 With `jev.use_proxy=true`, the private JSON must contain a valid shared `proxy` configuration. Jev uses an explicit HTTP client and does not modify process-wide proxy variables. With false, ServerFS supplies no explicit Jev proxy; verify the owner's environment and actual routing if isolation matters. Jev alone can use an authenticated shared endpoint; an Agent using that same endpoint requires it to be credentialless. Tunnel routing is independent.
 

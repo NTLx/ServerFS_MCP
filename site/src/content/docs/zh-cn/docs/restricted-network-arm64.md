@@ -3,7 +3,7 @@ title: 受限网络 ARM64 部署
 description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的镜像组合。
 ---
 
-本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。选择版本匹配的精确镜像及源码；稳定旧版使用已发布的 v0.27.0 路径，Managed 路径仅使用经过验证的 v0.28.0 产物。使用经过验证的正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
+本指南适用于 Linux ARM64 Docker 部署。ServerFS 的发布工作流构建 amd64 和 arm64 镜像。使用经过验证的 v0.28.0 正式 ARM64 镜像与匹配源码；独立构建的本地镜像属于另一构建产物。
 
 ## 1. 区分镜像获取与运行时网络
 
@@ -69,19 +69,7 @@ checksum 失败、架构不是 `linux/arm64` 或镜像 ID 不符合可信记录�
 
 对于新建 v0.28.0 Managed 纯文件 Core，使用本地已加载且经过验证的镜像 ID（不是可变 tag）与匹配的宿主机 CLI。按[快速开始](../getting-started/)准备私有 TOML 和空闲 loopback 端口，然后执行 `serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080` 和 `serverfs instance restart --instance blue`。Staging 不拉取、不构建镜像；检查 `instance status` 和认证后的 MCP。支持的 Managed 拓扑见 [v0.28.0 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。
 
-仅对于旧版 v0.27.0 路径，按照[快速开始](../getting-started/)准备新的私有 env、实际 Workdir、非 root UID/GID、空闲端口、Host 白名单和调用方认证。将 `SERVERFS_IMAGE` 设为本地已加载的精确 tag。未需要 Tunnel 或 Bridge 时不要增加对应设置。在 v0.27.0 的 `linux/` 平台根目录，以直接 HTTP 纯文件部署为例：
-
-```bash
-ENV_FILE=/absolute/private/blue.env
-core=(docker compose -p serverfs-blue --env-file "$ENV_FILE"
-  -f compose.yml -f compose.http.yml
-  -f deployment/linux/compose.publish-http.yml
-  -f deployment/linux/compose.bridge-disabled.yml)
-
-"${core[@]}" config --quiet
-"${core[@]}" up -d --no-deps --no-build --pull never serverfs-mcp
-"${core[@]}" ps serverfs-mcp
-```
+显式非 managed Compose 拓扑按 v0.28.0 Linux 手册选择实际 project、env 与 overlay；以 `--no-build --pull never` 启动指定服务。
 
 缺少镜像或配置不合法时停止。关闭全部可选能力时，按快速开始验证认证后的 MCP initialize、tools/list（11 个工具）、list_workdirs、安全读取和只读写入拒绝。后续操作保留同一 project、env 和 overlay 组合。
 
@@ -94,4 +82,4 @@ core=(docker compose -p serverfs-blue --env-file "$ENV_FILE"
 - OAuth 和文件入口：其 Linux 服务使用同一个 `SERVERFS_IMAGE`；分别准备配置、授权状态及实际所需 Provider/HTTPS fetch 出站路径。本地镜像不证明运行时外联可用。
 - 宿主机 Agent Bridge：在宿主机准备版本匹配的 Bridge 源码、uv 缓存和依赖。仅在所需缓存齐全时使用手册中的离线安装选项；Provider executable、凭据及出站路由留在宿主机。Repo Ops-only 不需要 Provider 执行前置验证。
 
-精确 overlay/profile、签名接入及组件级启停见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。保持完整 Compose 参数，离线启动使用 `--no-build --pull never`，按对应手册显式启动并验证所需依赖。公网 Connector、OAuth 和原生 Agent 行为需各自实测，不能仅凭镜像转运成功推断。
+精确 overlay/profile、签名接入及组件级启停见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。保持完整 Compose 参数，离线启动使用 `--no-build --pull never`，按对应手册显式启动并验证所需依赖。公网 Connector、OAuth 和原生 Agent 行为需各自实测，不能仅凭镜像转运成功推断。

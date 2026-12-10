@@ -2,13 +2,17 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 ServerFS MCP v0.27.0 的 macOS 独立实现。使用 [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) 对应的源码、安装产物及本平台运维手册。
+本目录是 ServerFS MCP v0.28.0 的 macOS 独立实现。使用 [v0.28.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0) 对应的源码、安装产物及本平台运维手册。
 
 ## 原生边界
 
 Apple Silicon arm64、macOS 27.x、本地 APFS；原生 Swift/SMAppService 与 Unix IPC。
 
 Core 负责 MCP 接口和 workdir 策略；可选 Bridge 负责宿主机 Agent 与 Repo Ops；Connector 独立管理生命周期和凭据。纯文件模式不需要 Bridge 或 Tunnel。保留显式授权、不重叠的可写根目录及私有状态，不引入通用 Shell 或中央管理器。
+
+## 日常配置
+
+新建持久实例优先使用 managed 模式。在所属宿主机运行 `serverfs instance config-path --instance <id>`，编辑私有 TOML 后运行 `serverfs instance restart --instance <id>`，并检查 `serverfs instance status --instance <id>`。 Shared Owner 的策略须由 Owner 管理，不由 Core 自行授权。升级仅支持从 v0.27.0 正向迁移，不支持跨版本降级。
 
 ## 开发与验证
 

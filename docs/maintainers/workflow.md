@@ -26,7 +26,7 @@ Never disguise, fragment or relocate instructions to evade a provider safety che
 
 ### Platform runtime / filesystem / security / base deployment
 
-For v0.27.0, run development commands from the owning `linux/`, `macos/` or `windows/` directory. Platform-local validation is not deployment or release authorization.
+For v0.28.0, run development commands from the owning `linux/`, `macos/` or `windows/` directory. Platform-local validation is not deployment or release authorization.
 
 In each platform's own Core directory:
 
@@ -95,7 +95,7 @@ uv run --no-project --python 3.12 python deployment/plugin/package_plugin.py bui
 
 The archive must contain exactly one top-level `serverfs/` Plugin, its `plugin.json`, and the seven runtime Skill directories with Markdown references. Verify tag-matched archive contents; no packaged link escapes its Skill directory. It must not contain `skills/README.md`, local configuration, source/VCS state, `mcp.json`, credentials, or a parallel `.codex-plugin/plugin.json`.
 
-In v0.27.0, `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
+The v0.28.0 `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
 
 ### Release metadata and Registry
 
@@ -156,22 +156,17 @@ Internal Bridge RPC/in-container checks are required implementation evidence but
 
 ### Website / docs-only changes
 
-`site/` is an Astro + Starlight static GitHub Pages site. For site changes use:
+`site/` is an Astro + Starlight static GitHub Pages site. GitHub Actions is the authoritative build and static acceptance environment because it builds the deployed Pages artifact. Require a successful Pages build and static audit on the exact integrated release SHA. On development hosts, run `git diff --check` and applicable content/link checks; optionally reproduce the CI build with locked dependencies:
 
 ```bash
 cd site
 npm ci
 npm run build
-```
-
-Then run from the repository root:
-
-```bash
-git diff --check
+cd ..
 python3 tests/e2e/v026_site_static_acceptance.py site/dist
 ```
 
-If dependencies are already present and the task explicitly forbids installation/update, use the existing declared build script without mutating dependencies or lockfiles; otherwise report the missing prerequisite instead of silently changing it.
+A host-specific build failure (including the VPS native compiler SIGILL) does not block publication if the exact-SHA GitHub Pages build and static audit pass. Record the local failure and CI evidence separately. Do not change dependencies, toolchains or product source solely to make an incidental development host build the site. Missing hosted CI evidence remains a release blocker.
 
 A static build proves generated routes/syntax, not rendered geometry. Use Node >=22.23.4 per `site/package.json` and locked dependencies; check bilingual route/link parity and base-path assets for site content changes. CSS/layout/interaction changes require appropriate browser evidence (both themes, narrow widths, keyboard and reduced motion as affected). For copy-only changes with unchanged layout, styles and dependencies, static build and local reference checks are sufficient pre-release; a brief browser smoke is useful but not an additional hard gate. If none was executed report visual rendering as `Not verified`.
 
@@ -209,7 +204,7 @@ Exclude generated/cache/vendor trees and historical development memory such as `
 
 Do not make a search result disappear by falsifying history.
 
-Place standalone plans, architecture decisions, operational guides, diagnostics and release records under the appropriate `docs/` category; use the [documentation index](../README.md). Keep only repository/tool entry points, required component README files, canonical packaged Skills, website content sources and executable configuration inputs at their required locations. When relocating documents, repair repository links without changing historical claims or immutable source references.
+Keep the current working tree small: current product guides, durable ADRs/invariants, one active version plan, release checklist and necessary evidence, and executable contract/validation inputs. After a release or resolved incident, extract still-binding decisions and unresolved risks, pin original evidence to the release tag or immutable Git commit, verify tracked originals and dependency references, then remove superseded plans, diagnostics and inventories from the active tree. Do not create a second archive directory, duplicate status narratives, or rewrite Git history. Keep historical paths discoverable using Git log/show. Repair current links to archived records using immutable references; never silently delete executable dependencies or uncommitted evidence. Repository entry points, platform runbooks, packaged Skills, website sources and configuration examples remain canonical at their required locations.
 
 ## 6. Release workflow
 
@@ -245,7 +240,7 @@ Do **not** commit, push, create/move tags or publish a release unless the user e
 ## 7. Deployment discipline
 
 - Build is not deploy; verify the running artifact separately when deployment is requested.
-- Linux named recreation must retain the exact project, env, exposure/auth/file-ingress/Bridge and Connector overlays/profiles. Operate only selected services with documented `--no-deps --no-build`; no generic project restart/down.
+- For managed instances, ordinary policy changes use the local configuration/validation/restart interface. For explicit non-managed Linux Compose, recreation must retain the exact project, env, exposure/auth/file-ingress/Bridge and Connector overlays/profiles. Operate only selected services; no generic project restart/down.
 - After Core recreation establish fresh authenticated MCP; operate affected ingress separately only when required. No old SSE replay guarantee. Stop ingress before Core where native guards require it; shared Core never stops its owner.
 - Linux host Bridge uses user-scoped named systemd and explicit release stage/select for forward upgrades. Cross-version downgrade is unsupported; failure recovery must preserve private state and remain fail-closed. Native named staging/helpers are create-only: preserve attempt markers and private state; unsupported updates require explicit migration planning.
 - Windows development/deployment work belongs on the Windows-native workflow; macOS work belongs on the macOS-native workflow. Do not use one host to infer another host's live state.

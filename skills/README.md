@@ -6,7 +6,7 @@ Select **one Skill for the current objective**. Load another only when the task 
 | --- | --- |
 | Install a new instance | [serverfs-install](serverfs-install/SKILL.md) |
 | Change Core/workdir policy | [serverfs-configure](serverfs-configure/SKILL.md) |
-| Upgrade a component | [serverfs-upgrade](serverfs-upgrade/SKILL.md) |
+| Forward upgrade from v0.27.0 | [serverfs-upgrade](serverfs-upgrade/SKILL.md) |
 | Diagnose a failure | [serverfs-diagnose](serverfs-diagnose/SKILL.md) |
 | Manage a Connector | [serverfs-tunnel](serverfs-tunnel/SKILL.md) |
 | Configure HTTP admission | [serverfs-auth](serverfs-auth/SKILL.md) |
@@ -14,10 +14,10 @@ Select **one Skill for the current objective**. Load another only when the task 
 
 ## Agent loading contract
 
-1. Read the selected SKILL.md. Resolve platform, installed version, exact component and instance identity. These Skills describe v0.28.0. Verify that the installed component and trusted source/artifacts match this version; otherwise stop at diagnosis and resolve the version mismatch before applying operations.
+1. Read the selected SKILL.md. Resolve platform, installed version, exact component and instance identity. These Skills describe v0.28.0. Verify that the installed component and trusted source/artifacts match this version; otherwise stop at diagnosis, or use the upgrade Skill for explicit migration from v0.27.0. Do not downgrade.
 2. Load only the matching platform reference and relevant authoritative config/schema or runbook section. Repository paths refer to the version-matched checkout, not the Plugin ZIP.
 3. Prefer bounded inspection: status and effective policy first, exact tool schemas and relevant file ranges next. Follow pagination when necessary for correctness; never substitute a search hit for a required full review.
-4. Retain a compact working state: target IDs, scope, desired change, observations, failed checks and next action. Do not repeatedly load historical reports, dump credentials, large logs, raw binary/base64 or unrelated platform procedures.
+4. Retain a compact working state: target IDs, scope, desired change, observations, failed checks and next action. Do not repeatedly load historical reports, dump credentials, large logs, raw binary/base64 or unrelated platform procedures. Preserve failed state; no general recovery mutation or cross-version downgrade.
 
 Stop on unclear ownership or authorization. File-only needs no Bridge; Agent and Repo Ops are separate. A Shared Core cannot manage its owner. Preserve unrelated components, verify actual outcomes and report unverified gates.
 

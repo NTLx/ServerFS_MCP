@@ -7,7 +7,7 @@ Choose API Key for one operator or a small set of trusted clients. It admits hol
 
 ## Configure
 
-Set a unique high-entropy secret per Core. Linux uses `SERVERFS_HTTP_API_KEY` in its private env; macOS named HTTP uses a private staging input; Windows initial configuration generates a protected key. Follow the selected platform runbook. API Key and OAuth are mutually exclusive. Native stdio needs neither.
+Set a unique high-entropy secret per Core. Linux managed direct-HTTP staging generates a unique bearer key in its private `.env`; explicit Compose uses `SERVERFS_HTTP_API_KEY` in the private env; macOS named HTTP uses a private staging input; Windows initial configuration generates a protected key. Follow the selected platform runbook. API Key and OAuth are mutually exclusive. Native stdio needs neither.
 
 Public access requires HTTPS and exact Host/Origin admission. Connector credentials are separate from caller credentials; the named OpenAI HTTP Connector also needs the Core's bearer header.
 
@@ -31,6 +31,6 @@ Send exactly one credential source. Missing, wrong, empty, duplicate or mixed cr
 
 Check no-key/wrong-key denial, then authenticated MCP initialize, expected tools, safe file access and relevant denied operations. Public ingress requires separate remote verification.
 
-There is one active key, without a grace set. Linux rotation requires recreating the selected Core and updating its clients and any affected OpenAI bearer file/Connector. Named native staging is create-only; use a deliberate migration or reprovision plan, not an in-place private-manifest edit.
+There is one active key, without a grace set. Rotation is separate from ordinary managed workdir restart. For explicit Linux Compose, rotate by recreating the selected Core and updating its clients and any affected OpenAI bearer file/Connector; use only a documented managed rotation/migration path for managed instances. Named native staging is create-only; use a deliberate migration or reprovision plan, not an in-place private-manifest edit.
 
-See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md) for exact platform routing, credential handling and rotation.
+See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/api-key.md) for exact platform routing, credential handling and rotation.

@@ -11,7 +11,7 @@ ServerFS 维护七个运维 [Agent Skills](https://github.com/NTLx/ServerFS_MCP/
 | --- | --- |
 | 新建本地或命名持久 Core | `serverfs-install` |
 | 已有 Core 与 workdir 策略 | `serverfs-configure` |
-| 限定范围的版本切换或显式迁移 | `serverfs-upgrade` |
+| 从 v0.27.0 正向迁移 | `serverfs-upgrade` |
 | 只读优先的故障定位 | `serverfs-diagnose` |
 | 指定 OpenAI 或 Cloudflare Connector | `serverfs-tunnel` |
 | HTTP 调用方认证 | `serverfs-auth` |
@@ -30,7 +30,7 @@ Repo Ops 不新增独立 Skill：策略由 `serverfs-configure` 管理，接入�
 
 ## 操作边界
 
-纯文件服务不需要 Bridge；Agent 和 Repo Ops 独立启用，Shared Core 不能管理 owner。Connector 凭据不等于调用方认证。Managed 实例的普通 Workdir 策略修改使用本地实例重启流程；安装、版本切换、旧版迁移及独立授权的 Shared Owner 操作仍属于不同范围。保留原生 create-only 安装限制。不用示例覆盖现有策略，不泄露私有状态、不清除 recovery guard，也不把注册成功当作实时就绪。Skills 不替代用户授权或产品本身的权限约束。
+纯文件服务不需要 Bridge；Agent 和 Repo Ops 独立启用，Shared Core 不能管理 owner。Connector 凭据不等于调用方认证。Managed 实例的普通 Workdir 策略修改使用本地实例重启流程；安装、从 v0.27.0 正向迁移及独立授权的 Shared Owner 操作属于不同范围。不支持跨版本降级，未知恢复状态失败关闭。保留原生 create-only 安装限制。不用示例覆盖现有策略，不泄露私有状态、不清除 recovery guard，也不把注册成功当作实时就绪。Skills 不替代用户授权或产品本身的权限约束。
 
 ## 可移植 Agent Plugin
 

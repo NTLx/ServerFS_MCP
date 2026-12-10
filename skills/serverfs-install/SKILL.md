@@ -21,7 +21,7 @@ Identify platform, architecture, storage, actual version, target topology and au
 
 1. Resolve the applicable version-matched source and trusted artifacts. Verify integrity against trusted release evidence; do not install an unpublished candidate as stable.
 2. Select local stdio (native, no persistent registration) or persistent HTTP (named Core). Linux uses Docker Compose for Core, native host Bridge if requested.
-3. Prepare new private config with explicitly allowed workdirs, read-only by default. Start with file-only *policy* when that is the requested mode; if owned/shared is requested, choose its mode-specific initial procedure before creating installation identity and private state. For managed named instances, follow the documented policy preparation path; ordinary policy is editable after provisioning.
+3. Prepare new private config with explicitly allowed workdirs, read-only by default. Start with file-only *policy* when that is the requested mode; if owned/shared is requested, choose its mode-specific initial procedure before creating installation identity and private state. For every fresh supported named topology, prefer the documented managed initial staging path; ordinary policy is editable after provisioning. Do not initialize a new instance through an older compatibility recipe.
 4. Follow only the selected platform runbook. Verify Core independently, then the authorized Bridge attachment and/or Connector where applicable. Native registration and external ingress require explicit approval.
 5. Never expand the installation just to demonstrate optional capabilities. For Repo Ops-only, do not start an Agent provider.
 
@@ -37,7 +37,7 @@ Identify platform, architecture, storage, actual version, target topology and au
 
 Use the [v0.28.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.28.0) and verified matching artifacts, not the evolving default branch. This Skill covers v0.28.0 only. Verify the installed version before mutation; stop on a mismatch. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
-Source paths refer to the matching checkout, not files packaged in this Skill. Use the selected runbook section and `serverfs.toml.example` for managed policy; Linux also uses `.env.example` for deployment selection. Do not substitute a legacy example for managed configuration. Consult installed CLI help when uncertain. Without matching source or verified ownership, give non-mutating guidance only.
+Source paths refer to the matching checkout, not files packaged in this Skill. Use the selected runbook and `serverfs.toml.example` for authoritative policy; Linux `.env.example` supplies deployment selection. Do not substitute a legacy example for managed configuration. Consult installed CLI help when uncertain. Without matching source or verified ownership, give non-mutating guidance only.
 
 ## Safety / stop conditions
 

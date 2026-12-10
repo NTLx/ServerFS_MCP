@@ -8,7 +8,7 @@
 - [文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**开发目标：v0.28.0；已发布基线：[v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0)。**
+**ServerFS MCP v0.28.0**
 
 Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.28.0.md)与[发布验收清单](docs/v0.28.0-release-checklist.md)。
 
@@ -40,7 +40,7 @@ Shared Core 不拥有 Bridge owner 的生命周期，也不能通过共享用户
 
 ## 修改已有 managed 实例的配置
 
-v0.28.0 将安装、管理员策略与运行状态分离。在所属宿主机定位私有策略文件、使用本地编辑器修改，然后应用配置，无需重新安装服务：
+v0.28.0 将安装、管理员策略与运行状态分离。在所属宿主机定位私有策略文件、使用本地编辑器修改，然后应用配置，无需重新安装服务。将示例 ID `blue` 替换为实际 managed Core ID：
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -76,11 +76,11 @@ Workdir 限制、deny/reserved 路径策略、revision 检查与写入授权不�
 
 ## 开始使用
 
-从最小纯文件实例开始，先验证 MCP 文件能力，再按需增加 Connector、Bridge 和其他能力。
+先确定安装拓扑。仅需要文件访问时使用最小纯文件 Core；如需 Agent 或 Repo Ops，按平台手册配置 Owned 或 Shared 接入。按实际依赖顺序激活并验证 Core 及所选组件。后续可在已安装且获授权的拓扑内调整能力；增加未安装的 Bridge 或 Connector 属于独立管理操作。
 
 - [架构与部署选择](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/architecture/) · [快速开始](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/getting-started/)
 - [HTTP API Key](docs/api-key.md) · [OAuth](docs/oauth.md) · [Cloudflare Connector](docs/cloudflare-tunnel.md)
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/agent-bridge/) · [Agent Skills](skills/README.md)（七个 Skills 与仅包含 Skills 的 Plugin）
 - [仓库文档索引](docs/README.md) · [维护者指南](docs/maintainers/README.md)
 
-使用与目标版本匹配的源码、文档及安装产物，避免隐式迁移现有实例。[发布说明](docs/releases/v0.28.0.md)与[发布清单](docs/v0.28.0-release-checklist.md)记录实际验收及未完成门禁，历史证据保留于 `docs/releases/`、`docs/diagnostics/` 和架构决策记录。
+使用 v0.28.0 对应的已验证发布产物。已有 v0.27.0 实例须按平台手册实施显式正向迁移；不支持跨版本降级。迁移失败时保留私有状态和安全门禁，不强制恢复旧权限。实际公网接入在各实例迁移时单独验证。

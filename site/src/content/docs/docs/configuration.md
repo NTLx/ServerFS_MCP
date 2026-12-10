@@ -3,7 +3,7 @@ title: Configuration
 description: Configure a Core, its workdirs and optional capabilities.
 ---
 
-Each Core has its own configuration. For managed named instances, edit the private administrator TOML and restart the selected instance. Installation identity, HTTP admission and Connector credentials remain separate. Legacy installations require an explicit migration before using the managed lifecycle.
+Each Core has its own configuration. For managed named instances, edit the private administrator TOML and restart the selected instance. Installation identity, HTTP admission and Connector credentials remain separate. Existing v0.27.0 installations require explicit forward migration before using managed policy.
 
 ## 1. Choose the configuration format
 
@@ -50,7 +50,7 @@ Choose one caller authentication mode:
 - [Static API Key](../api-key/): prefer the Authorization header. Query credentials can leak through URL logs.
 - [OAuth](../oauth/): use an independently configured authorization service and private introspection.
 
-Linux defaults both off, but do not publish an unauthenticated Core. Native HTTP requires one mode. Local stdio does not use HTTP authentication. Connector credentials are separate; the named OpenAI HTTP Connector requires static bearer admission.
+Explicit Compose Linux defaults both off; the managed direct-HTTP stage generates a unique private bearer key. Do not publish an unauthenticated Core. Native HTTP requires one mode. Local stdio does not use HTTP authentication. Connector credentials are separate; the named OpenAI HTTP Connector requires static bearer admission.
 
 ## 5. Enable capabilities only when needed
 
@@ -61,13 +61,13 @@ Linux defaults both off, but do not publish an unauthenticated Core. Native HTTP
 | [Agent delegation](../agent-bridge/) / [ACP](../acp/) | Authorized Bridge and configured runtime allowlist; runtime execution requires workspace-write and a writable workdir |
 | [Jev](../jev-advisors/) | Optional Bridge-side advice, never authorization |
 
-Linux supports 1–16 explicitly granted Agent and/or Repo Ops slots and 1–16 owner-bound macOS Shared Agent workdirs. macOS Shared Core does not support Repo Ops; new Owned Cores may explicitly select signed v2 for per-alias Agent/Repo Ops grants. Windows initial shared provisioning requires exact policy subsets and individual grants. Use the platform runbooks; a capability switch is not a substitute for a valid binding.
+Linux supports 1–16 explicitly granted Agent and/or Repo Ops slots. macOS Shared supports 1–16 owner-bound Agent workdirs. macOS Shared Core does not support Repo Ops; new Owned Cores may explicitly select signed v2 for per-alias Agent/Repo Ops grants. Windows initial shared provisioning requires exact policy subsets and individual grants. Use the platform runbooks; a capability switch is not a substitute for a valid binding.
 
-Keep provider executables and credentials on the host. Configure each component's outbound proxy independently. Linux named Bridge owners use independent private JSON policy; Agent proxy endpoints must be credentialless. Windows named provisioning accepts per-runtime/ACP `use_proxy=true` with a protected credentialless `--agent-proxy-env-file`. Do not assume changing a Core env changes the owner.
+Keep provider executables and credentials on the host. Configure each component's outbound proxy independently. Linux managed Owned policy derives from the Core TOML; independent Shared Owner has its own administrator policy. Generated private Bridge JSON is not an editable policy source; Agent proxy endpoints must be credentialless. Windows named provisioning accepts per-runtime/ACP `use_proxy=true` with a protected credentialless `--agent-proxy-env-file`. Do not assume changing a Core env changes the owner.
 
 ## 6. Apply and verify managed policy
 
-On the owning host, identify the exact managed Core, then locate the authoritative configuration:
+On the owning host, identify the exact managed Core, then locate the authoritative configuration (replace `blue` with the actual instance ID):
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -83,6 +83,6 @@ serverfs instance status --instance <id>
 
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.
 
-A Shared Core cannot change its owner's authority. Owner-level policy requires separately authorized coordination of the full attached set with `serverfs owner validate/status/restart --bridge-id <id>` (separate verbs). Do not edit derived grants or bindings or blindly retry pending/failed Shared commits. Installation, endpoint, authentication and credential changes remain separate operations.
+A Shared Core cannot change its owner's authority. Owner-level policy requires separately authorized coordination of the full attached set with `serverfs owner validate/status/restart --bridge-id <id>` (separate verbs). Do not edit derived grants or bindings or blindly retry pending/failed Shared commits. No general cross-invocation recovery mutation is supported; preserve leases and guards and fail closed. Installation, endpoint, authentication and credential changes remain separate operations.
 
 See [Managed instance operations](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) for command results and refusal boundaries. Verify authenticated MCP, expected tools, safe reads and denied operations; configuration text or a running task is not proof. See [Security](../security/).

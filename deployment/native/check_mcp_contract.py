@@ -138,7 +138,7 @@ def main() -> None:
     origin = Path(serverfs_mcp.__file__).resolve(strict=True)
     if not origin.is_relative_to(repository / platform / "src"):
         raise SystemExit("Core import is not from the owning platform candidate")
-    extractor = runpy.run_path(str(repository / "docs/diagnostics/v0270-capture-v026-contract.py"))
+    extractor = runpy.run_path(str(repository / "deployment/native/capture_v026_contract.py"))
     actual = asyncio.run(extractor["capture"]())
     compare_contract(actual, expected, platform)
     if args.target == "v0.27.0":

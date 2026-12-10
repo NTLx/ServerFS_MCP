@@ -159,7 +159,7 @@ def main() -> None:
                     "c = runpy.run_path(str(repo / 'deployment/native/check_mcp_contract.py')); "
                     "platform = c['PLATFORMS'][sys.platform]; "
                     "expected = c['load_expected'](repo, 'v0.27.0'); "
-                    "e = runpy.run_path(str(repo / 'docs/diagnostics/v0270-capture-v026-contract.py')); "
+                    "e = runpy.run_path(str(repo / 'deployment/native/capture_v026_contract.py')); "
                     "actual = asyncio.run(e['capture']()); "
                     "c['compare_contract'](actual, expected, platform); "
                     "asyncio.run(c['check_disabled_extensions']()); "

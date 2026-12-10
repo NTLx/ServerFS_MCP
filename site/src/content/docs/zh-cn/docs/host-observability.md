@@ -25,7 +25,7 @@ ServerFS 可通过特定 Core 或 Bridge 进程的 `SERVERFS_OTEL_METRICS_ENABLE
 
 ## 创建专用目录
 
-选择实际非 root 采集用户（示例为当前登录用户）、容器真实数字 GID 与全新专用路径，避免与其他暴露根目录重叠。默认容器 GID 为 10001；使用前确认所选部署配置和 user namespace 映射。
+选择实际非 root 采集用户（示例为当前登录用户）、容器真实数字 GID 与全新专用路径，避免与其他暴露根目录重叠。示例中的 GID 10001 仅适用于实际身份映射与其一致的部署；使用前确认所选 Core 的实际宿主机访问身份。
 
 ```bash
 # 仅用于全新专用目录，不复用无关数据。
@@ -127,21 +127,7 @@ repo_ops_enabled = false
 
 按[配置](../configuration/)流程校验、重启并验证所选 Core。Managed 部署不编辑 env slot。
 
-仅对于旧版 v0.27.0 env-slot 部署，选择空闲 workdir slot（此例使用 02），在所选 Core 的私有 env 文件中：
-
-```dotenv
-WORKDIR_02_ALIAS=host-status
-WORKDIR_02_PATH=/srv/serverfs-status
-WORKDIR_02_DESCRIPTION="Approved host status snapshots"
-WORKDIR_02_READ_ONLY=true
-WORKDIR_02_ALLOW_HIDDEN=false
-WORKDIR_02_BINARY_TRANSFER_ENABLED=false
-WORKDIR_02_AGENT_MODE=disabled
-WORKDIR_02_AGENT_RUNTIMES=
-WORKDIR_02_REPO_OPS_ENABLED=false
-```
-
-旧版纯文件 Core 选择禁用 Bridge overlay；若已使用签名 Bridge，此额外纯文件 slot 不得与授权 Bridge 根目录重叠。按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)执行 Core 范围内的部署与配置变更；新增 bind mount 需重建所选 Core，不重启无关 Connector 或 Bridge owner。
+若使用显式非 managed Compose 拓扑，按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) 设置独立只读目录及对应挂载。不要混用两种配置路径。新增挂载需重建所选 Core，而非重启无关组件。
 
 检查实际暴露目录，包括意外条目和符号链接：
 

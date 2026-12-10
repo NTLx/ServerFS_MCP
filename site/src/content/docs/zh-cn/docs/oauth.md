@@ -7,13 +7,13 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 
 ## 选择部署方式
 
-配套授权服务 `serverfs-auth` 使用 Linux Docker Compose 部署，负责身份 Provider 凭据、OAuth 状态及显式准入。Core 通过私有 introspection 校验 ServerFS 签发的 resource-bound Token。
+配套授权服务 `serverfs-auth` 使用显式 Linux Docker Compose OAuth overlay 部署。Managed 直接 HTTP 初始 staging 使用 bearer 准入，不将普通 Workdir 重启视为认证模式切换。授权服务负责身份 Provider 凭据、OAuth 状态及显式准入。Core 通过私有 introspection 校验 ServerFS 签发的 resource-bound Token。
 
 原生 HTTP Core 可使用独立配置的授权服务，原生安装器不部署该服务。Windows 初始配置仅支持 bearer，因此 OAuth 使用手动路径。命名 OpenAI HTTP Connector 要求静态 Core bearer，不属于 OAuth 部署路径。
 
 ## 配置准入
 
-精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md)。
+精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/oauth.md)。
 
 1. 选择精确 Core 与 canonical 公网 HTTPS MCP resource URL。
 2. 准备独立 HTTPS 授权 origin 与私有 auth state 目录。Issuer 必须等于 auth public URL；introspection 仅通过可信私有路径访问。

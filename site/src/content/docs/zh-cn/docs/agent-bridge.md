@@ -13,7 +13,7 @@ Agent Bridge 在宿主机运行，独立于 MCP Core 和 Connector，负责 Agen
 | `owned` | 一个 Core 拥有专用 Bridge。 |
 | `shared` | 独立管理的 Bridge 为同一宿主机上显式授权的 Core 提供服务。 |
 
-Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；旧版 Owned 模式默认使用 v1 私有 manifest、策略与 IPC 校验；Managed Owned staging 必须显式选择 v1 或签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux v0.28.0 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
+Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；Owned v1 保留私有 manifest、策略与 IPC 校验；Managed Owned staging 必须显式选择 v1 或签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux v0.28.0 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
 
 共享 Core grant 限制允许的方法与 workdir 别名。共享 Core 无权启动、停止或退役 owner。相同 UID/SID 不代表授权；独立 owner 的可写目录不得重叠。owner 的凭据、状态与配置必须位于对外 workdir 之外。Managed 实例的普通 Core 策略按[配置](../configuration/)流程应用；Shared 策略使用独立授权的 owner 流程。初始助手生成的 grant 不是日常编辑入口。macOS Managed Shared 安装器仅支持固定的初始发现与就绪范围，不代表通用 Provider 执行。
 
@@ -38,7 +38,7 @@ Agent 委派不是 Shell 或任意 argv 接口。Codex、Claude、Qoder 及已�
 - Windows 签名 v2 幂等重试及所有签名 v2 原生会话续接均不可用。能力未声明时省略对应字段；通过授权别名找回任务，不盲目重跑，不降级至 v1。
 - `correlation_id` 仅用于关联诊断，不用于去重。任务记录执行 manifest，标准化事件使用 v1 envelope。
 
-macOS 已验证的 SDK 1.0.15 / 配套 CLI 1.1.61 组合可通过 `qoder_bin` 显式选择；宿主机独立更新的 CLI 需要核对兼容性。Qoder 支持原生会话续接、approval、question 与取消，但不支持实时 steering，也不能在 Bridge 重启后重新附着到旧的运行中进程。以实际声明的 runtime 能力为准，不从其他 Provider 类推。
+macOS 上按需通过 `qoder_bin` 选择与锁定 SDK 兼容的已验证 Qoder CLI。Qoder 支持原生会话续接、approval、question 与取消，但不支持实时 steering，也不能在 Bridge 重启后重新附着到旧的运行中进程。以实际声明的 runtime 能力为准，不从其他 Provider 类推。
 
 ## 限制与恢复
 
@@ -61,11 +61,11 @@ macOS 已验证的 SDK 1.0.15 / 配套 CLI 1.1.61 组合可通过 `qoder_bin` �
 
 断开客户端或停止轮询不会取消健康的任务。超出 Bridge 配置的任务执行期限时，以 `AGENT_TASK_TIMED_OUT` 中断。交互超时后变为 stale，任务以 `AGENT_INTERACTION_TIMED_OUT` 中断。取消（含 approval 的 `cancel_task`）在 RPC 返回前持久化，Provider interrupt 为尽力执行，限时 10 秒。终态不代表 Provider 已退出或写入租约已释放。
 
-workspace-write 任务、Repo Ops 与文件修改通过 writer lease 协调。异常退出后，持久化 recovery guard 可拒绝写入并返回 `WORKDIR_RECOVERY_REQUIRED`。只有 reconciliation 证明 Provider 已停止，才能清除 guard；保留的非终态记录会以 `AGENT_PROVIDER_INACTIVE` 中断。状态未知时失败关闭。不要删除 guard、重启无关 Provider 或盲目重跑中断任务。
+workspace-write 任务、Repo Ops 与文件修改通过 writer lease 协调。异常退出后，持久化 recovery guard 可拒绝写入并返回 `WORKDIR_RECOVERY_REQUIRED`。只有 reconciliation 证明 Provider 已停止，才能清除 guard；保留的非终态记录会以 `AGENT_PROVIDER_INACTIVE` 中断。状态未知时失败关闭。不要删除 guard、重启无关 Provider 或盲目重跑中断任务。原生生命周期约束覆盖普通后代进程树，不覆盖同 UID/SID 的刻意逃逸或独立外部守护进程。不支持通用跨调用恢复修改。
 
 ## 出站代理与可选顾问
 
-Provider 认证由原生 runtime 管理。Linux 命名 owner 使用私有 Bridge JSON（`proxy` 与 runtime 的 `use_proxy`）。Agent 代理端点必须无凭据；认证上游需经无凭据本地 broker 转接。Linux Codex 代理模式使用 Bridge 专属的 standalone app-server，不改动用户共享 daemon；Claude 和 Qoder 接收受控代理设置。Windows 命名 Bridge owner 支持 通过受保护的无凭据 `--agent-proxy-env-file` 对 runtime/ACP 显式启用代理；直连 runtime 不继承环境中的代理变量。Tunnel 与 Jev 的出站独立配置。
+Provider 认证由原生 runtime 管理。Linux Bridge 运行配置包含私有 `proxy` 与 runtime 的 `use_proxy`，应使用权威 managed 策略或手册规定的独立 owner/runtime 操作，不能直接编辑派生 JSON 应用策略。Agent 代理端点必须无凭据；认证上游需经无凭据本地 broker 转接。Linux Codex 代理模式使用 Bridge 专属的 standalone app-server，不改动用户共享 daemon；Claude 和 Qoder 接收受控代理设置。Managed Shared 拒绝停止证明范围之外的非代理 Codex 共享守护进程。Windows 命名 Bridge owner 支持 通过受保护的无凭据 `--agent-proxy-env-file` 对 runtime/ACP 显式启用代理；直连 runtime 不继承环境中的代理变量。Tunnel 与 Jev 的出站独立配置。
 
 可选 [Jev 顾问](../jev-advisors/) 在提交前、带显式任务上下文的原生模型发现阶段或真实 approval 请求出现时提供建议。建议始终为 `automatic=false`，不能改变 runtime、model、策略、writer lease 或 Provider 决策。未配置 Key 时，Agent 流程不依赖 Jev。
 

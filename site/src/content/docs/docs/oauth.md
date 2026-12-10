@@ -7,13 +7,13 @@ OAuth is an alternative to [Static API Key](../api-key/). It establishes who may
 
 ## Choose the deployment
 
-The packaged authorization service, `serverfs-auth`, runs with Linux Docker Compose. It owns identity-provider credentials, OAuth state and explicit admission. The Core validates ServerFS-issued resource-bound tokens through private introspection.
+The packaged authorization service, `serverfs-auth`, runs with the explicit Linux Docker Compose OAuth overlay. Managed direct-HTTP initial staging uses bearer admission; do not treat an ordinary workdir restart as an auth-mode change. It owns identity-provider credentials, OAuth state and explicit admission. The Core validates ServerFS-issued resource-bound tokens through private introspection.
 
 Native HTTP Cores can use an independently configured auth service; native installers do not deploy that service. Windows initial configuration is bearer-only, so use its manual path for OAuth. The named OpenAI HTTP Connector requires static Core bearer admission and is not the OAuth path.
 
 ## Set up admission
 
-Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
+Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
 
 1. Select the exact Core and canonical public HTTPS MCP resource URL.
 2. Prepare a separate HTTPS authorization origin and private auth-state directory. The issuer must equal the auth public URL. Keep the introspection endpoint on a trusted private path.

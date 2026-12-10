@@ -1,19 +1,19 @@
 ---
 title: ServerFS MCP
-description: Start with a file-only Core; choose optional ingress and host execution capabilities.
+description: Choose a minimal Core topology with optional ingress and host execution capabilities.
 ---
 
 ServerFS MCP gives AI clients controlled access to explicitly configured local directories (workdirs). Read-only is the default; writes require explicit policy and revision checks. Optional capabilities add bounded binary transfer, deterministic Repo Ops and host Agent delegation without exposing a general shell.
 
-Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. The v0.28.0 managed configuration lifecycle separates installation from ordinary policy edits; the [releases page](https://github.com/NTLx/ServerFS_MCP/releases) determines which version is published. For v0.27.0 installations, use the matching [legacy documentation](https://github.com/NTLx/ServerFS_MCP/tree/v0.27.0).
+Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. In v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. Use the verified [v0.28.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0); existing v0.27.0 instances require an explicit forward migration. Cross-version downgrade is unsupported.
 
 ## Start here
 
 1. Read [Architecture](./architecture/) to understand the independent Core, optional Connectors and optional Agent Bridge, including supported platform boundaries.
 2. Follow [Getting Started](./getting-started/) for the smallest deployment on your host. Linux uses Docker Compose; [macOS](./macos-native/) and [Windows](./windows-native/) use their native deployment procedures.
-3. Configure the exact workdirs, access policy and HTTP admission with [Configuration](./configuration/) and [Security](./security/). Verify the Core before adding dependencies.
+3. Configure the exact workdirs, access policy and HTTP admission with [Configuration](./configuration/) and [Security](./security/). Choose Owned or Shared at initial provisioning if host execution is needed; verify Core access and each requested attachment.
 
-## Add only the components you need
+## Choose only the components you need
 
 | Your requirement | Guide |
 | --- | --- |
@@ -26,7 +26,7 @@ Linux, macOS and Windows have independent implementations and installation artif
 | Native or ACP Agent tasks | [Agent Bridge](./agent-bridge/) and [ACP](./acp/) |
 | Optional advisory assistance | [Jev Advisors](./jev-advisors/) |
 
-Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins.
+Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins. Policy changes stay within the installed topology; attaching a missing Bridge or changing ingress requires a separate supported operation.
 
 ## Capability surfaces
 

@@ -1,6 +1,6 @@
 # Windows native component operations
 
-This runbook covers ServerFS MCP v0.28.0 development on Windows 11 x64 and local NTFS. Until release, use the published v0.27.0 documentation for stable installations. Use matching v0.28.0 candidate Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
+This runbook covers ServerFS MCP v0.28.0 on Windows 11 x64 and local NTFS. Use verified matching Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -18,7 +18,7 @@ The Core listens on loopback and owns caller authentication. A Connector targets
 
 Use an ordinary, non-elevated PowerShell session. Prepare a trusted installed controller virtual environment containing the matching Core and Native Wheels, not an editable checkout. Python must be native x64, 3.12 or later. Use a trusted uv executable on PATH and a prepopulated offline dependency cache containing the runtime dependencies from the matching checkout's `uv.lock` and, when using a Bridge, `agent_bridge/uv.lock`. Metadata-only resolution is not proof that the required archives are cached. For an alternate cache, set `UV_CACHE_DIR` to its existing absolute path.
 
-Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.28.0 candidate installer expects:
+Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.28.0 installer expects:
 
 | Distribution | Wheel |
 | --- | --- |
@@ -129,7 +129,7 @@ This does not reinstall runtimes or replace Scheduler registrations or bearer cr
 
 ## 4. Optional: deploy with an owned or shared Bridge
 
-Both examples explicitly stage managed topologies. Do not mix legacy and managed activation procedures. The local native candidate fixtures cover Repo Ops-only Owned and Shared policy changes; broader Agent provider acceptance remains separate.
+Both examples explicitly stage managed topologies. Do not mix legacy and managed activation procedures. Verify each configured Agent or Repo Ops capability independently; registration alone does not establish provider readiness.
 
 Choose this path **instead of** file-only configuration. Once a manifest exists, the initial helper is not an upgrade command. Use a native TOML that explicitly enables the appropriate per-workdir policy. Repo Ops alone can be enabled with `repo_ops_enabled = true`; Agent delegation also needs configured native runtime policy (see [Agent Bridge](../../agent_bridge/README.md)). Do not expose provider credentials or use a fake-runtime fixture.
 
@@ -152,7 +152,7 @@ Invoke-SF -m serverfs_mcp.cli instance status --instance $instance
 Invoke-SF -m serverfs_mcp.cli instance config-path --instance $instance
 ```
 
-For subsequent Owned policy edits, modify the installed Core TOML and run the same `instance validate` / `restart` / `status` workflow as file-only. The manager determines whether the Owner needs reconciliation. Do not edit the derived Bridge policy or grants. The unflagged helper retains the legacy path.
+For subsequent Owned policy edits, modify the installed Core TOML and run the same `instance validate` / `restart` / `status` workflow as file-only. The manager determines whether the Owner needs reconciliation. Do not edit the derived Bridge policy or grants. Keep the explicit managed flag for new managed deployments; do not mix initial helper modes.
 
 For a shared Bridge, install every Core runtime and one Bridge runtime under a distinct owner ID. Prepare separate policies and unused ports for each Core and an explicit owner policy containing their effective Agent/Repo Ops workdir policies. For example, after those runtime installs:
 
@@ -170,13 +170,13 @@ foreach ($id in @('core-a', 'core-b')) {
 Invoke-SF -m serverfs_mcp.cli owner status --bridge-id owner-blue
 ```
 
-Register all selected Core tasks disabled before starting the staged Shared owner. Owner admission verifies the entire registered, disabled attachment set; only then start the Cores individually. The helper without `--managed-shared` retains legacy semantics. For later Core edits use `serverfs instance config-path`, `validate`, and `restart` with the Core ID; owner policy changes use the independently authorized `serverfs owner validate` and `restart` with the Bridge ID. Do not edit generated grants or bindings. The native candidate fixture verifies two Repo Ops-only Cores, owner coordination and lease refusal; broader provider acceptance remains separate.
+Register all selected Core tasks disabled before starting the staged Shared owner. Owner admission verifies the entire registered, disabled attachment set; only then start the Cores individually. Use `--managed-shared` for this workflow. For later Core edits use `serverfs instance config-path`, `validate`, and `restart` with the Core ID; owner policy changes use the independently authorized `serverfs owner validate` and `restart` with the Bridge ID. Do not edit generated grants or bindings. Check every attached Core, coordinated owner change, independent authority and lease refusal. Native Job Objects contain ordinary descendants without breakaway flags; deliberately retained handles and independent external daemons are outside this boundary.
 
 The initial helper accepts up to 16 Cores per shared owner and generates distinct HTTP keys and signed Core grants/bindings; each Core's enabled Bridge policies must be an exact subset of the owner's effective workdir/action/runtime policy. It checks existing deployments, private storage exposure and overlapping writable roots, including legacy Bridge ownership. These are preflight checks, not a global port reservation. Serialize provisioning with other operators.
 
 Verify authorized runtime discovery or Repo Ops, depending on enabled capabilities, and denial of foreign tasks/workdirs. Keep private owner state intact. Use `list_agent_tasks` on a granted Agent alias to discover retained tasks; signed-v2 submission does not accept continuation or idempotency keys. The helper covers initial bearer authentication and explicit per-runtime/ACP proxy policy; it does not support live grant append/rotation or automatic update. For OAuth or specialized policies, use the advanced manual path below.
 
-**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. The dedicated input and rejection rules above are the v0.27.0 operating contract. Do not edit installed private state in place.
+**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. These dedicated input and rejection rules apply to v0.28.0. Do not edit installed private state in place.
 
 ## 5. Optional: add independent Connectors
 
@@ -234,7 +234,7 @@ Before cutover, verify the immediately preceding stable release source/artifacts
 
 ## 7. Advanced: manual configuration and private layout
 
-The manual `prepare` / `configure` path is for operator-managed inputs not covered by the initial helper. Do not repeat it after successful helper configuration. Prepare creates/validates private directories, not environments or credentials. The offline runtime installer remains the recommended way to populate fresh component venvs.
+The manual `prepare` / `configure` path is for explicitly operator-managed inputs not covered by the initial helper. It is not a managed policy update or implicit managed initialization. Do not repeat it after successful helper configuration. Prepare creates/validates private directories, not environments or credentials. The offline runtime installer remains the recommended way to populate fresh component venvs.
 
 For a file-only Core with operator-managed HTTP auth (including an independently configured OAuth service, when required):
 
@@ -269,4 +269,4 @@ Only selected components exist; bindings are not needed in file-only mode. The p
 
 ## Acceptance
 
-Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) for historical baseline evidence and the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for current acceptance and forward-only support limits.
+Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.28.0 release notes](../../../docs/releases/v0.28.0.md) and [release checklist](../../../docs/v0.28.0-release-checklist.md) for acceptance and forward-only support limits.

@@ -3,7 +3,7 @@ title: 配置
 description: 配置 Core、Workdir 与可选能力。
 ---
 
-每个 Core 拥有独立配置。对于 managed 命名实例，编辑私有管理员 TOML 后重启指定实例即可应用普通策略变更。安装身份、HTTP 准入与 Connector 凭据独立管理。旧实例必须先执行明确的迁移，才能使用 managed 生命周期。
+每个 Core 拥有独立配置。对于 managed 命名实例，编辑私有管理员 TOML 后重启指定实例即可应用普通策略变更。安装身份、HTTP 准入与 Connector 凭据独立管理。已有 v0.27.0 实例须先显式正向迁移，才能使用 managed 策略。
 
 ## 1. 选择配置格式
 
@@ -50,7 +50,7 @@ Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/
 - [静态 API Key](../api-key/)：优先使用 Authorization Header，URL 参数可能被日志记录。
 - [OAuth](../oauth/)：使用独立配置的授权服务与私有 introspection。
 
-Linux 两者默认关闭，但不得发布未认证的 Core。原生 HTTP 必须配置一种认证方式。本地 stdio 不使用 HTTP 认证。Connector 凭据独立；命名 OpenAI HTTP Connector 要求静态 bearer 认证。
+显式 Compose 路径默认关闭两者；managed 直接 HTTP staging 则生成唯一私有 bearer key。不得发布未认证的 Core。原生 HTTP 必须配置一种认证方式。本地 stdio 不使用 HTTP 认证。Connector 凭据独立；命名 OpenAI HTTP Connector 要求静态 bearer 认证。
 
 ## 5. 按需启用能力
 
@@ -61,13 +61,13 @@ Linux 两者默认关闭，但不得发布未认证的 Core。原生 HTTP 必须
 | [Agent 委托](../agent-bridge/) / [ACP](../acp/) | 需授权 Bridge 与 runtime 白名单；运行要求 workspace-write 和可写 Workdir |
 | [Jev](../jev-advisors/) | Bridge 侧可选建议，不授予权限 |
 
-Linux 支持 1–16 个显式授权的 Agent 和/或 Repo Ops 槽位及 1–16 个 owner 授权的 macOS Shared Agent Workdir。macOS Shared Core 不支持 Repo Ops；新建 Owned Core 可显式选择签名 v2，逐别名配置 Agent/Repo Ops grant。Windows 初始共享配置需要精确策略子集与独立 grant。按照平台手册配置；开启能力的开关不能替代有效绑定。
+Linux 支持 1–16 个显式授权的 Agent 和/或 Repo Ops 槽位。macOS Shared 支持 1–16 个 owner 授权的 Agent Workdir。macOS Shared Core 不支持 Repo Ops；新建 Owned Core 可显式选择签名 v2，逐别名配置 Agent/Repo Ops grant。Windows 初始共享配置需要精确策略子集与独立 grant。按照平台手册配置；开启能力的开关不能替代有效绑定。
 
-Provider 可执行文件与凭据保留在宿主机。各组件的出站代理独立配置。Linux 命名 Bridge owner 使用独立私有 JSON 策略，Agent 代理端点必须无凭据。Windows 命名配置支持通过受保护、无凭据的 `--agent-proxy-env-file` 按 Runtime/ACP 设置 `use_proxy=true`；不能假定修改 Core env 就会改变 owner。
+Provider 可执行文件与凭据保留在宿主机。各组件的出站代理独立配置。Linux managed Owned 策略由 Core TOML 派生；独立 Shared Owner 拥有独立管理员策略，生成的私有 Bridge JSON 不是日常编辑入口。Agent 代理端点必须无凭据。Windows 命名配置支持通过受保护、无凭据的 `--agent-proxy-env-file` 按 Runtime/ACP 设置 `use_proxy=true`；不能假定修改 Core env 就会改变 owner。
 
 ## 6. 应用并验证 managed 策略
 
-在所属宿主机上确认目标 managed Core，再定位权威配置文件：
+在所属宿主机上确认目标 managed Core，再定位权威配置文件（将 `blue` 替换为实际实例 ID）：
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -83,6 +83,6 @@ serverfs instance status --instance <id>
 
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。
 
-Shared Core 不能改变 owner 权限。Owner 级策略须获得独立授权，通过 `serverfs owner validate/status/restart --bridge-id <id>`（分别执行对应子命令）协调全部附属 Core。不要手工修改派生 grant/binding，不要盲目重试 pending/failed Shared commit。安装、端点、认证、凭据变更仍属独立操作。
+Shared Core 不能改变 owner 权限。Owner 级策略须获得独立授权，通过 `serverfs owner validate/status/restart --bridge-id <id>`（分别执行对应子命令）协调全部附属 Core。不要手工修改派生 grant/binding，不要盲目重试 pending/failed Shared commit。不提供通用跨调用恢复修改接口；保留 lease/guard 并失败关闭。安装、端点、认证、凭据变更仍属独立操作。
 
 参见 [Managed 实例运维指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) 中的命令结果与拒绝边界。验证认证后的 MCP、预期工具、安全读取及拒绝行为；配置文件正确或 task 正在运行不等于权限已经验证。见[安全模型](../security/)。

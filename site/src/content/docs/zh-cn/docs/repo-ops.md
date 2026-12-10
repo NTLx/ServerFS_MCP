@@ -30,20 +30,20 @@ Repo Ops 按 workdir 启用，并须通过所选 Bridge 接入方式的授权。
 
 ## 按 Workdir 配置
 
-Repo Ops 默认关闭。已有 v0.28.0 Managed Core 应在获准的 `[[workdirs]]` TOML 条目中设置 `repo_ops_enabled = true`，按[配置](../configuration/)流程应用。Named action 属于相应的权威策略；Owned 派生 owner 策略，影响 Shared owner 的变更须另行授权及协调。不要直接修改派生 grant。旧版 v0.27.0 Linux 命名部署需在 Core slot 和对应的 owner 私有 JSON `workdirs` 条目（`repo_ops_enabled: true`）中同时启用，签名 grant 允许所需 `repo.*` 方法。详见 [Linux 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)。签名 overlay 支持 1–16 个显式授权槽位，包括 Agent 禁用的 Repo Ops-only 槽位。可写仓库的 Core 侧设置如下：
+Repo Ops 默认关闭。在 managed 实例的权威 TOML 中为指定目录启用，例如：
 
-```text
-WORKDIR_01_ALIAS=project
-WORKDIR_01_PATH=/srv/project
-WORKDIR_01_READ_ONLY=false
-WORKDIR_01_REPO_OPS_ENABLED=true
+```toml
+[[workdirs]]
+alias = "project"
+path = "/absolute/path/to/project"
+read_only = false
+agent_mode = "disabled"
+repo_ops_enabled = true
 ```
 
-旧版 JSON owner 策略在授权 workdir 的 `repo_actions` 中定义 named action。Managed Linux 与原生 TOML 使用 `repo_ops_enabled = true` 和对应 workdir 的 `repo_actions` 表，按 [macOS](../macos-native/) 或 [Windows](../windows-native/) 指南配置对应 owner 策略及接入。
+使用实际平台的绝对路径，按 [配置](../configuration/) 应用。Owned 由该 Core 的权威策略派生 owner 策略；Shared 由独立 owner 授权并协调变更。不要编辑派生 JSON、grant 或绑定。Linux 显式非 managed Compose 部署使用其独立 owner 配置与签名 grant，见 [Linux 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。macOS Shared 不支持 Repo Ops。
 
-授权只读仓库可以执行 inspection，不需要 named action。Commit、push 及所有 named action 均需要可写策略和 writer lease。不需要 Agent Provider。
-
-Managed TOML 策略模型见[配置](../configuration/)；v0.27.0 旧版 env-slot 部署参考版本化 [`.env.example`](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/.env.example)。
+已授权的只读仓库可执行检查；commit、push 和所有 named action 均要求可写策略及 writer lease，无需 Agent Provider。Named action 定义在对应权威 workdir 策略的 `repo_actions` 中。
 
 ## Named actions
 
@@ -125,7 +125,7 @@ Tag 必须完整匹配 `v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta
 
 `publish_npm` 要求远程 tag 已存在且指向当前 HEAD。管理员可通过可选 `github_cli` 绝对路径选择已安装的 GitHub CLI（默认 `gh`），解决 Bridge PATH 未包含它的情况；调用方不能传入这个字段，也不会改变其他 provider 的 PATH 或认证。使用当前用户已有的 GitHub CLI 认证，只触发固定仓库的 `publish.yml`，仅传入已校验 tag 作为 ref，不接受 workflow inputs。返回值表示 dispatch 受理，不代表 npm 发布成功。**Dispatch 不幂等**：网络结果不确定时，重试前先查询 GitHub runs。创建 tag 不会自动触发 dispatch，避免重复发布请求。现有 workflow 自身的 tag allowlist 继续有效；这里接受合法 semver 不代表 workflow 允许发布该版本。
 
-此配置唯一正式 npm 发布路径仍是 Git tag → 现有 GitHub Actions → Trusted Publisher/OIDC → npm。ServerFS 不调用 npm，也不新增 PAT/npm token。任意 Git/workflow 命令可能扩大到分支重写、其他 refs 或凭据滥用，因此不属于此接口。ChatGPT 正常发布应优先使用确定性 Repo Ops，不再为这些步骤提交服务器 AI Agent 任务。
+此配置唯一正式 npm 发布路径仍是 Git tag → 现有 GitHub Actions → Trusted Publisher/OIDC → npm。ServerFS 不调用 npm，也不新增 PAT/npm token。任意 Git/workflow 命令可能扩大到分支重写、其他 refs 或凭据滥用，因此不属于此接口。仅对符合该 npm 发布契约的仓库使用这些确定性操作。ServerFS MCP 自身采用独立发布工作流，并非 npm 发布目标。
 
 授权升级或策略变更后，按平台生命周期及 grant 配置流程操作。命名 owner provision 不是在线策略更新机制。验证目标 owner、Core、动作发现及当前 `release_tag` schema；客户端 schema 过期时刷新。不得重建无关组件或替换成 Agent 任务。
 

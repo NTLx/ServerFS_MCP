@@ -62,17 +62,21 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 
 当前实现限制：
 
-- **Linux：** 每个 Compose project 中每种 Tunnel Provider 对应一个服务。The signed overlay 支持在 01–16 任意槽位配置 1–16 个独立授权的 Agent 和/或 Repo Ops Workdir，仍可配置互不重叠的纯文件目录。
-- **macOS：** Shared Core 绑定 1–16 个 owner 授权的 Agent Workdir，不支持 Repo Ops 或 Connector staging。新建 Owned 实例可显式选择签名 v2，为各别名配置独立 Agent/Repo Ops grant；v1 仍为默认。纯文件与 Owned 实例支持预声明的额外 Connector ID。
+- **Linux：** 每个 Compose project 中每种 Tunnel Provider 对应一个服务。签名 overlay 支持在 01–16 任意槽位配置 1–16 个独立授权的 Agent 和/或 Repo Ops Workdir，仍可配置互不重叠的纯文件目录。
+- **macOS：** Shared Core 绑定 1–16 个 owner 授权的 Agent Workdir，不支持 Repo Ops 或 Connector staging。新建 Owned 实例可显式选择签名 v2，为各别名配置独立 Agent/Repo Ops grant；v1 仍为默认。纯文件与 Owned 实例支持预声明的额外 Connector ID。固定 managed Shared Owner staging 仅提供就绪与发现范围，不开放通用任务提交。
 - **Windows：** 支持命名 Connector ID 和 owned/shared 签名接入。初始共享配置助手最多支持 16 个 Core；运行时和配置助手仅用于新建，不支持在线升级或凭据轮换。命名 Bridge owner 支持通过受保护的无凭据输入，按 Runtime/ACP 显式启用代理。
 
 具体步骤见[快速开始](../getting-started/)、[macOS](../macos-native/)和 [Windows](../windows-native/)。
 
 三个平台在 `linux/`、`macos/`、`windows/` 下拥有独立的 Core、Bridge、构建、测试及部署输入。统一的是公开 MCP 契约和安全结果，不要求各操作系统私有 IPC 编码、状态布局和服务实现完全一致。不引入中央服务管理器。
 
+## 安装与可变策略
+
+Managed 实例将不可变安装身份、私有管理员 TOML、派生运行配置、凭据与持久任务状态分离。普通变更只需编辑配置并执行本地 `serverfs instance restart`；Linux 精确挂载发生变化时，使用已有镜像仅重建目标 Core。Shared Owner 策略需要独立授权并协调全部附属 Core。无效预检保留旧策略，激活中断则失败关闭。不提供热加载、远程配置修改或中央管理器。见[配置](../configuration/)。
+
 ## 生命周期与故障边界
 
-解耦意味着操作 Connector 不会隐式重启 Core、Bridge 或其他 Connector。先准备依赖并验证就绪，再显式启动所需组件。依赖组件仍活跃时，Core/Bridge 停止操作可能被拒绝；按平台规定的退役顺序执行，并先检查活跃任务和 writer lease。共享 Core 不得启停、升级、卸载或重新配置 Bridge owner。Bridge 故障不能扩大权限；文件能力可继续提供，而依赖 Bridge 的请求安全失败。入口重启不保证旧 SSE 会话重放。
+解耦意味着操作 Connector 不会隐式重启 Core、Bridge 或其他 Connector。先准备依赖并验证就绪，再显式启动所需组件。依赖组件仍活跃时，Core/Bridge 停止操作可能被拒绝；按平台规定的退役顺序执行，并先检查活跃任务和 writer lease。共享 Core 不得启停、升级、卸载或重新配置 Bridge owner。Bridge 故障不能扩大权限；文件能力可继续提供，而依赖 Bridge 的请求安全失败。入口重启不保证旧 SSE 会话重放。原生约束覆盖普通后代进程树（Linux systemd cgroup、macOS launchd 进程组、Windows Job Object），不覆盖同 UID/SID 的刻意逃逸或独立外部守护进程。Linux managed Shared 拒绝停止证明范围之外的非代理 Codex 共享守护进程。旧执行停止情况不明时保留恢复 guard，不提供通用跨调用恢复。
 
 ## 可选能力
 

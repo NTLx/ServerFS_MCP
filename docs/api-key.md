@@ -6,12 +6,13 @@ Use one shared secret per HTTP Core when the callers are a single operator or a 
 
 | Deployment | Where to configure |
 | --- | --- |
-| Linux | Selected Compose project's private env: `SERVERFS_HTTP_API_KEY` |
+| Linux managed direct HTTP | Initial staging prepares private bearer admission; keep the generated private credential out of policy TOML |
+| Linux explicit non-managed Compose | Selected project's private env: `SERVERFS_HTTP_API_KEY` |
 | macOS named HTTP | Private HTTP env supplied to the selected instance's staging command |
 | Windows named HTTP | Initial private configuration helper generates the key; the manual path accepts a protected auth file |
 | Local stdio | No HTTP key required |
 
-Follow the [Linux](../linux/deployment/linux/README.md), [macOS](../macos/deployment/macos/README.md) or [Windows](../windows/deployment/windows/native-operations.md) runbook. Generate a unique high-entropy ASCII secret locally (for example, a random hex string). Keep it outside Git and all exposed workdirs. Set OAuth disabled; a nonempty API key and enabled OAuth are rejected together. Native HTTP requires one authentication mode; Linux defaults to neither, so explicitly configure admission before exposure.
+Follow the [Linux](../linux/deployment/linux/README.md), [macOS](../macos/deployment/macos/README.md) or [Windows](../windows/deployment/windows/native-operations.md) runbook. Generate a unique high-entropy ASCII secret locally (for example, a random hex string). Keep it outside Git and all exposed workdirs. Set OAuth disabled; a nonempty API key and enabled OAuth are rejected together. Native HTTP requires one authentication mode. Explicit Linux Compose defaults to neither, so configure admission before exposure; managed direct HTTP uses its staged bearer admission.
 
 The Core's Host/Origin policy is independent of the key. For public use, configure HTTPS at the selected Connector or an operator-managed reverse proxy, and admit the exact Host authority. Tunnel credentials authenticate Connectors, not MCP callers.
 
@@ -46,8 +47,8 @@ The middleware uses constant-time comparison and has no per-user identity or mul
 
 ## 4. Rotate or recover
 
-Plan a maintenance change for the exact Core and account for active sessions/tasks. Generate a replacement key privately; account for all clients and any OpenAI Connector's derived bearer file. For Linux, retain the full Compose selection and update the private env, then recreate only the selected Core with `up -d --no-deps --no-build --force-recreate serverfs-mcp`. Recreate any affected OpenAI Connector separately using its full selection after updating the private bearer file. Restart alone does not reload container environment; do not restart unrelated Bridge/Connector services. The old key ceases to authenticate against the new process. Verify both old-key denial and new-key access.
+Plan a maintenance change for the exact Core and account for active sessions/tasks. Generate a replacement key privately; account for all clients and any OpenAI Connector's derived bearer file. For explicit non-managed Linux Compose, retain the full Compose selection and update the private env, then recreate only the selected Core with `up -d --no-deps --no-build --force-recreate serverfs-mcp`. Recreate any affected OpenAI Connector separately using its full selection after updating the private bearer file. Restart alone does not reload container environment; do not restart unrelated Bridge/Connector services. The old key ceases to authenticate against the new process. Verify both old-key denial and new-key access.
 
-Named native provisioning is create-only and may pin private auth snapshots and executable/configuration identities. No general online key-rotation command is provided. Use an explicit platform-appropriate migration/reprovision plan, preserving existing state and rollback capability; never edit protected manifests or grants to force a change. Stop if the safe path cannot be established.
+Managed named provisioning may pin private auth snapshots and executable/configuration identities; ordinary policy restart is not credential rotation. No general online key-rotation command is provided. Use an explicit platform-appropriate maintenance or migration plan, preserving existing state and fail-closed recovery; never edit protected manifests or grants to force a change. Stop if the safe path cannot be established.
 
 If an external gateway is the only admission boundary on Linux, explicitly assess its enforcement, bypass paths and Core reachability. Never rely on a Tunnel registration or an unguessable URL as caller authorization. Native HTTP still requires API Key or OAuth.

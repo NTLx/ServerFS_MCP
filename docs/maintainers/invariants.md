@@ -154,7 +154,7 @@ Approvals and questions remain provider-neutral but human-controlled:
 - never auto-approve or auto-deny through Jev;
 - late interaction answers are stale after terminal/expiry state;
 - `approve_session` may echo only provider-supplied session-scoped suggestions and must not silently persist broader provider permission changes;
-- provider-native reusable read-only consent is unavailable; use policy-checked structured Core reads for analysis. Apps/Elicitation/MRTR remain default-off prototypes, and P2 Events/Tasks/Subscriptions are not advertised.
+- provider-native reusable read-only consent is unavailable; use policy-checked structured Core reads for analysis. Apps/Elicitation/MRTR remain default-off prototypes, and Events/Tasks/Subscriptions are not advertised.
 
 ## 7. Deterministic Repo Ops contract
 
@@ -204,21 +204,30 @@ Windows 11 x64, local NTFS, current-user least-privilege Task Scheduler, windowl
 
 Apple Silicon, native arm64, macOS 27 and APFS. Preserve Darwin descriptor-relative containment, TCC, signed app/runtime and authenticated Unix IPC. Named components use user SMAppService/LaunchAgents, with explicit Login Items approval. No root service, hand-installed legacy plist or approval bypass. Preserve exact identity and component scope. Owned mode defaults to private v1 IPC/manifest/policy checks; newly provisioned Owned v2 instances use explicit per-alias signed grants. Shared Core requires an independent existing owner and 1–16 exact owner-bound Agent aliases, no Repo Ops or named Connector staging. Native staging is create-only. Unsupported platforms fail closed pending measured support.
 
+### Native lifecycle containment
+
+Contain ordinary descendant process trees with the platform's native mechanism: Linux user-systemd cgroup, macOS launchd process group, Windows Job Object without breakaway flags. Do not claim protection against deliberate same-UID/SID escapes or an external daemon that is not a descendant. Linux Shared Owner rejects non-proxy Codex execution where its shared daemon cannot be covered by owner stop proof. A terminal task alone is not proof of stopped execution. Preserve leases and guards when stop evidence is unknown; do not expose a general recovery mutation API.
+
 ### Component identity
 
 Every Core, Connector and Bridge has an immutable named identity. File-only requires no Bridge. Owned native pairs use the same instance ID; named Linux dedicated owner uses distinct IDs. Signed grant paths restrict alias/methods and task ownership; macOS Owned v1 uses private native policy/IPC; explicit Owned v2 uses signed grants. Shared attachments require explicit owner-issued grants. Shared Core cannot manage its owner; independent owners must not overlap writable roots. Caller authentication is independent of Connector credentials; revocation, wrong identity, replay and cross-Core access fail closed. Use native implementations rather than forcing private IPC parity.
 
 ## 10. Secrets and configuration
 
-- Linux named Compose uses one private env per exact project selection. Native Core policy uses TOML plus private auth inputs; named Bridge owner configuration and grants are private, distinct from Core config. Never expose private configuration/state through workdir mounts.
-- `.env.example` documents the public configuration surface without secrets.
-- Provider-native secrets/shell-only variables remain outside the repository and Core containers; use the platform's private owner configuration for host-side policy. Never edit protected manifests or installed snapshots to bypass integrity/create-only checks.
+- Managed Core policy is private administrator TOML. Linux .env selects deployment/identity and separate private auth inputs; generated mount/slot policy is not an editable source of truth. Native Core policy is likewise TOML with separate authentication and registration inputs. Shared Owner policy is separately authorized; derived grants/bindings are not administrator inputs. Never expose private configuration/state through workdir mounts.
+- `serverfs.toml.example` documents ordinary policy; Linux `.env.example` covers deployment selection and retained compatibility inputs. Apply managed policy with the local `serverfs instance restart` or separately authorized `serverfs owner restart`. Preserve installation identity, state and unaffected components; refuse incomplete generations.
+- Provider-native secrets/shell-only variables remain outside the repository and Core containers; use the platform's private owner configuration for host-side policy. Keep Core-only HTTP/OAuth environment namespaces out of Bridge/provider launch environments, case-insensitively. Never edit protected manifests or installed snapshots to bypass integrity/create-only checks.
 - Never print raw `docker compose config` output when it can expand secrets; query only the field needed.
 
-## 11. Intentional product decisions and traps
+## 11. Dependency and observability boundaries
+
+- The pinned Core MCP SDK includes protocol tracing independently of ServerFS metrics. Keep the patched OpenTelemetry API dependency in all platform-local locks and installed artifact checks; do not reintroduce versions affected by [GHSA-xcq7-p3pf-p88h](https://github.com/open-telemetry/opentelemetry-python/security/advisories/GHSA-xcq7-p3pf-p88h). Disabling metrics is not a dependency-security mitigation.
+- Optional ServerFS metrics default off per process. No default SDK/exporter, remote collector, listener or second tracing middleware; collection requires an operator-configured provider. Use only bounded labels at existing audit/metric boundaries, no private paths, task IDs, prompts, responses or arbitrary errors. Recording failure must not change the authorized operation. Do not generalize this guarantee to third-party tracing attributes.
+
+## 12. Intentional product decisions and traps
 
 - Hidden-path, default-deny and extra-deny controls are intentional administrator-facing policy, not bugs. Global extra deny globs are a floor; per-workdir globs can only add restrictions.
-- `WORKDIR_XX_READ_ONLY` intentionally drives both application authorization and mount intent. Application authorization remains fail-closed even if the filesystem mount is writable.
+- Linux managed `read_only` drives both application authorization and derived mount intent. Retained legacy env slots use `WORKDIR_XX_READ_ONLY`; do not edit those slots for managed policy. Application authorization remains fail-closed even if the filesystem mount is writable.
 - `O_NOFOLLOW|O_DIRECTORY` may report a symlink as `ENOTDIR`; classify after the failed open without weakening the kernel refusal.
 - `/proc/self/fd/N` is itself a symlink; do not feed it back into a no-follow path walk as though it were a normal component.
 - Publication syscalls can change inode metadata; compute revisions after commit so a newly created/edited file can be used immediately without a false conflict.

@@ -2,7 +2,9 @@
 
 Run from an isolated development environment containing the pinned Core SDK.
 No production settings, provider calls, filesystem mutation tools or network.
-This historical extractor is not a shared runtime module or conformance test.
+The capture function is also reused by current external contract checks; the
+standalone baseline capture remains pinned to the original source SHA.
+This utility is not a shared product runtime module.
 """
 
 from __future__ import annotations

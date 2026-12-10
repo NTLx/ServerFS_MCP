@@ -2,13 +2,17 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent macOS implementation of ServerFS MCP v0.27.0. Use matching [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0) source, installation artifacts and this platform's runbook.
+This is the independent macOS implementation of ServerFS MCP v0.28.0. Use matching [v0.28.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0) source, installation artifacts and this platform's runbook.
 
 ## Native boundary
 
 Apple Silicon arm64, macOS 27.x and local APFS; native Swift/SMAppService and Unix IPC.
 
 The Core owns the MCP surface and workdir policy. An optional Bridge owns host Agent execution and Repo Ops; Connectors have independent lifecycle and credentials. File-only mode needs neither a Bridge nor Tunnel. Keep explicit grants, disjoint writable roots and private state; no generic shell or central manager.
+
+## Daily configuration
+
+Prefer managed mode for new persistent instances. On the owning host use `serverfs instance config-path --instance <id>`, edit the private TOML, apply it with `serverfs instance restart --instance <id>` and check `serverfs instance status --instance <id>`. Shared Owner policy requires independent owner authority. Upgrade from v0.27.0 only; cross-version downgrade is unsupported.
 
 ## Develop and validate
 

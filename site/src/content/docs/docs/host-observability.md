@@ -25,7 +25,7 @@ The minimal example below has no Docker access or elevated collection privileges
 
 ## Prepare a dedicated directory
 
-Choose an existing non-root collector account (the current login user in this example), the actual numeric container GID and a new dedicated path that does not overlap any other exposed root. The default container GID is 10001; confirm the selected deployment's settings and user namespace mapping before using this value.
+Choose an existing non-root collector account (the current login user in this example), the actual numeric container GID and a new dedicated path that does not overlap any other exposed root. The example GID 10001 is valid only if the selected Core's actual host access identity matches it; verify configuration and namespace mapping first.
 
 ```bash
 # Only for a new, dedicated directory; do not reuse unrelated data.
@@ -127,21 +127,7 @@ repo_ops_enabled = false
 
 Follow [Configuration](../configuration/) to validate, restart and verify the selected Core. Do not edit env slots in a managed deployment.
 
-For legacy v0.27.0 env-slot deployments only, choose a free workdir slot; the example uses slot 02. In the selected Core's private env file:
-
-```dotenv
-WORKDIR_02_ALIAS=host-status
-WORKDIR_02_PATH=/srv/serverfs-status
-WORKDIR_02_DESCRIPTION="Approved host status snapshots"
-WORKDIR_02_READ_ONLY=true
-WORKDIR_02_ALLOW_HIDDEN=false
-WORKDIR_02_BINARY_TRANSFER_ENABLED=false
-WORKDIR_02_AGENT_MODE=disabled
-WORKDIR_02_AGENT_RUNTIMES=
-WORKDIR_02_REPO_OPS_ENABLED=false
-```
-
-For a legacy file-only Core, select the disabled Bridge overlay. In a signed Bridge deployment, this extra file-only slot must remain disjoint from the authorized Bridge root. Follow the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md) for Core-scoped deployment/configuration; adding a bind mount requires recreating the selected Core, not restarting unrelated Connectors or Bridge owners.
+For explicit non-managed Compose, use the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for a separate read-only workdir and its mount. Do not mix configuration paths. Adding a mount recreates only the selected Core, not unrelated components.
 
 Verify the exact exposed directory, including unexpected entries and symlinks:
 

@@ -37,7 +37,7 @@ cd ..
 python3 tests/e2e/v026_site_static_acceptance.py site/dist
 ```
 
-The static acceptance check verifies page structure, local links and assets; it is not a browser interaction test.
+GitHub Actions is the authoritative production build and static acceptance environment. Local builds are optional development feedback; an unsupported local toolchain or native compiler failure is not a reason to alter locked site dependencies. Require the successful exact-candidate GitHub Pages build and static audit. The static acceptance check verifies page structure, local links and assets; it is not a browser interaction test.
 
 The GitHub Pages project path is configured as `/ServerFS_MCP/` with trailing slashes in `astro.config.mjs`. Use `npm run preview` for the built site. Verify both locale landing pages and all bilingual docs/navigation targets under that base path, the custom 404 page, local assets and external links. Check narrow-screen, keyboard navigation and reduced-motion behavior. A build does not publish the site or validate live ServerFS endpoints.
 

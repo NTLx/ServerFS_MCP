@@ -23,7 +23,7 @@ Do not widen permissions without authorization, reveal credentials, expose priva
 
 ## Procedure
 
-1. Identify whether the named Core is already managed or still uses legacy configuration. Do not assume the new lifecycle is available on a legacy instance. For managed instances read `docs/managed-instance-operations.md`; for legacy instances use the version-matched runbook or a separately authorized migration.
+1. Verify that the v0.28.0 named Core is managed. Read `docs/managed-instance-operations.md`. For a v0.27.0 installation stop and use the upgrade Skill; do not edit legacy slot policy or silently migrate as part of an ordinary configuration change.
 2. On the owning host run `serverfs instance config-path --instance <id>` to locate the authoritative editable policy. Retain the original privately and make the smallest guarded edit. Preserve unrelated read-only, hidden, deny and runtime policy. Do not edit derived grants, bindings, manifests or private deployment metadata.
 3. Keep Repo Ops and Agent separate. Repo Ops needs authorized Bridge IPC, not Agent execution. If a Shared Core change affects owner-backed policy, stop for explicit owner authority; use the separate owner-level workflow only when authorized.
 4. Apply ordinary managed policy with `serverfs instance restart --instance <id>`; optional `serverfs instance validate --instance <id>` is read-only and restart revalidates. Inspect `serverfs instance status --instance <id>` for actual applied state and relevant component readiness. A pending, invalid or failed change is not applied. Do not force restart after an interrupted Shared transaction.
@@ -33,7 +33,7 @@ Do not widen permissions without authorization, reveal credentials, expose priva
 
 | Platform | Read only the applicable source | Key constraint |
 | --- | --- | --- |
-| Linux | `serverfs.toml.example`, `.env.example`, `deployment/linux/README.md` | Managed policy is TOML; `.env` selects deployment. Mount source/flag changes may recreate only the selected Core using the existing image. Legacy env slots require the documented migration path. |
+| Linux | `serverfs.toml.example`, `.env.example`, `deployment/linux/README.md` | Managed policy is TOML; `.env` selects deployment. Mount source/flag changes may recreate only the selected Core using the existing image. Existing v0.27.0 env slots are migration input only. |
 | macOS | `serverfs.toml.example`, `deployment/macos/README.md` | Shared Core: 1–16 owner-bound Agent workdirs; no Shared Repo Ops. New Owned v2 supports per-alias Agent/Repo Ops grants; native staging is create-only. |
 | Windows | `serverfs.toml.example`, `deployment/windows/native-operations.md` | Initial helper is create-only; shared grant policy must match owner; supports explicit named runtime/ACP proxy opt-in; use the matching runbook. |
 
@@ -55,4 +55,4 @@ Requested policy verified; unrelated configuration and ownership unchanged.
 
 ## Failure handling
 
-Stop at the first failed gate, preserve inputs/state, perform only authorized scoped rollback. Report failure, changes, remaining uncertainty and next bounded action.
+Stop at the first failed gate, preserve inputs/state, perform only authorized same-version recovery with fresh validated evidence. Do not retry a failed Shared transaction blindly or restore broader authority. Report failure, changes, remaining uncertainty and next bounded action.

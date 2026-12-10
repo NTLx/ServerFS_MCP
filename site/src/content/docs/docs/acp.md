@@ -13,15 +13,12 @@ Install and verify the Agent Bridge for the deployment platform, enable it expli
 
 ## Configure a profile
 
-Use an absolute executable path and fixed arguments. Task callers cannot change command, arguments or environment. For a named Linux owner, add this entry to the private Bridge JSON `acp_profiles` array (not the Core environment):
-
-```json
-{"id":"opencode","command":"/absolute/path/to/opencode","args":["acp"],"use_proxy":false}
-```
-
-For native macOS and Windows, use the matching owner policy in `serverfs.toml` (follow the platform runbook for provisioning):
+Use an absolute executable path and fixed arguments. Task callers cannot change command, arguments or environment. For managed topologies supporting ACP, enable Agent and define the profile in the authoritative TOML policy:
 
 ```toml
+[agent]
+enabled = true
+
 [[agent.acp_profiles]]
 id = "opencode"
 command = "/absolute/path/to/opencode"
@@ -42,17 +39,17 @@ agent_mode = "workspace-write"
 agent_runtimes = ["acp-opencode"]
 ```
 
-For named Linux, match this policy in the owner JSON and the selected granted Core slot (slots 01–16). Example for slot 01: (`WORKDIR_01_READ_ONLY=false`, `WORKDIR_01_AGENT_MODE=workspace-write`, `WORKDIR_01_AGENT_RUNTIMES=acp-opencode`). The grant must authorize the required runtime/task methods and alias. Use actual platform paths and the matching native attachment policy on macOS/Windows. ACP never authorizes itself or widens workdir policy.
+Owned uses the authoritative Core policy; Shared requires independent owner authorization for the runtime/task methods and alias, and coordinated updates through the platform runbook. The fixed-scope macOS managed Shared path does not support ACP tasks. Explicit non-managed Linux Compose uses its independent owner configuration and signed grant; never edit managed derived JSON or bindings. ACP never authorizes itself or widens workdir policy.
 
 ## Validate Bridge and runtime
 
-Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. Treat only the current attachment and runtime's own measured behavior as acceptance.
+Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. Treat only the current attachment and runtime's own measured behavior as acceptance.
 
 ## Task operation semantics
 
 Use the structured MCP Agent tools: `list_agent_runtimes` shows the configured normalized runtimes and capabilities; `submit_agent_task` starts an asynchronous task; `get_agent_task` reports normalized task state/result or a pending interaction; `read_agent_task_events` reads normalized events with a cursor; `read_agent_task_result` reads committed partial snapshots or complete spooled results in chunks. Follow the [Agent Bridge task workflow](../agent-bridge/) for polling and result handling.
 
-Where the attachment supports it, a runtime advertising persistent sessions may continue a retained terminal task for the same runtime and workdir using `continue_from_task_id`. The adapter uses stable ACP `session/load`, not raw caller-supplied session IDs. Signed-v2 ACP attachments do not support `continue_from_task_id` or `idempotency_key`; v0.27.0 signed-v2 retry is restricted to verified managed POSIX Codex, not ACP. Omit these fields on those paths; recover retained task IDs with `list_agent_tasks` for the authorized alias instead of blindly retrying an uncertain submission. V1-compatible paths can use idempotent submission and continuation subject to their policy and measured capabilities. Session resumability does not prove an earlier process has stopped. `cancel_agent_task` records terminal cancellation first and requests a bounded best-effort provider/process stop. The Bridge retains the writer lease/recovery guard until cleanup and stop are established; uncertain stop remains fail-closed. Client disconnect or stopping polls does not cancel a task. After completion, cancel, or failure, verify terminal status and cleanup/lease release before starting another writer in that workdir.
+Where the attachment supports it, a runtime advertising persistent sessions may continue a retained terminal task for the same runtime and workdir using `continue_from_task_id`. The adapter uses stable ACP `session/load`, not raw caller-supplied session IDs. Signed-v2 ACP attachments do not support `continue_from_task_id` or `idempotency_key`; Signed-v2 retry is restricted to verified managed POSIX Codex, not ACP. Omit these fields on those paths; recover retained task IDs with `list_agent_tasks` for the authorized alias instead of blindly retrying an uncertain submission. V1-compatible paths can use idempotent submission and continuation subject to their policy and measured capabilities. Session resumability does not prove an earlier process has stopped. `cancel_agent_task` records terminal cancellation first and requests a bounded best-effort provider/process stop. The Bridge retains the writer lease/recovery guard until cleanup and stop are established; uncertain stop remains fail-closed. Client disconnect or stopping polls does not cancel a task. After completion, cancel, or failure, verify terminal status and cleanup/lease release before starting another writer in that workdir.
 
 ## Security boundary and limitations
 

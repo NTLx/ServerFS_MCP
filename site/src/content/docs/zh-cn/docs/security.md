@@ -44,13 +44,17 @@ Linux 仅内部网络模式不发布 Core 宿主机端口；直接 HTTP 发布�
 
 可选 Linux 文件入口使用独立出站 sidecar，不挂载 Workdir、不持有 OpenAI 凭据、不发布端口。Core 调用固定内部端点，不直接访问传入的临时 URL。获取文件要求 HTTPS:443，主机名必须精确授权或属于显式启用的受限 OpenAI Blob 家族。Sidecar 拒绝非公网 DNS 结果，固定到已验证 IP，按原主机名校验 TLS，并重新检查每次重定向。字节数和超时均受限制。见[二进制传输](../binary-transfer/)。
 
-## 5. 宿主机执行与组件身份
+## 5. 配置与激活授权
+
+仅可信本地管理员可编辑私有 managed TOML，Core 不能签发 owner grant。先校验再影响服务；预检拒绝时旧策略仍生效。部分发布或无法验证的 generation 必须失败关闭。本地管理器协调派生策略、精确挂载和 grant，无需重新安装或扩大权限。不得直接编辑派生状态或清除恢复 guard。仅按文档支持的路径从 v0.27.0 正向迁移，不支持跨版本降级。
+
+## 6. 宿主机执行与组件身份
 
 Bridge 可选。Linux 签名接入与 Windows 命名接入使用受限 grant；macOS Owned v1 使用专属原生 socket 和 manifest/策略校验，Shared Core 与显式配置的 Owned v2 使用签名 grant。共享 owner 自己管理授权和生命周期；未授权方法、撤销或过期 grant、跨 Core 任务访问必须安全拒绝。独立 Bridge owner 不得占用重叠可写根目录。
 
-[Repo Ops](../repo-ops/) 执行确定性 Git 操作和管理员固定的 named action，不创建 Agent task。调用方不能提供任意 argv、environment、remote、ref、hooks 或 force。Commit 只接受显式路径且拒绝已存在的暂存修改；push 使用当前配置的 upstream。Named action 执行前校验 SHA-256 pin，即使标为不变更也必须获取独占 writer lease。释放 lease 前须证明子进程树已清理；Windows 使用 Job 约束并拒绝不安全 reparse 路径。
+[Repo Ops](../repo-ops/) 执行确定性 Git 操作和管理员固定的 named action，不创建 Agent task。调用方不能提供任意 argv、environment、remote、ref、hooks 或 force。Commit 只接受显式路径且拒绝已存在的暂存修改；push 使用当前配置的 upstream。Named action 执行前校验 SHA-256 pin，即使标为不变更也必须获取独占 writer lease。释放 lease 前须证明子进程树已清理；原生约束使用 Linux systemd cgroup 或子进程组、macOS launchd 进程组，以及禁止 breakaway 的 Windows Job Object；Windows 还拒绝不安全 reparse 路径。覆盖普通后代进程，不覆盖同 UID/SID 的刻意逃逸或独立外部守护进程。旧执行状态未知时保留恢复 guard，不提供通用恢复修改接口。
 
-[Agent 委托](../agent-bridge/) 通过宿主机 IPC 使用已配置的 runtime 与 Workdir profile，而非通用 MCP 命令接口。Provider 的原生权限、沙箱和审批仍然约束 Agent。Linux Agent 代理只允许无凭据端点；代理模式 Codex 使用 Bridge 独立 app-server。不要为消除故障而直接放行审批或跨实例共享凭据。Bridge 在脱敏前为原始审批请求生成与任务绑定的私有带密钥标识，并保存操作及处理结果元数据；识别出的 Workdir 外写入请求不得远程批准，应拒绝或取消。公开脱敏标签不是资源身份，也不能替代原生权限检查。与任务绑定的私有审计指纹不通过 MCP 公开；任意命令和工具仍由 Provider 原生权限系统管理，此检查不是 Agent 沙箱。
+[Agent 委托](../agent-bridge/) 通过宿主机 IPC 使用已配置的 runtime 与 Workdir profile，而非通用 MCP 命令接口。Provider 的原生权限、沙箱和审批仍然约束 Agent。Linux Agent 代理只允许无凭据端点；代理模式 Codex 使用 Bridge 独立 app-server。Linux managed Shared 拒绝停止证明范围之外的非代理 Codex 共享守护进程。不要为消除故障而直接放行审批或跨实例共享凭据。Bridge 在脱敏前为原始审批请求生成与任务绑定的私有带密钥标识，并保存操作及处理结果元数据；识别出的 Workdir 外写入请求不得远程批准，应拒绝或取消。公开脱敏标签不是资源身份，也不能替代原生权限检查。与任务绑定的私有审计指纹不通过 MCP 公开；任意命令和工具仍由 Provider 原生权限系统管理，此检查不是 Agent 沙箱。
 
 签名 v2 在任务准入时重新验证当前授权。仅在实际支持的受管 POSIX Codex 接入中使用有期限的同 key、同参数重试；不支持严格签名 v2 续接或 Windows 签名重试。跨 Core/别名访问及失效快照必须拒绝。部分结果只保存有界、脱敏、已提交的用户可见文本，不包含隐藏推理或原始 Provider 载荷。Provider 原生可复用只读审批不可用；不得用命令分类或自动审批替代权限校验。
 

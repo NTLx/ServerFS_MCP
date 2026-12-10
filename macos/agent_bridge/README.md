@@ -6,9 +6,13 @@ The optional host-side Bridge owns Agent execution, task state, writer coordinat
 
 - [macOS native SMAppService](../deployment/macos/README.md)
 
-This is the macOS Bridge implementation for ServerFS MCP v0.27.0. Use matching Core and Bridge artifacts and the platform runbook.
+This is the macOS Bridge implementation for ServerFS MCP v0.28.0. Use matching Core and Bridge artifacts and the platform runbook.
 
 Repo Ops and Agent delegation are independently gated per workdir. Repo Ops never submits a provider task. Native Codex, Claude and Qoder plus fixed operator-configured ACP profiles are supported as documented; ACP needs workspace-write and must not infer unsupported capabilities. Provider authorization is provider-owned. Jev is advisory only. See the [Agent Bridge guide](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) for task lifecycle, model discovery, recovery, diagnostics and limits.
+
+## Configuration and lifecycle
+
+Use managed instance/owner policy operations for ordinary changes. Shared Core supports owner-bound Agent aliases, not Repo Ops; the fixed managed Shared Owner installer exposes discovery/readiness only, not general task submission. launchd cleans the ordinary process group before restart, but that is not proof of all prior provider executions stopping. Unknown provider stop retains the recovery guard and fails closed. Deliberate same-UID/SID escapes and external non-descendant daemons are not covered; no general recovery mutation API. Do not clear state or downgrade to recover.
 
 ## Approval boundary and private audit
 
@@ -49,7 +53,7 @@ On signed-v2 attachments with explicit `task.list` and `task.get` grants, `list_
 
 Read committed partial-result snapshots using the result's `snapshot_id` and `completeness`. For a nonzero partial-result offset, supply the same snapshot ID; a stale snapshot requires a fresh read. A committed snapshot does not include uncommitted output and is not a guarantee of recovery during model computation. Provider-native reusable read-only consent is unavailable; use policy-checked Core reads for analysis inputs.
 
-Keep the native provider runtime and its SDK compatible. Select a verified Qoder executable explicitly with `qoder_bin` when necessary; the verified combination is SDK 1.0.15 and bundled CLI 1.1.61. Do not overwrite the operator's CLI, configuration or local memory.
+Keep the native provider runtime and its SDK compatible. Select a verified Qoder executable explicitly with `qoder_bin` when necessary; verify the compatible CLI against the pinned SDK. Do not overwrite the operator's CLI, configuration or local memory.
 
 ## Development
 

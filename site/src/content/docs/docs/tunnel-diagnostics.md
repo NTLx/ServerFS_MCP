@@ -19,7 +19,7 @@ Check in order and stop at the first failing boundary. Verify the actual Host an
 
 ## 2. Inspect the selected component
 
-From the `linux/` platform root, use the exact installed project's configuration, not a newly constructed legacy env. For a managed Core, first check `serverfs instance status --instance <id>` and the [v0.28.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for the supported Connector/migration procedure. For legacy Compose projects use the exact existing env, overlays and profiles. In Bash, retain the complete Compose command array from the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md), referred to below as `deployment`. Do not build a new incomplete selection just for troubleshooting.
+From the `linux/` platform root, use the exact installed project's configuration, not a newly constructed legacy env. For a managed Core, first check `serverfs instance status --instance <id>` and the [v0.28.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for the supported Connector/migration procedure. For explicit non-managed Compose projects use the exact existing env, overlays and profiles. In Bash, retain the complete Compose command array from the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md), referred to below as `deployment`. Do not build a new incomplete selection just for troubleshooting.
 
 ```bash
 # Select exactly openai-tunnel OR cloudflared, as configured.

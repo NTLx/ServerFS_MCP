@@ -19,7 +19,7 @@ on:
       - "deployment/native/wheel_release.py"
       - "deployment/native/check_mcp_contract.py"
       - "deployment/native/platform_isolation.py"
-      - "docs/diagnostics/v0270-capture-v026-contract.py"
+      - "deployment/native/capture_v026_contract.py"
       - ".github/workflows/windows-agent.yml"
   pull_request:
     branches:
@@ -33,7 +33,7 @@ on:
       - "deployment/native/wheel_release.py"
       - "deployment/native/check_mcp_contract.py"
       - "deployment/native/platform_isolation.py"
-      - "docs/diagnostics/v0270-capture-v026-contract.py"
+      - "deployment/native/capture_v026_contract.py"
       - ".github/workflows/windows-agent.yml"
 
 permissions:

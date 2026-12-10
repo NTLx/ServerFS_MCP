@@ -8,7 +8,7 @@
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**Development target: v0.28.0. Published baseline: [v0.27.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.27.0).**
+**ServerFS MCP v0.28.0**
 
 Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.28.0.md) and [release checklist](docs/v0.28.0-release-checklist.md).
 
@@ -40,7 +40,7 @@ A Shared Core does not own the Bridge lifecycle or gain extra authority from a s
 
 ## Configure an existing managed instance
 
-v0.28.0 separates installation, administrator policy and runtime state. On the owning host, locate the private policy, edit it locally, and apply it without reinstalling the service:
+v0.28.0 separates installation, administrator policy and runtime state. On the owning host, locate the private policy, edit it locally, and apply it without reinstalling the service. Replace the example ID `blue` with the actual managed Core ID:
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -77,11 +77,11 @@ for development and validation.
 
 ## Get started
 
-Begin with a minimal file-only instance; verify MCP file access, then add Connectors, Bridge and other capabilities only as required.
+Choose the intended installation topology first. A minimal file-only Core is sufficient for file access; if you need Agent or Repo Ops, provision an Owned or Shared attachment through the matching runbook. Verify Core access and each selected component in its required dependency order. Later policy edits can change capabilities within the installed, authorized topology; adding a missing Bridge or Connector is a separate management operation.
 
 - [Architecture and deployment choices](https://ntlx.github.io/ServerFS_MCP/docs/architecture/) · [Getting Started](https://ntlx.github.io/ServerFS_MCP/docs/getting-started/)
 - [HTTP API Key](docs/api-key.md) · [OAuth](docs/oauth.md) · [Cloudflare Connector](docs/cloudflare-tunnel.md)
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use documentation, source and installation artifacts matching the target version; do not implicitly migrate existing instances. [Release notes](docs/releases/v0.28.0.md) and the [release checklist](docs/v0.28.0-release-checklist.md) record actual acceptance and remaining gates. Historical evidence remains in `docs/releases/`, `docs/diagnostics/` and architecture decision records.
+Use verified v0.28.0 release artifacts. Upgrade an existing v0.27.0 instance through its explicit platform migration procedure; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.

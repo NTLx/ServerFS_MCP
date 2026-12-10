@@ -2,8 +2,8 @@
 
 Use the matching `deployment/macos/README.md` and primary Skill gates.
 
-Named staging is create-only. Do not overwrite an installed runtime, pinned snapshot, private manifest or App to simulate an upgrade. Stage trusted matching native arm64 artifacts privately; verify signatures and Login Items requirements. Plan explicit migration/cutover if no supported version-switch path is documented. Preserve current runtime, state and recovery evidence.
+Named staging is create-only. Do not overwrite an installed runtime, pinned snapshot, private manifest or App to simulate an upgrade. Stage trusted matching native arm64 artifacts privately; verify signatures and Login Items requirements. Use the documented v0.27.0-to-v0.28.0 migration for the selected topology; retain the original signed App/registration where the procedure requires it. Stop at a plan if that exact path is unsupported. Preserve current runtime, state and recovery evidence.
 
 Use mode-specific lifecycle: file-only, owned pair or shared Core. Stop ingress before stopping Core/owned pair; native stop guard refuses active Connectors. Shared Core never stops its owner and has no named Connector staging. Unstage only eligible inactive state after separate authorization; evidence can cause refusal. Do not force unstage.
 
-Use only the selected named component's lifecycle. Verify a fresh session and unchanged unrelated components; do not claim automatic rollback.
+Use only the selected named component's lifecycle. Verify a fresh session and unchanged unrelated components; no cross-version downgrade or automatic permissive fallback. Preserve failed state and use only verified same-version recovery.

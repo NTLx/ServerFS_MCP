@@ -17,7 +17,7 @@ Root `server.json` describes a single version-pinned OCI package, not the named 
 From the repository root with the locked development environment:
 
 ```bash
-uv run python deployment/registry/validate.py
+uv run --project linux python deployment/registry/validate.py
 ```
 
 The validator checks the vendored JSON Schema, root version and exact OCI tag, repository/OCI ownership identity, loopback transport and required read-only runtime configuration. Do not change schema pins or add secrets merely to pass validation. Metadata validation neither pulls the image nor proves live MCP behavior or Registry publication.

@@ -18,7 +18,7 @@ All named HTTP Cores can use optional Cloudflare and OpenAI Connectors. The Core
 
 ## Deploy
 
-For stable v0.27.0 installations use the [v0.27.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/windows/deployment/windows/native-operations.md). The managed lifecycle requires matching v0.28.0 artifacts and the [v0.28.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md); it does not implicitly migrate legacy state.
+Use verified v0.28.0 artifacts and the [native runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md). Existing v0.27.0 instances require explicit forward migration.
 
 1. From the `windows/` platform root, use an ordinary non-elevated PowerShell session, a trusted installed controller with matching Core/Native Wheels, and a trusted uv offline cache. Include the separate Bridge Wheel only if needed.
 2. Install fresh private component runtimes with `install-v25-runtime.py`, then use `configure-v25-private.py` with exactly one of `--managed-file-only`, `--managed-owned`, or `--managed-shared` and the required topology inputs. The initial helper generates independent bearer credentials and applicable signed grants without starting any task.
@@ -33,6 +33,6 @@ The initial helpers support bearer authentication and explicit per-runtime/ACP `
 
 Check task registration and actual running state, anonymous denial, authorized MCP initialize, workdir access and any opted-in capabilities. Verify public reachability separately. Use exact component, instance and Connector IDs for start, stop, restart and uninstall.
 
-Stop ingress before its Core; retire the Bridge only when all dependent Cores and active tasks are accounted for. Uninstall removes the verified task, not private data. Failed provisioning attempts retain evidence; do not rerun over partial state. Existing installations require an explicit migration and failure-recovery plan. v0.28.0 supports forward upgrades from the immediately preceding stable release; cross-version downgrade is not supported.
+Stop ingress before its Core; retire the Bridge only when all dependent Cores and active tasks are accounted for. Uninstall removes the verified task, not private data. Failed provisioning attempts retain evidence; do not rerun over partial state. Existing installations require an explicit migration and failure-recovery plan. v0.28.0 supports forward upgrades from the immediately preceding stable release; cross-version downgrade is not supported. Ordinary descendant process trees are contained by native Job Objects without breakaway; deliberate retained-handle escapes and independent external daemons are out of scope.
 
 Managed lifecycle, native provider and public ingress acceptance limits are recorded in the [v0.28.0 checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).

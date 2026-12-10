@@ -1,38 +1,34 @@
-# ServerFS documentation
+# ServerFS MCP v0.28.0 documentation
 
-Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). The development documentation targets ServerFS MCP v0.28.0; the published baseline remains v0.27.0 until publication is independently verified. See the [v0.28.0 release notes](releases/v0.28.0.md) and [release checklist](v0.28.0-release-checklist.md) for the target scope and actual acceptance/publication status.
+Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). Use version-matched source and verified release artifacts.
 
-## Architecture and release scope
+## Install and operate
 
-- [v0.28.0 configuration/deployment ADR](architecture/v0.28.0-configuration-deployment-decoupling.md), [configuration lifecycle contract](../contracts/v0.28.0/configuration-lifecycle.md) and [development plan](plans/dev_plan_v0.28.0.md) — managed instance policy and native reconciliation.
-- [v0.28.0 evidence ledger](releases/v0.28.0-evidence.md) — observed development results, not final candidate acceptance.
-
-- [Accepted platform independence ADR](architecture/v0.27.0-platform-independence.md) — the three independent platform implementation boundaries.
-- [Approved v0.27.0 development plan](plans/dev_plan_v0.27.0.md) — engineering plan and release gates.
-- [Approved scope amendment](../contracts/v0.27.0/release-scope-review.md) and [release notes](releases/v0.27.0.md) — measured capability subset, deferred outcomes and outstanding publication gates.
-- [v0.27.0 release checklist](v0.27.0-release-checklist.md) — pinned CI/native evidence, unresolved final-candidate gates and publication boundaries.
-
-Start at [AGENTS.md](../AGENTS.md). The owning platform trees are [Linux](../linux/), [macOS](../macos/), and [Windows](../windows/); run their own build/test commands from those directories.
-
-## Operations
-
-- [Managed instance configuration and restart](managed-instance-operations.md) — local `serverfs instance` and Shared Owner restart commands.
-- [Linux Docker deployment](../linux/deployment/linux/README.md), [macOS native deployment](../macos/deployment/macos/README.md), [Windows native deployment](../windows/deployment/windows/native-operations.md).
-- [Windows Cloudflare](windows-cloudflare-tunnel.md), [Cloudflare Connector](cloudflare-tunnel.md).
-- [Static API Key](api-key.md), [OAuth](oauth.md), [Linux Bridge](../linux/agent_bridge/README.md), [macOS Bridge](../macos/agent_bridge/README.md), [Windows Bridge](../windows/agent_bridge/README.md), [operational Skills](../skills/README.md).
-- [English website docs](https://ntlx.github.io/ServerFS_MCP/docs/) · [中文网站文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/).
-
-## Engineering and release history
-
-| Directory | Purpose |
+| Objective | Guide |
 | --- | --- |
-| [`plans/`](plans/) | Version-specific development plans and historical design/discovery records; not current operational authority. |
-| [`architecture/`](architecture/) | Architecture decisions, platform and protocol contracts. |
-| [`deployment/`](deployment/) | Standalone platform-specific operational documents; component README entry points stay beside their implementation. |
-| [`maintainers/`](maintainers/) | Maintainer invariants, workflow and validation requirements. |
-| [`releases/`](releases/) | Versioned release notes and evidence ledgers. |
-| [`diagnostics/`](diagnostics/) | Diagnostic reports, operator taskbooks and acceptance evidence. |
+| Choose a deployment | [Linux](../linux/deployment/linux/README.md), [macOS](../macos/deployment/macos/README.md), [Windows](../windows/deployment/windows/native-operations.md) |
+| Edit policy and restart a managed instance | [Managed instance operations](managed-instance-operations.md) |
+| HTTP caller admission | [API Key](api-key.md), [OAuth](oauth.md) |
+| Cloudflare ingress | [Cloudflare Connector](cloudflare-tunnel.md), [Windows Cloudflare](windows-cloudflare-tunnel.md) |
+| Host Agent Bridge and Repo Ops | [Linux](../linux/agent_bridge/README.md), [macOS](../macos/agent_bridge/README.md), [Windows](../windows/agent_bridge/README.md) |
+| Agent-operated maintenance | [Seven operational Skills](../skills/README.md) |
 
-Existing top-level acceptance/checklist records under `docs/` retain their established paths and historical scope. Historical documents retain their original technical claims and release status. Resolve current behavior using the implementation, tests and version-matched operational guides.
+Choose the intended topology at provisioning: file-only for file access, or Owned/Shared for authorized host execution. Enable only required capabilities; changing installation topology is a separate operation. Managed policy is private TOML, applied through the local restart command without reinstalling. Shared Owner changes require owner authority. Installation, credential/endpoint changes and migration remain separate operations.
 
-Repository root retains `AGENTS.md`, `CLAUDE.md`, bilingual README and license. Component README entry points, executable/configuration inputs, tool-specific state, the canonical `skills/` package and Astro's `site/src/content/docs/` source tree remain at their required locations. Put new standalone project documentation in the appropriate `docs/` category; do not scatter version plans or acceptance reports at repository root.
+Fresh v0.28.0 installation and forward migration from v0.27.0 are the supported version paths. Do not downgrade or delete task state or guards to recover a failed upgrade.
+
+## Product architecture and maintenance
+
+- [Configuration and deployment architecture](architecture/v0.28.0-configuration-deployment-decoupling.md)
+- [Configuration lifecycle contract](../contracts/v0.28.0/configuration-lifecycle.md)
+- [Public contracts](../contracts/README.md)
+- [Maintainer instructions](../AGENTS.md) and [maintainer guide](maintainers/README.md)
+- [Release notes](releases/v0.28.0.md) and [acceptance/publication record](v0.28.0-release-checklist.md)
+
+## Documentation website
+
+[English](https://ntlx.github.io/ServerFS_MCP/docs/) · [简体中文](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
+
+## Historical records
+
+Git is the archive; completed plans, superseded ADRs, prior diagnostics and old release records are not maintained as duplicate current files. The [pre-cleanup documentation tree](https://github.com/NTLx/ServerFS_MCP/tree/704a98722f66f7e1aa32be13d3cf632646534b27/docs) preserves the original records. Use release tags for older product behavior and `git log --all -- <path>` / `git show <commit>:<path>` for specific historical evidence. Do not load history for routine maintenance. Current executable compatibility inputs stay in `contracts/` and validation tooling; they are not alternate operating guides.

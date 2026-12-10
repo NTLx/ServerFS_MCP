@@ -1,10 +1,11 @@
-# ServerFS — native macOS / Windows policy
+# ServerFS MCP v0.28.0 — native Windows policy
 # Copy to a private TOML; replace ALL active example paths before use.
 # Local stdio: serverfs serve --config /absolute/path/serverfs.toml
 # Read-only diagnosis: serverfs doctor --config /absolute/path/serverfs.toml
-# For named persistent HTTP, follow deployment/macos/README.md or
-# docs/deployment/windows/v0250-native-operations.md. TOML is Core policy, not a
-# service manifest, Connector credential or signed Bridge grant.
+# Named persistent HTTP: deployment/windows/native-operations.md
+# Managed instances: locate the installed policy with serverfs instance config-path,
+# edit it, then validate and restart the selected instance. TOML is Core policy,
+# not a service manifest, Connector credential or signed Bridge grant.
 # Keep all credentials, private service state and provider tokens outside
 # exposed workdirs. Never put secrets in TOML.
 
@@ -17,7 +18,7 @@ agent_apps_enabled = false
 agent_elicitation_enabled = false
 
 # Shared native filesystem defaults (not per-workdir overrides).
-# Native TOML supports only these keys in [defaults]. Unlike Linux env slots,
+# Native TOML supports only these keys in [defaults]. Unlike Linux managed TOML,
 # it has no per-workdir hidden/size/binary overrides or deny-rule bypass.
 [defaults]
 max_read_bytes = 524288
@@ -29,7 +30,6 @@ max_binary_transfer_bytes = 8388608
 
 # Each workdir has a unique alias: letter first, letters/digits/_/-, <=32.
 # Use an existing absolute native path without '..' or redirected components.
-# On macOS replace Windows examples with /Users/... APFS directories.
 # read_only defaults true. OS permissions still apply.
 
 [[workdirs]]
@@ -38,12 +38,12 @@ path = "D:\\agent-data\\docs"
 description = "Documentation tree, offered read-only"
 read_only = true
 
-# Optional writable scratch example; remove this whole block if not needed.
-[[workdirs]]
-alias = "workspace"
-path = "D:\\agent-data\\workspace"
-description = "Writable scratch area for agent tasks"
-read_only = false
+# Optional writable scratch example; uncomment only if needed.
+# [[workdirs]]
+# alias = "workspace"
+# path = "D:\\agent-data\\workspace"
+# description = "Writable scratch area for agent tasks"
+# read_only = false
 
 # Optional Repo Ops: set repo_ops_enabled = true on a selected [[workdirs]]
 # entry. Read-only permits inspection, not mutations. Agent may stay disabled.
@@ -54,7 +54,7 @@ read_only = false
 # the matching workdir below. A native or ACP runtime needs workspace-write
 # and read_only=false. Bridge is a separately installed distribution;
 # follow the platform's owned/shared deployment path for its runtime/grants.
-# macOS Shared Core supports one bound Agent workdir and no Repo Ops.
+# Shared requires explicit owner authorization for aliases, methods and runtimes.
 #
 # [agent]
 # enabled = true
@@ -89,7 +89,7 @@ read_only = false
 # No Registry Agent is installed automatically.
 # [[agent.acp_profiles]]
 # id = "opencode"
-# command = "/absolute/path/to/opencode"
+# command = "C:\\Tools\\opencode.exe"
 # args = ["acp"]
 # use_proxy = false
 #

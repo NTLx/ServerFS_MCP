@@ -18,7 +18,9 @@ The packaged authorization service (`serverfs-auth`) is deployed with Linux Dock
 
 Use direct HTTP behind an HTTPS reverse proxy, or an independently configured Cloudflare Connector for the MCP route and a reachable HTTPS auth origin. The named OpenAI HTTP Connector uses static Core bearer admission and is **not the OAuth deployment path**.
 
-## 2. Prepare a fresh Linux Core and auth service
+## 2. Prepare a fresh explicit Compose Linux Core and auth service
+
+This is the explicit non-managed Compose OAuth topology, not a managed direct-HTTP staging or ordinary TOML policy update. Do not mix the two procedures.
 
 Follow the [Linux deployment runbook](../linux/deployment/linux/README.md) for a version-matched image, unique project, nonroot UID/GID, private env and minimal read-only workdir. This example uses a new project with two loopback publications and separately managed TLS routes:
 
@@ -155,4 +157,4 @@ Optional provider/CIMD proxy: `SERVERFS_AUTH_USE_PROXY=true` with `SERVERFS_PROX
 | Provider or CIMD timeout | Auth service egress/proxy, not wider Core access |
 | Introspection failure | Private route, endpoint, secret, issuer, resource, expiry; fail closed |
 
-The named OpenAI HTTP Connector requires static bearer admission; do not use it as an OAuth deployment path or disable audience checks. See the [v0.27.0 release checklist](v0.27.0-release-checklist.md) for measured acceptance.
+The named OpenAI HTTP Connector requires static bearer admission; do not use it as an OAuth deployment path or disable audience checks. See the [v0.28.0 release checklist](v0.28.0-release-checklist.md) for measured acceptance.

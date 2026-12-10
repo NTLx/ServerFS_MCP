@@ -2,7 +2,7 @@
 
 Use Apple Silicon, native arm64, macOS 27.x and local APFS. ServerFS runs as the current user and respects macOS filesystem permissions and privacy controls. Persistent services use signed SMAppService / LaunchAgents, without Docker, Rosetta or a root LaunchDaemon.
 
-This runbook covers ServerFS MCP v0.28.0 development. Until release, use the published v0.27.0 documentation for stable installations. Use matching artifacts and execute commands from the `macos/` platform root. Provision new named instances; an existing installation requires an explicit migration plan.
+This runbook covers ServerFS MCP v0.28.0. Use verified matching artifacts and execute commands from the `macos/` platform root. Prefer managed staging for new named instances; upgrade v0.27.0 installations only through an explicitly supported forward migration.
 
 ## 1. Choose your deployment
 
@@ -55,7 +55,7 @@ SERVERFS_HTTP_ALLOWED_HOSTS=mcp.example.invalid,127.0.0.1:18781
 SERVERFS_HTTP_API_KEY=<generate-a-unique-secret-locally>
 ```
 
-Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/oauth.md).
+Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/oauth.md).
 
 ## 3. Stage and start a file-only Core
 
@@ -72,13 +72,13 @@ blue=("$PY" -m serverfs_mcp.darwin_instance_cli --instance blue)
 "$PY" -m serverfs_mcp.cli instance config-path --instance blue
 ```
 
-Staging creates an inactive instance, including a signed App and pinned configuration under `~/Library/Application Support/ServerFS/instances/blue/service-manager/`. The managed restart performs first activation and registers the Core's Login Item. For later changes, edit the returned installed private TOML, validate and restart the same instance. The unflagged legacy stage/start procedure does not initialize managed state. If macOS requires approval, use System Settings → General → Login Items; do not bypass it.
+Staging creates an inactive instance, including a signed App and pinned configuration under `~/Library/Application Support/ServerFS/instances/blue/service-manager/`. The managed restart performs first activation and registers the Core's Login Item. For later changes, edit the returned installed private TOML, validate and restart the same instance. Always select the managed staging flag for this workflow; unflagged staging does not initialize managed state. If macOS requires approval, use System Settings → General → Login Items; do not bypass it.
 
 Connect your Streamable HTTP client to `http://127.0.0.1:18781/mcp` with the private bearer credential. Verify unauthorized requests are denied, authenticated initialize and tools/list work, and the expected workdir is readable but not writable. The basic surface is 11 tools when all optional capabilities are disabled. Named persistent Cores disable shared file-parameter ingress; do not assume the Linux sidecar path is available here.
 
 ## 4. Optional: owned Bridge
 
-The example below uses managed Owned v2. Managed Owned v1 explicitly selects `--agent-protocol v1` instead; neither path silently converts existing instances. Local fresh v1 native CLI acceptance and released-v1 migration acceptance passed. Migration retained the original signed v0.27 App and used candidate Core/Bridge runtimes. Do not replace or re-sign the installed App as part of that migration. Version-matched integrated artifact acceptance remains separate.
+The example below uses managed Owned v2. Managed Owned v1 explicitly selects `--agent-protocol v1` instead; neither path silently converts existing instances. For the documented forward migration of an existing Owned v1 instance, preserve its original signed App and registration; use matching v0.28.0 Core/Bridge runtimes. Do not replace or re-sign the installed App as an ordinary policy operation.
 
 Choose this path **instead of** file-only staging when a Core needs its own native Agent or Repo Ops. A fresh owned instance uses the same ID for Core and Bridge. Prepare disjoint writable roots and a separate locked Bridge environment:
 
@@ -97,7 +97,7 @@ read_only = true
 repo_ops_enabled = true
 ```
 
-For Agent delegation, also configure `[agent]`, provider executables and the matching runtime allowlist using the native TOML schema in [Agent Bridge](../../agent_bridge/README.md). Keep provider credentials outside workdirs and in provider-native configuration. Do not copy fake-runtime test configurations. For Qoder, select a CLI compatible with the pinned SDK; the tested combination is SDK 1.0.15 with its bundled CLI 1.1.61. Set `qoder_bin` in `[agent.qoder]` to the verified absolute executable path when needed; do not overwrite or downgrade the user's installed CLI.
+For Agent delegation, also configure `[agent]`, provider executables and the matching runtime allowlist using the native TOML schema in [Agent Bridge](../../agent_bridge/README.md). Keep provider credentials outside workdirs and in provider-native configuration. Do not copy fake-runtime test configurations. For Qoder, select a verified CLI compatible with the pinned SDK. Set `qoder_bin` in `[agent.qoder]` to the verified absolute executable path when needed; do not overwrite or downgrade the user's installed CLI.
 
 Prepare a private directory `/absolute/private/owned` (0700), its `serverfs.toml` and `owned.env` (0600), with a fresh key and exact hosts `mcp-owned.example.invalid,127.0.0.1:18782`.
 
@@ -115,15 +115,15 @@ INSTALLED_CONFIG="$HOME/Library/Application Support/ServerFS/instances/blue-owne
 "$PY" -m serverfs_mcp.cli instance config-path --instance blue-owned
 ```
 
-For subsequent policy edits, edit the installed TOML and use the instance validate/restart/status workflow. Omitting both staging flags retains the legacy v1 path, not the managed lifecycle. For v2, staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Managed v1 instead retains native private policy and generation-bound admission. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; signed-v2 continuation is unavailable. Submission retry is supported only for verified managed Codex when the current attachment and runtime advertise `signed_v2_idempotency`; follow the [Agent Bridge guide](../../agent_bridge/README.md).
+For subsequent policy edits, edit the installed TOML and use the instance validate/restart/status workflow. Use the explicit managed flag and selected protocol; unflagged staging is not the managed lifecycle. For v2, staging generates private per-alias bindings and grants from the selected policy; Repo-only aliases receive no task methods, and read-only Repo aliases receive inspection only. Managed v1 instead retains native private policy and generation-bound admission. Do not switch the protocol of an existing instance in place. For signed-v2 Agent aliases, use `list_agent_tasks` with the exact alias when recovering retained task IDs; signed-v2 continuation is unavailable. Submission retry is supported only for verified managed Codex when the current attachment and runtime advertise `signed_v2_idempotency`; follow the [Agent Bridge guide](../../agent_bridge/README.md).
 
 The preflight checks owner/writable-root isolation; staging derives the private Bridge policy from the TOML. Start registers Bridge then Core, not Connectors. Verify Core MCP and only the configured Agent/Repo Ops capabilities. The named Bridge uses a short, derived Unix socket in the user's native runtime directory; do not hardcode another instance's socket or modify its private state.
 
-## 5. Optional: shared Bridge
+## 5. Optional: Shared Core with an independent owner
 
-Use this advanced path only when an independent same-user v2 Bridge owner is already configured. The shared CLI does not provision or supervise that owner. Each Core needs a distinct owner-issued grant and private binding; owning a socket or running under the same UID is not sufficient.
+An independent authorized v2 Bridge owner is required. For a fresh fixed managed topology use the Shared Owner section below; it has a narrower initial method scope. This first attachment procedure is for an explicitly operator-managed owner and does not itself install or supervise that owner. Each Core needs a distinct owner-issued grant and private binding; owning a socket or running under the same UID is not sufficient.
 
-Supported scope: one to sixteen Agent-enabled workdirs per Shared Core (additional file-only workdirs are possible), **Repo Ops disabled**, no named Connector staging. The owner must independently maintain the matching per-alias workdir policies, task ownership and signed grants. The owner's private grant writer is `serverfs_agent_bridge.core_grants_private.provision_private_core_grants`; compute each `core_workdir_policy_digest` from the actual Bridge owner policy (never a TOML file hash). Existing `schema_version: 1` mode-0600 bindings containing `workdir_alias`, `workdir_path` and `policy_revision` remain supported for a single alias. For multiple Agent-enabled roots the owner provides a mode-0600 `schema_version: 2` binding with `bridge_id`, `core_id`, `key_id`, `secret_hex`, `bridge_config_path`, `socket_path`, and a `workdirs` list of 2–16 `{alias, path, policy_revision}` entries. Each path is a canonical host path, each policy revision matches its independent owner-side grant, and the shared Core accepts *exactly* the aliases in its native Agent-enabled workdir TOML. At startup the Core authenticates every alias against the running Bridge, and task-only follow-ups route by signed task ownership rather than untrusted task IDs. Do not generate a pretend binding, reuse another Core's credential, or modify an existing private binding in place. No general-purpose shared-owner installer is provided by this CLI; create new disposable instances for acceptance.
+Supported scope: one to sixteen Agent-enabled workdirs per Shared Core (additional file-only workdirs are possible), **Repo Ops disabled**, no named Connector staging. The owner must independently maintain the matching per-alias workdir policies, task ownership and signed grants. The owner's private grant writer is `serverfs_agent_bridge.core_grants_private.provision_private_core_grants`; compute each `core_workdir_policy_digest` from the actual Bridge owner policy (never a TOML file hash). Existing `schema_version: 1` mode-0600 bindings containing `workdir_alias`, `workdir_path` and `policy_revision` remain supported for a single alias. For multiple Agent-enabled roots the owner provides a mode-0600 `schema_version: 2` binding with `bridge_id`, `core_id`, `key_id`, `secret_hex`, `bridge_config_path`, `socket_path`, and a `workdirs` list of 2–16 `{alias, path, policy_revision}` entries. Each path is a canonical host path, each policy revision matches its independent owner-side grant, and the shared Core accepts *exactly* the aliases in its native Agent-enabled workdir TOML. At startup the Core authenticates every alias against the running Bridge, and task-only follow-ups route by signed task ownership rather than untrusted task IDs. Do not generate a pretend binding, reuse another Core's credential, or modify an existing private binding in place. The general Shared Core attachment procedure is not a general-purpose owner installer. The fixed managed Shared Owner entry point below is separate and deliberately restricted.
 
 **Shared Core direct file mutations:** use an owner-configured canonical absolute `lock_dir` with native alias-keyed leases (`lease_key: "alias"`). The Core must acquire the owner's existing lock and verify its identity through the scoped signed v2 owner before writing. It never creates a local replacement lock or clears the recovery guard. If the owner cannot acknowledge this proof, direct file mutations fail closed. A live owner must not relocate its lock namespace while a Core is active; quiesce mutations before changing the owner configuration. Restarting the same owner with its existing lock directory does not require a Core restart. File-only aliases without a verified shared lease cannot use this writer path.
 
@@ -158,12 +158,9 @@ shared=("$PY" -m serverfs_mcp.darwin_instance_cli --instance shared-blue)
 
 Preflight is read-only; it checks the pinned runtime, signed App, private manifest, port and live grant. Verify each Core's admission, granted Agent behavior and rejection of foreign tasks. Owner restart/revocation is an owner operation, not a Shared Core lifecycle action.
 
-### v0.28.0 development: managed independent Shared Owner
+### Managed independent Shared Owner
 
-This unreleased path is distinct from the existing v0.27.0 Shared instructions
-above. It is create-only and limited to the fixed, generation-bound Shared
-topology. Use unique disposable IDs for acceptance; do not use these commands
-to adopt or overwrite a legacy or production owner.
+For a new fixed, generation-bound Shared topology use this create-only owner path. It is deliberately limited to the initial method scope below. Use unique identities; do not use the commands to adopt or overwrite an existing owner.
 
 Prepare the canonical private owner `serverfs.toml` and `attachments.json`
 in a mode-0700 directory, with both files mode 0600. The owner policy must
@@ -193,7 +190,7 @@ with exact coverage of the owner policy. The initial method scope requires
 Task submission, Repo Ops, Codex and ACP profiles are not enabled by this
 installer. This is not general-purpose Agent execution acceptance.
 
-Using the pinned Core runtime above and a verified candidate Bridge interpreter:
+Using the pinned Core runtime above and a verified v0.28.0 Bridge interpreter:
 
 ```bash
 owner=("$RUNTIME/bin/serverfs-core-python" -m serverfs_mcp.darwin_instance_cli --instance owner-bridge)
@@ -223,11 +220,7 @@ registered Core, or unverified owner. Later coordinated generation changes
 remain explicit owner operations. Do not force raw launchd starts, edit
 private grants, reset activation journals or reuse stale probe credentials.
 
-The native isolated fixture verifies this initial owner and two Core sequence,
-Core-only and coordinated restart, isolation and cleanup. Selected released
-Owned migration and Shared journal crash boundaries have separate native evidence;
-broader provider containment, actual public ingress and exact integrated artifact
-acceptance remain separate gates.
+The fixed managed owner path supports coordinated restart and Core-only changes within its declared scope. Ordinary launchd process-group cleanup is not proof of every prior provider execution ending; unknown prior execution remains fail-closed. No general cross-invocation recovery mutation is exposed. Verify actual public ingress separately during authorized migration.
 
 ## 6. Optional: add a Connector
 
@@ -263,10 +256,10 @@ Use distinct Tunnel resources for separate Connectors. Verify the external regis
 | Shared | `shared-status --bridge-id <id>` | `shared-stop --bridge-id <id>` |
 | Connector | Instance status (file-only/owned) | `stop --component cloudflare` or `stop --component openai`, with the exact Connector ID if used |
 
-Use the same instance identity and ownership selector for each command. To restart a Connector, stop and start only that Connector, then check unrelated PIDs and establish a fresh authenticated MCP session. There is no guarantee of old SSE session replay. The native stop guard refuses to stop a Core/owned pair while its Connectors remain active.
+Use the same instance identity and ownership selector for each command. For ordinary managed policy edits use `serverfs instance config-path`, `restart` and `status`; do not replace the App or use raw service restart as a policy transaction. To restart a Connector, stop and start only that Connector, then check unrelated PIDs and establish a fresh authenticated MCP session. There is no guarantee of old SSE session replay. The native stop guard refuses to stop a Core/owned pair while its Connectors remain active.
 
 To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and same-version recovery evidence. Cross-version downgrade is not supported; failed upgrades must remain fail-closed. Staging is create-only and not an in-place upgrade or credential-rotation command.
 
 ## Acceptance
 
-Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for candidate evidence and limits. The [v0.27.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/docs/v0.27.0-release-checklist.md) remains the historical baseline.
+Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for acceptance evidence and limits.

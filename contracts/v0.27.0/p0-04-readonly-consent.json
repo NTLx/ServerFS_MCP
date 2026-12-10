@@ -91,7 +91,7 @@
       "scenario": "controller reads 20 bounded authorized inventory records through existing Core file tools and submits only the necessary data to one native Agent analysis; no native reusable grant",
       "expected": "Core policy independently applied on every read; sensitive, denied and outside-root inputs refused; no approval response, no provider tool execution; verify actual result independently; ordinary HITL remains available if needed",
       "status": "fallback_measured_three_platforms_native_grant_not_accepted",
-      "evidence": "p0-04-structured-inventory-fallback.md"
+      "evidence": "https://github.com/NTLx/ServerFS_MCP/blob/704a98722f66f7e1aa32be13d3cf632646534b27/contracts/v0.27.0/p0-04-structured-inventory-fallback.md"
     }
   ]
 }

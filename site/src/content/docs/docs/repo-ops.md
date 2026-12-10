@@ -30,20 +30,20 @@ Start with `inspect_repo(workdir="project", view="status")` and `inspect_repo(wo
 
 ## Per-workdir configuration
 
-Repo Ops defaults off. For an existing v0.28.0 managed Core, set `repo_ops_enabled = true` in the authorized `[[workdirs]]` TOML entry and follow [Configuration](../configuration/) to apply it. Named actions belong to the applicable authoritative policy; Owned derives its owner policy, while changes affecting a Shared owner require separate owner authority and coordination. Do not edit generated grants. In legacy v0.27.0 Linux named deployment, enable the Core slot and the matching private owner JSON `workdirs` entry (`repo_ops_enabled: true`); the signed grant must allow the required `repo.*` methods. Follow the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md). The signed overlay accepts 1–16 explicitly granted slots, including Repo Ops-only slots with Agent disabled. The Core-side settings for a writable repository are:
+Repo Ops defaults off. Enable it for the selected workdir in the authoritative TOML of a managed instance, for example:
 
-```text
-WORKDIR_01_ALIAS=project
-WORKDIR_01_PATH=/srv/project
-WORKDIR_01_READ_ONLY=false
-WORKDIR_01_REPO_OPS_ENABLED=true
+```toml
+[[workdirs]]
+alias = "project"
+path = "/absolute/path/to/project"
+read_only = false
+agent_mode = "disabled"
+repo_ops_enabled = true
 ```
 
-For legacy JSON owner policy, define named actions under the authorized owner workdir's `repo_actions`. Managed Linux and native TOML use `repo_ops_enabled = true` and per-workdir `repo_actions` tables; follow the applicable [macOS](../macos-native/) or [Windows](../windows-native/) runbook to provision the matching owner policy/attachment.
+Use the actual absolute native path and apply through [Configuration](../configuration/). Owned derives owner policy from the authoritative Core policy; Shared requires separate owner authorization and coordinated changes. Never edit derived JSON, grants or bindings. Explicit non-managed Linux Compose uses independent owner configuration and signed grants; see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md). macOS Shared does not support Repo Ops.
 
-Inspection works on an authorized read-only repository without named actions. Commit, push and every named action require writable policy and the writer lease. No Agent provider is required.
-
-See [Configuration](../configuration/) for the managed TOML policy model and the versioned [legacy `.env.example`](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/.env.example) for v0.27.0 env-slot deployments.
+Inspection works on an authorized read-only repository. Commit, push and every named action require writable policy and the writer lease; no Agent provider is required. Define named actions in `repo_actions` under the applicable authoritative workdir policy.
 
 ## Named actions
 
@@ -156,8 +156,7 @@ imply that the workflow allows publishing that version.
 Git tag → existing GitHub Actions → npm Trusted Publisher/OIDC remains the only formal
 npm publication path for this setup. ServerFS never invokes npm or adds a PAT/npm token.
 Arbitrary Git/workflow commands would permit branch rewrites, ref expansion and credential
-misuse, so they are outside this API. ChatGPT should use these deterministic Repo Ops
-actions for normal releases instead of submitting server-side AI Agent tasks.
+misuse, so they are outside this API. Use these deterministic actions only for repositories matching this npm release contract. ServerFS MCP itself uses its own release workflow and is not an npm publication target.
 
 After an authorized upgrade or policy change, follow the exact platform lifecycle and grant provisioning procedure. Named owner provisioning is not a live policy update mechanism. Verify the selected owner, Core, action discovery and current `release_tag` schema; refresh the client tool schema if stale. Never recreate unrelated components or substitute Agent tasks.
 

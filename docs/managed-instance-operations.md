@@ -1,28 +1,28 @@
 # Managed instance configuration and restart
 
-This guide documents the local administrative interface introduced for the v0.28.0 configuration-lifecycle work. It does not add a remote MCP configuration tool.
+This guide documents the v0.28.0 local administrative interface for existing managed instances. It does not add a remote MCP configuration tool.
 
 Run the command on the host that owns the instance, not inside the Core container. If `serverfs` is not installed on the host PATH, invoke the platform project entry point from the repository root: `uv run --project linux serverfs ...` on Linux, `uv run --project macos serverfs ...` on macOS, or `uv run --project windows serverfs ...` on Windows.
 
 ## Daily workflow
 
-Locate the effective administrator configuration:
+Replace `blue` with the actual managed Core ID. Locate the authoritative administrator configuration:
 
 ```sh
-serverfs instance config-path --instance <instance-id>
+serverfs instance config-path --instance blue
 ```
 
 Edit that file with a local editor, then apply it:
 
 ```sh
-serverfs instance validate --instance <instance-id>
-serverfs instance restart --instance <instance-id>
-serverfs instance status --instance <instance-id>
+serverfs instance validate --instance blue
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
 ```
 
 `validate` is an optional read-only preflight. `restart` always performs its own validation; running `validate` first is not required.
 
-The `instance-id` is the managed Core instance identifier. It is not a Connector ID or a Shared Bridge ID.
+The instance ID is the managed Core instance identifier. It is not a Connector ID or a Shared Bridge ID.
 
 ## Command semantics
 
@@ -39,19 +39,19 @@ A normal successful apply returns exit code `0`. Exit code `5` with reason code 
 
 ## Shared Bridge Owner
 
-A Shared Bridge Owner has a separate lifecycle from any one Core. When changing owner-level policy, restart the Owner and its complete attached Core set:
+A Shared Bridge Owner has a separate lifecycle from any one Core. When changing owner-level policy, select the actual owner ID in place of `bridge-blue`. Validate, then restart the Owner and its complete attached Core set:
 
 ```sh
-serverfs owner validate --bridge-id <bridge-id> --json
-serverfs owner status --bridge-id <bridge-id> --json
-serverfs owner restart --bridge-id <bridge-id> --json
+serverfs owner validate --bridge-id bridge-blue --json
+serverfs owner status --bridge-id bridge-blue --json
+serverfs owner restart --bridge-id bridge-blue --json
 ```
 
 `status` observes the verified live topology without requiring idle Agent tasks or acquiring writer leases. `validate` additionally checks restart preconditions, including task and lease readiness. Both are read-only with respect to configuration and service lifecycle. A successful observation of a pending configuration does not mean it has been applied. An unverified or failed topology must not be reported as healthy or applied.
 
 This operation is distinct from `serverfs instance restart`. The latter applies one named Core's configuration; the former coordinates the Shared Owner's policy and all attached Cores. Do not manually edit generated Core Grants, Core Bindings, or other derived authorization files.
 
-The Owner restart command is intended for a clean, previously applied topology. If an interrupted operation leaves a pending or failed Shared commit, do not retry blindly or delete generated state. Cross-invocation recovery is deliberately not exposed until native stop-continuity evidence is sufficient on that platform; preserve the state for an explicit recovery procedure.
+The Owner restart command is intended for a clean, previously applied topology. If an interrupted operation leaves a pending or failed Shared commit, do not retry blindly or delete generated state. There is no general recovery mutation command. Linux Shared supports its documented native stop-continuity proof for eligible stopped owner state; other ambiguous or unproven prior generations remain fail-closed. Preserve state and use only a documented, independently verified procedure.
 
 ## Platform behavior
 

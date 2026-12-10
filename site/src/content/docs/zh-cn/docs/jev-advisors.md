@@ -13,6 +13,8 @@ ServerFS 可在宿主机 Agent Bridge 中启用 [TypeSafe Jev](https://docs.type
 
 ## 配置 owner
 
+Jev 凭据属于私有 owner 配置，而不是可变 workdir 策略。使用受支持的初始 provision 或单独授权的私有配置路径，不修改 managed 派生状态。
+
 在所选 Bridge owner 的私有配置中设置 Jev，配置必须位于对外 workdir 之外。Linux 命名 owner 使用如下私有 Bridge JSON 片段；它不是 Core 环境变量，也不是完整 owner 配置：
 
 ```json
@@ -24,7 +26,7 @@ ServerFS 可在宿主机 Agent Bridge 中启用 [TypeSafe Jev](https://docs.type
 }
 ```
 
-省略 `jev` 或留空 Key 即关闭顾问。按 [Linux owner provision 流程](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/linux/deployment/linux/README.md)使用受保护的配置。命名 macOS owned staging 不提供 Jev 私有 overlay 的配置入口。不能因 Bridge parser 支持 Jev 就推断原生 helper 支持其 provision。遵循 [macOS](../macos-native/) 或 [Windows](../windows-native/) 实际支持的 owner 流程，不直接覆盖已安装 owner 快照或共享 grant。
+省略 `jev` 或留空 Key 即关闭顾问。按 [Linux owner provision 流程](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)使用受保护的配置。命名 macOS owned staging 不提供 Jev 私有 overlay 的配置入口。不能因 Bridge parser 支持 Jev 就推断原生 helper 支持其 provision。遵循 [macOS](../macos-native/) 或 [Windows](../windows-native/) 实际支持的 owner 流程，不直接覆盖已安装 owner 快照或共享 grant。
 
 当 `jev.use_proxy=true` 时，私有 JSON 必须配置有效共享 `proxy`。Jev 使用显式 HTTP client，不修改进程级代理变量。为 false 时 ServerFS 不传入显式 Jev 代理；涉及出站隔离时应核对 owner 环境与实际路由。仅 Jev 使用时可采用带认证的共享端点；如果 Agent 也使用同一端点，则必须无凭据。Tunnel 路由独立。
 

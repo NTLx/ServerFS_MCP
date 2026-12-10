@@ -1,7 +1,8 @@
 """Read-only v0.25.0 macOS candidate inventory and opt-in isolated source snapshot.
 
 This is a dirty-tree development gate, NOT an exact-SHA release or Git commit.
-All candidate overlays are explicitly listed in a reviewed path manifest.
+All candidate overlays are explicitly listed in a freshly reviewed path manifest.
+The historical v0.25.0 path list is available from Git, not a current default.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ from pathlib import Path, PurePosixPath
 from serverfs_mcp.darwin_shared_release_source import materialize_release_source
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_MANIFEST = ROOT / "deployment/macos/v0250_candidate_source_paths.txt"
 SCRATCH_PREFIX = "deployment/macos/.serverfs-v0250-"
 _ALLOWED_SUFFIXES = {".py", ".md", ".swift", ".sh", ".txt"}
 _ALLOWED_RELEASE_METADATA = frozenset(
@@ -198,7 +198,7 @@ def snapshot_candidate(root: Path, manifest: Path, output: Path) -> tuple[int, i
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--manifest", type=Path, required=True, help="freshly reviewed path list")
     parser.add_argument("--snapshot", type=Path, help="unused directory outside the repo")
     args = parser.parse_args(argv)
     try:

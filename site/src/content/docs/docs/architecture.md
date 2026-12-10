@@ -63,16 +63,20 @@ A topology describes the product model. Follow the platform runbook for its supp
 Current implementation limits:
 
 - **Linux:** one service per Tunnel provider per Compose project. The signed overlay supports 1–16 independently granted Agent and/or Repo Ops workdirs across slots 01–16. Additional disjoint file-only slots remain possible.
-- **macOS:** a Shared Core binds 1–16 owner-bound Agent workdirs, with Repo Ops disabled and no Connector staging interface. New Owned instances may explicitly select signed v2 for per-alias Agent/Repo Ops grants; v1 remains the default. File-only and Owned instances support predeclared additional Connector IDs.
+- **macOS:** a Shared Core binds 1–16 owner-bound Agent workdirs, with Repo Ops disabled and no Connector staging interface. New Owned instances may explicitly select signed v2 for per-alias Agent/Repo Ops grants; v1 remains the default. File-only and Owned instances support predeclared additional Connector IDs. The fixed managed Shared Owner staging path is limited to readiness/discovery; it does not enable general task submission.
 - **Windows:** named Connector IDs and signed owned/shared attachments. The initial shared helper accepts up to 16 Cores; fresh runtime/configuration helpers are create-only, not live upgrades or credential rotation. Named Bridge owners support explicit per-runtime/ACP proxy opt-in via a protected credentialless input.
 
 See [Getting Started](../getting-started/), [macOS](../macos-native/) and [Windows](../windows-native/) for precise procedures.
 
 Each platform owns its Core, Bridge, build, test and deployment inputs under `linux/`, `macos/` or `windows/`. The public MCP contract and security outcomes are common. Private IPC encoding, state layout and service implementations need not be identical across OSes. No central service manager is required.
 
+## Installation and mutable policy
+
+Managed instances separate immutable installation identity, private administrator TOML, derived runtime configuration, credentials and durable task state. An ordinary change is edit + local `serverfs instance restart`; Linux recreates only the selected Core from its existing image if exact mounts change. Shared Owner policy requires independent authorization and coordination of all attached Cores. Invalid preflight leaves existing policy active; interrupted activation fails closed. No hot reload, remote configuration mutation or central manager. See [Configuration](../configuration/).
+
 ## Lifecycle and failure boundaries
 
-Independence means operating a Connector does not implicitly restart Core, Bridge or another Connector. Stage required dependencies, verify readiness, then explicitly start the desired components. A Core/Bridge stop can be refused while dependent components remain active; use the supported retirement order and check active tasks/writer leases first. A shared Core must never start, stop, upgrade, uninstall or reconfigure its Bridge owner. A Bridge outage must not grant authority; file-only capabilities can remain available, while Bridge-dependent requests fail safely. An ingress restart does not promise replay of an old SSE session.
+Independence means operating a Connector does not implicitly restart Core, Bridge or another Connector. Stage required dependencies, verify readiness, then explicitly start the desired components. A Core/Bridge stop can be refused while dependent components remain active; use the supported retirement order and check active tasks/writer leases first. A shared Core must never start, stop, upgrade, uninstall or reconfigure its Bridge owner. A Bridge outage must not grant authority; file-only capabilities can remain available, while Bridge-dependent requests fail safely. An ingress restart does not promise replay of an old SSE session. Native containment covers ordinary descendant process trees (Linux systemd cgroup, macOS launchd process group, Windows Job Object), not deliberate same-UID/SID escapes or independent external daemons. Linux managed Shared refuses non-proxy Codex where the shared daemon is outside the owner stop proof. Unknown prior execution retains recovery guards; general cross-invocation recovery is unsupported.
 
 ## Optional capabilities
 

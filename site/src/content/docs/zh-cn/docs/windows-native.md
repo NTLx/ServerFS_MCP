@@ -18,7 +18,7 @@ ServerFS 支持 Windows 11 x64、本地 NTFS 与匹配的预构建 Rust/ABI3 nat
 
 ## 部署步骤
 
-稳定版 v0.27.0 使用对应的[旧版手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.27.0/windows/deployment/windows/native-operations.md)。Managed 生命周期要求匹配的 v0.28.0 产物及 [v0.28.0 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md)，不会隐式迁移旧版状态。
+使用经过验证的 v0.28.0 产物和[原生手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md)。已有 v0.27.0 实例须显式正向迁移。
 
 1. 从 `windows/` 平台根目录使用普通非提权 PowerShell 会话、可信的已安装 controller、匹配的 Core/Native Wheel 与可信 uv 离线缓存。仅在需要 Bridge 时额外准备 Bridge Wheel。
 2. 使用 `install-v25-runtime.py` 安装新的私有组件运行时，再使用 `configure-v25-private.py` 及 `--managed-file-only`、`--managed-owned`、`--managed-shared` 三者之一和相应的拓扑输入。初始配置助手生成独立 bearer 凭据与适用的签名 grant，不启动任何 task。
@@ -33,6 +33,6 @@ ServerFS 支持 Windows 11 x64、本地 NTFS 与匹配的预构建 Rust/ABI3 nat
 
 检查 task 注册与实际运行状态、匿名拒绝、认证后的 MCP initialize、Workdir 访问及显式启用的能力；另行验证公网可达。启动、停止、重启及卸载均使用精确组件、实例和 Connector ID。
 
-先停入口，再停对应 Core；退役 Bridge 前确认所有依赖 Core 和活跃任务。uninstall 仅移除已验证的 task，不删除私有数据。配置失败保留诊断证据，不得在部分状态上盲目重试。已有部署应采用明确的迁移与失败恢复方案。v0.28.0 仅支持从紧邻的上一稳定版本向前升级，不支持跨版本降级。
+先停入口，再停对应 Core；退役 Bridge 前确认所有依赖 Core 和活跃任务。uninstall 仅移除已验证的 task，不删除私有数据。配置失败保留诊断证据，不得在部分状态上盲目重试。已有部署应采用明确的迁移与失败恢复方案。v0.28.0 仅支持从紧邻的上一稳定版本向前升级，不支持跨版本降级。原生 Job Object 禁止 breakaway，覆盖普通后代进程树；刻意保留句柄的逃逸与独立外部守护进程不在保证范围。
 
 Managed 生命周期、原生 Provider 和公网入口的验收限制见 [v0.28.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md)。

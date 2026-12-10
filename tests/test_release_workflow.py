@@ -401,7 +401,7 @@ def test_platform_ci_runs_frozen_contract_comparison() -> None:
         triggers = on_block(workflow)
         assert triggers.count('      - "deployment/native/check_mcp_contract.py"') == 2
         assert (
-            triggers.count('      - "docs/diagnostics/v0270-capture-v026-contract.py"')
+            triggers.count('      - "deployment/native/capture_v026_contract.py"')
             == 2
         )
         assert "-I -B ../deployment/native/check_mcp_contract.py .." in source

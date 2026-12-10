@@ -56,4 +56,4 @@ Intended admission works, expected denials hold, no credential disclosure or unr
 
 ## Failure handling
 
-Preserve state, isolate failing admission boundary, use only authorized compatible rollback. OAuth backup restoration may revive tokens; never restore or discard state silently. Report exact failure, changes and next bounded check.
+Preserve state, isolate failing admission boundary, use only an authorized, verified same-version recovery procedure. OAuth backup restoration may revive tokens; never restore or discard state silently. Report exact failure, changes and next bounded check.

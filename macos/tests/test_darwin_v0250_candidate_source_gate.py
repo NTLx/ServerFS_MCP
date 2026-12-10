@@ -18,6 +18,12 @@ sys.modules[_SPEC.name] = gate
 _SPEC.loader.exec_module(gate)
 
 
+def test_cli_requires_explicit_reviewed_manifest() -> None:
+    with pytest.raises(SystemExit) as exc:
+        gate.main([])
+    assert exc.value.code == 2
+
+
 def _git(root: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, timeout=10)
 
