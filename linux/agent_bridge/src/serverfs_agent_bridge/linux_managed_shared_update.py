@@ -12,15 +12,24 @@ from __future__ import annotations
 import os
 import re
 import secrets
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import BridgeConfig
 from .core_grants import _id
 from .core_grants_private import _parse_grants
-from .linux_managed_owner_process import RunningOwner, owner_unit_name, require_owner_stopped
+from .linux_managed_owner_process import (
+    RunningOwner,
+    owner_unit_name,
+    require_owner_stopped,
+)
 from .linux_managed_owner_update import _hold_existing_leases
+from .linux_managed_stop_proof import (
+    capture_owner_stop_context,
+    issue_owner_stop_proof,
+    verify_owner_stop_proof,
+)
 from .linux_v0250_provision import _canonical_no_links, _overlap
 from .managed_owner_gate import _directory
 from .managed_owner_state import (
@@ -119,6 +128,37 @@ def discover_shared_attachments(root: Path, *, bridge_id: str) -> tuple[SharedAt
     return tuple(selected[key] for key in sorted(selected))
 
 
+def _require_shared_provider_containment(config: BridgeConfig, credentials) -> None:
+    """Require task/runtime execution to remain a descendant of the Shared Bridge.
+
+    Claude and Qoder launch their native SDK/CLI processes from the Bridge;
+    Codex proxy mode owns its app-server child; ACP profiles launch their
+    configured process from the Bridge as well. All inherit the Owner systemd
+    cgroup, including ACP children that start a new POSIX session. The Owner
+    unit uses KillMode=control-group, so session changes do not escape normal
+    descendant cleanup.
+
+    Codex without the Agent proxy connects to the user's already-running shared
+    Codex daemon. That daemon is not a Bridge descendant and must not be treated
+    as part of this Owner's stop proof, so Shared task/runtime grants fail closed
+    for that mode.
+
+    This is ordinary process-tree lifecycle containment, not adversarial
+    same-UID isolation. A same-UID process may deliberately request a sibling
+    user-systemd unit outside this cgroup; that behavior is outside the v0.28.0
+    threat model.
+    """
+    has_provider_authority = any(
+        method.startswith(("task.", "runtime."))
+        for credential in credentials
+        for method in credential.methods
+    )
+    if not has_provider_authority:
+        return
+    if config.codex.enabled and not config.codex.use_proxy:
+        raise ValueError("Shared owner provider containment is unverified")
+
+
 def _capture_installed_shared(root: Path, *, bridge_id: str):
     """Authenticate the old owner ledger, grants and every private Core binding.
 
@@ -144,12 +184,7 @@ def _capture_installed_shared(root: Path, *, bridge_id: str):
         != capture_shared_scope(tuple(config.policies._by_alias.values()))
     ):
         raise ValueError("Shared installed owner policy differs")
-    if any(
-        method.startswith(("task.", "runtime."))
-        for credential in previous.credentials
-        for method in credential.methods
-    ) and ((config.codex.enabled and not config.codex.use_proxy) or config.acp_profiles):
-        raise ValueError("Shared owner provider containment is unverified")
+    _require_shared_provider_containment(config, previous.credentials)
     old_grants = _read(config.state_dir, "core-grants.json", 0o600)
     if (
         old_grants.get("schema_version") != 3
@@ -345,12 +380,40 @@ def capture_shared_update(
     )
 
 
-def require_shared_idle(config: BridgeConfig, update: SharedUpdate) -> None:
-    for core_id in update.plan.affected_core_ids:
+def _require_shared_task_idle(config: BridgeConfig, core_ids) -> None:
+    for core_id in core_ids:
         if TaskStore.inspect_managed_transition_blockers(
             config.state_dir, core_id=core_id, rebound_aliases=()
         ):
             raise ValueError("Shared owner durable task state is unsafe")
+
+
+def require_shared_idle(config: BridgeConfig, update: SharedUpdate) -> None:
+    _require_shared_task_idle(config, update.plan.affected_core_ids)
+
+
+@contextmanager
+def _hold_stopped_shared_scope(root: Path, *, bridge_id: str, generation: str):
+    """Revalidate the installed scope and idle guards around native stop evidence."""
+    state, document, config, grants, bindings = _capture_installed_shared(root, bridge_id=bridge_id)
+    expected = (state, document, grants, bindings)
+    if state.prepared_generation != generation:
+        raise ValueError("Shared prepared generation differs")
+
+    def require_idle():
+        if os.path.lexists(config.socket_path):
+            raise ValueError("Shared owner socket remains present")
+        _require_shared_task_idle(config, sorted(bindings))
+        current, raw, _, current_grants, current_bindings = _capture_installed_shared(
+            root, bridge_id=bridge_id
+        )
+        if (current, raw, current_grants, current_bindings) != expected:
+            raise ValueError("Shared stopped owner scope changed")
+
+    with _hold_existing_leases(config, state):
+        require_idle()
+        yield
+        require_idle()
 
 
 def publish_stopped_shared_update(
@@ -639,7 +702,6 @@ def apply_shared_request(
     transaction: str,
 ) -> None:
     """Stop and publish in one worker, retaining the old native process proof."""
-    from .linux_managed_owner_process import capture_running_owner
     from .linux_managed_owner_update import _service_action
 
     root = Path.home() / ".config/serverfs-agent-bridge/instances" / _id(bridge_id)
@@ -661,7 +723,13 @@ def apply_shared_request(
 
     prepared = capture()
     config = BridgeConfig.from_document(prepared.old_config)
-    with capture_running_owner(bridge_id) as running:
+    with capture_owner_stop_context(
+        bridge_id,
+        state_dir,
+        generation=generation,
+        transaction=transaction,
+    ) as context:
+        running = context.running
         if (
             _receipt(prepared.previous, prepared.old_bindings, running.invocation, prepared)
             != expected
@@ -689,6 +757,8 @@ def apply_shared_request(
             evidence=running,
             force_restart=True,
         )
+        with _hold_stopped_shared_scope(root, bridge_id=bridge_id, generation=generation):
+            issue_owner_stop_proof(context)
 
 
 def shared_service_action(
@@ -712,9 +782,24 @@ def shared_service_action(
         try:
             require_inactive_owner(bridge_id)
         except ValueError:
-            with capture_running_owner(bridge_id) as running:
+            with capture_owner_stop_context(
+                bridge_id,
+                state_dir,
+                generation=generation,
+                transaction=transaction,
+            ) as context:
                 _service_action(bridge_id, "stop")
-                require_owner_stopped(running)
+                require_owner_stopped(context.running)
+                with _hold_stopped_shared_scope(root, bridge_id=bridge_id, generation=generation):
+                    issue_owner_stop_proof(context)
+        else:
+            with _hold_stopped_shared_scope(root, bridge_id=bridge_id, generation=generation):
+                verify_owner_stop_proof(
+                    state_dir,
+                    bridge_id,
+                    generation=generation,
+                    transaction=transaction,
+                )
         return {"state": "stop"}
 
     state, _, config, _, bindings = _capture_installed_shared(root, bridge_id=bridge_id)

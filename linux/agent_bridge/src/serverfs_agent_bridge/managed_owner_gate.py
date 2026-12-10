@@ -272,7 +272,16 @@ def owner_admission(
         # Legacy startup may create its runtime directories later. Only
         # inspect presence here; an existing managed artifact always refuses
         # a downgrade, even if its contents or permissions are invalid.
-        markers = [directory / "activation.json"]
+        markers = [
+            directory / name
+            for name in (
+                "activation.json",
+                "start-fence.lock",
+                "start-generation.json",
+                "recovery-stop.json",
+                "owner-stop-proof.json",
+            )
+        ]
         if shared_commit_directory is not None:
             markers.extend(
                 shared_commit_directory / name

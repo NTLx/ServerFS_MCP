@@ -442,6 +442,26 @@ def test_macos_platform_assertions_do_not_depend_on_unchecked_out_subtree() -> N
         assert "continue-on-error:" not in before_checkout
 
 
+def test_macos_hosted_launchd_acceptance_cannot_pass_by_skipping() -> None:
+    workflow = text("macos-native.yml")
+    ordinary = workflow.split("      - name: Test\n", 1)[1].split(
+        "      - name: Verify disposable launchd process-group", 1
+    )[0]
+    assert 'SERVERFS_LAUNCHD_PROCESS_GROUP_ACCEPTANCE: "0"' in ordinary
+    gate = workflow.split(
+        "      - name: Verify disposable launchd process-group cleanup and restart ordering", 1
+    )[1].split("      - name: Compare frozen", 1)[0]
+    assert "if: runner.environment == 'github-hosted'" in gate
+    assert 'SERVERFS_LAUNCHD_PROCESS_GROUP_ACCEPTANCE: "1"' in gate
+    assert "tests/test_darwin_launchd_process_group_acceptance_macos.py" in gate
+    assert 'report="$RUNNER_TEMP/macos-launchd-process-group.xml"' in gate
+    assert '--junitxml="$report"' in gate
+    assert "assert len(cases) == 1" in gate
+    assert '"test_launchd_cleans_old_group_before_keepalive_restart"' in gate
+    assert '"failure", "error", "skipped"' in gate
+    assert "continue-on-error:" not in gate
+
+
 def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  linux-systemd-rollback:\n", 1)[1].split(

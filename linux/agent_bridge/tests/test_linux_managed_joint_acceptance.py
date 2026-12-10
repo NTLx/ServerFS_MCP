@@ -2,10 +2,12 @@
 
 Uses a uniquely owned disposable instance and image derived from an explicitly
 selected local base. No production registration, image, policy or provider
-session is changed. A transient unit in a private fixture HOME avoids changing
-production ancestor modes. Only the fixture's service selector is substituted;
-Docker, cgroup/pidfd, owner worker, signed IPC and MCP are real. The launchers
-use development venvs, not a staged release or v0.27 migration.
+session is changed. A uniquely named runtime template under the user systemd
+runtime directory keeps service registration persistent while allowing the
+inactive Unit object to be garbage-collected. Only the fixture unit name,
+template path and service-action seam are substituted; Docker, cgroup/pidfd,
+owner worker, signed IPC and MCP are real. Launchers use development venvs,
+not a staged release or v0.27 migration.
 """
 
 from __future__ import annotations
@@ -98,6 +100,7 @@ def _shared_update_acceptance(
     signed,
     bridge_python,
     tmp_path,
+    unit_template,
     *,
     formal=False,
     crash_after=None,
@@ -129,6 +132,11 @@ def _shared_update_acceptance(
         discover_shared_attachments,
         publish_stopped_shared_update,
         require_shared_idle,
+        shared_service_action,
+    )
+    from serverfs_agent_bridge.linux_managed_stop_proof import (
+        capture_owner_stop_context,
+        issue_owner_stop_proof,
     )
     from serverfs_agent_bridge.linux_v0250_provision import provision
     from serverfs_agent_bridge.managed_owner_gate import generation_revision
@@ -658,11 +666,43 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', bridge]))
             print("SHARED_FORMAL_RESTART_ISOLATION=PASS", flush=True)
             return
 
+        from serverfs_agent_bridge.linux_managed_start_fence import (
+            OWNER_STOP_PROOF,
+            RECEIPT,
+            hold_start_fence,
+            read_start_generation,
+        )
+        from serverfs_agent_bridge.managed_owner_gate import _directory
+
+        def native_start_marker(running):
+            with _directory(state) as parent:
+                record = read_start_generation(parent)
+            with pytest.raises(ValueError, match="owner start fence busy"):
+                with hold_start_fence(state):
+                    pytest.fail("live native Owner did not retain its execution fence")
+            fields = (
+                Path(f"/proc/{running.main_pid}/stat")
+                .read_text(encoding="ascii")
+                .rpartition(") ")[2]
+                .split()
+            )
+            assert record["pid"] == running.main_pid
+            assert record["start_ticks"] == fields[19]
+            assert record["boot_id"] == (
+                Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+            )
+            assert not (state / RECEIPT).exists()
+            assert not (state / OWNER_STOP_PROOF).exists()
+            return record
+
         with ExitStack() as processes:
             running = processes.enter_context(capture_running_owner(bridge_id))
+            start_marker = native_start_marker(running)
+            print("SHARED_REAL_OWNER_START_IDENTITY=PASS", flush=True)
+            print("SHARED_REAL_OWNER_LIFETIME_FENCE=PASS", flush=True)
 
             def transition(*, recovery, fail):
-                nonlocal running
+                nonlocal running, start_marker
                 generation = secrets.token_hex(16)
                 prior = read_shared_owner_state(root, bridge_id=bridge_id)
                 phase = "failed" if recovery else "applied"
@@ -740,13 +780,76 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', bridge]))
                         op._docker("stop", "-t", "10", record["Id"])
                     assert not op._container()["State"]["Running"]
 
+                stop_contexts = []
+
                 def stop_owner():
                     if _ctl("show", running.unit, "--property=ActiveState", "--value") == "active":
                         assert _ctl("show", running.unit, "--property=InvocationID", "--value") == (
                             running.invocation
                         )
-                        fixture_service("stop")
-                    require_owner_stopped(running)
+                        gate = read_record(state)
+                        if gate.phase == "failed":
+                            from serverfs_agent_bridge import linux_managed_owner_update
+
+                            original_service_action = linux_managed_owner_update._service_action
+
+                            def fixture_service_action(
+                                _bridge_id, action, *, require_disabled=False
+                            ):
+                                if action is None:
+                                    from serverfs_agent_bridge import linux_managed_owner_process
+
+                                    if (
+                                        linux_managed_owner_process._show(running.unit)[
+                                            "ActiveState"
+                                        ]
+                                        == "inactive"
+                                    ):
+                                        linux_managed_owner_process.require_inactive_owner(
+                                            bridge_id
+                                        )
+                                    else:
+                                        with linux_managed_owner_process.capture_running_owner(
+                                            bridge_id
+                                        ) as observed:
+                                            assert observed.invocation == running.invocation
+                                else:
+                                    fixture_service(action)
+
+                            linux_managed_owner_update._service_action = fixture_service_action
+                            try:
+                                shared_service_action(
+                                    bridge_id,
+                                    "stop",
+                                    generation=generation,
+                                    transaction=gate.transaction,
+                                )
+                            except Exception as exc:
+                                print(
+                                    f"SHARED_SERVICE_STOP_ERROR={type(exc).__name__}:{exc}",
+                                    flush=True,
+                                )
+                                raise
+                            finally:
+                                linux_managed_owner_update._service_action = original_service_action
+                            require_owner_stopped(running)
+                            assert (state / OWNER_STOP_PROOF).is_file()
+                            print("SHARED_REAL_OWNER_STOP_PROOF_ISSUED=PASS", flush=True)
+                        else:
+                            context = processes.enter_context(
+                                capture_owner_stop_context(
+                                    bridge_id,
+                                    state,
+                                    generation=generation,
+                                    transaction=gate.transaction,
+                                )
+                            )
+                            assert context.running.invocation == running.invocation
+                            fixture_service("stop")
+                            require_owner_stopped(context.running)
+                            stop_contexts.append(context)
+                    else:
+                        require_owner_stopped(running)
 
                 def publish(value, transaction):
                     assert value == inputs
@@ -772,11 +875,36 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', bridge]))
                     for i, op in ops.items():
                         _publish(op.derived, "core.json", plans[i].payload)
                         _publish(op.root, "compose.json", op._validate_compose(plans[i]).encode())
+                    if stop_contexts and stop_contexts[-1].transaction == transaction:
+                        try:
+                            issue_owner_stop_proof(stop_contexts[-1])
+                        except Exception as exc:
+                            print(
+                                f"SHARED_STOP_PROOF_ISSUE_ERROR={type(exc).__name__}:{exc}",
+                                flush=True,
+                            )
+                            raise
+                        print("SHARED_REAL_OWNER_STOP_PROOF_ISSUED=PASS", flush=True)
 
                 def start_owner():
-                    nonlocal running
+                    nonlocal running, start_marker
                     fixture_service("start")
                     running = processes.enter_context(capture_running_owner(bridge_id))
+
+                    def marker_advanced():
+                        with _directory(state) as parent:
+                            return (
+                                read_start_generation(parent)["token"] != start_marker["token"]
+                                and not (state / RECEIPT).exists()
+                            )
+
+                    _wait(marker_advanced, "new Shared owner start marker missing")
+                    marker = native_start_marker(running)
+                    assert marker["token"] != start_marker["token"]
+                    start_marker = marker
+                    assert not (state / OWNER_STOP_PROOF).exists()
+                    print("SHARED_REAL_OWNER_START_FENCE=PASS", flush=True)
+                    print("SHARED_REAL_OWNER_STOP_PROOF_INVALIDATED=PASS", flush=True)
                     _wait(
                         lambda: all(
                             op._signed_owner_ready(generation, slots[i]) for i, op in ops.items()
@@ -894,7 +1022,139 @@ raise SystemExit(main(['owner', 'restart', '--bridge-id', bridge]))
                 return {i: binding(i) for i in ops}
 
             failed = transition(recovery=False, fail=True)
+            assert (state / OWNER_STOP_PROOF).is_file()
+            # Prove that the durable receipt remains independently verifiable
+            # after systemd has garbage-collected the inactive Unit object.
+            time.sleep(65)
+            from serverfs_agent_bridge import linux_managed_stop_proof
+
+            manager = linux_managed_stop_proof._manager_identity()
+            unloaded = subprocess.run(
+                [
+                    "busctl",
+                    "--user",
+                    "--no-pager",
+                    "call",
+                    manager[3],
+                    "/org/freedesktop/systemd1",
+                    "org.freedesktop.systemd1.Manager",
+                    "GetUnit",
+                    "s",
+                    running.unit,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            assert unloaded.returncode != 0
+            assert unloaded.stderr.strip() == f"Call failed: Unit {running.unit} not loaded."
+            print("SHARED_OWNER_STOP_PROOF_UNIT_GC=PASS", flush=True)
+            failed_gate = read_record(state)
+            failed_generation = read_shared_owner_state(
+                root, bridge_id=bridge_id
+            ).prepared_generation
+            repo = Path(__file__).resolve().parents[3]
+            env = os.environ.copy()
+            env["PYTHONPATH"] = os.pathsep.join(
+                [
+                    str(repo / "linux/src"),
+                    str(repo / "linux/agent_bridge/src"),
+                    env.get("PYTHONPATH", ""),
+                ]
+            )
+            script = """
+import sys
+from pathlib import Path
+from serverfs_agent_bridge import (
+    linux_managed_owner_process,
+    linux_managed_shared_update,
+    linux_managed_stop_proof,
+)
+state_dir = Path(sys.argv[1])
+bridge_id, generation, transaction = sys.argv[2:5]
+unit, unit_template = sys.argv[5], Path(sys.argv[6])
+def fixture_unit(identifier):
+    if identifier != bridge_id:
+        raise ValueError("foreign fixture owner")
+    return unit
+def fixture_template(identifier):
+    if identifier != bridge_id:
+        raise ValueError("foreign fixture unit template")
+    return unit_template
+linux_managed_owner_process.owner_unit_name = fixture_unit
+linux_managed_stop_proof._owner_unit_template_path = fixture_template
+with linux_managed_shared_update._hold_stopped_shared_scope(
+    state_dir.parents[1], bridge_id=bridge_id, generation=generation
+):
+    linux_managed_stop_proof.verify_owner_stop_proof(
+        state_dir, bridge_id, generation=generation, transaction=transaction
+    )
+"""
+
+            def independent_verify():
+                return subprocess.run(
+                    [
+                        str(bridge_python),
+                        "-B",
+                        "-c",
+                        script,
+                        str(state),
+                        bridge_id,
+                        failed_generation,
+                        failed_gate.transaction,
+                        running.unit,
+                        str(unit_template),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                    env=env,
+                    close_fds=True,
+                    cwd=repo,
+                )
+
+            with ExitStack() as locks:
+                for core_id in sorted(ops):
+                    locks.enter_context(hold_activation(ops[core_id].derived))
+                locks.enter_context(hold_activation(state))
+                failed_owner = read_shared_owner_state(root, bridge_id=bridge_id)
+                failed_config = BridgeConfig.from_document(
+                    json.loads((root / "config.json").read_text(encoding="utf-8"))
+                )
+                original_proof = (state / OWNER_STOP_PROOF).read_bytes()
+                with _hold_existing_leases(failed_config, failed_owner):
+                    result = independent_verify()
+                    assert result.returncode != 0
+                    assert "writer lease remains held" in result.stderr
+                print("SHARED_STOPPED_SCOPE_HELD_LEASE_REFUSED=PASS", flush=True)
+                guard = failed_config.lock_dir / "active" / "fixture-unresolved.json"
+                assert not guard.exists()
+                _private(guard, "{}")
+                try:
+                    result = independent_verify()
+                    assert result.returncode != 0
+                    assert "owner recovery guard is unresolved" in result.stderr
+                    assert guard.read_text(encoding="utf-8") == "{}"
+                finally:
+                    guard.unlink()
+                print("SHARED_STOPPED_SCOPE_GUARD_REFUSED=PASS", flush=True)
+                assert (state / OWNER_STOP_PROOF).read_bytes() == original_proof
+                result = independent_verify()
+                assert result.returncode == 0, result.stderr
+            print("SHARED_OWNER_STOP_PROOF_INDEPENDENT_VERIFY=PASS", flush=True)
+            # Deliberately NOT a stop-proof receipt: a private fixture sentinel
+            # tests invalidation on the next real Bridge start only.
+            with hold_start_fence(state) as parent:
+                assert read_start_generation(parent) == start_marker
+                _private(
+                    state / RECEIPT,
+                    json.dumps({"fixture_only": True, "start": start_marker}),
+                )
             current = transition(recovery=True, fail=False)
+            assert not (state / RECEIPT).exists()
+            print("SHARED_REAL_OWNER_STALE_SENTINEL_INVALIDATED=PASS", flush=True)
             for i in ops:
                 assert (
                     len({old[i]["generation"], failed[i]["generation"], current[i]["generation"]})
@@ -999,7 +1259,11 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
     from serverfs_mcp.managed_http_probe import verify_owned_core
     from serverfs_mcp.native_config import parse_managed_config
 
-    from serverfs_agent_bridge import linux_managed_owner_process, linux_managed_shared_update
+    from serverfs_agent_bridge import (
+        linux_managed_owner_process,
+        linux_managed_shared_update,
+        linux_managed_stop_proof,
+    )
     from serverfs_agent_bridge.linux_managed_attachment import inspect_attachment
     from serverfs_agent_bridge.linux_v0250_provision import provision
     from serverfs_agent_bridge.managed_owner_gate import generation_revision
@@ -1025,7 +1289,11 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
     peer_id = "v28p-" + suffix
     peer_project = InstanceIdentity(peer_id).linux_compose_project()
     projects = (project, peer_project) if shared else (project,)
-    unit = f"serverfs-v28-joint-fixture-{suffix}.service"
+    runtime_dir = Path(f"/run/user/{os.getuid()}/systemd/user")
+    unit_template = runtime_dir / f"serverfs-v28-joint-fixture-{suffix}@.service"
+    unit = f"serverfs-v28-joint-fixture-{suffix}@{bridge_id}.service"
+    created_runtime_dir = None
+    unit_template_identity = None
 
     def fixture_unit(identifier):
         assert identifier == bridge_id
@@ -1033,6 +1301,15 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
 
     monkeypatch.setattr(linux_managed_owner_process, "owner_unit_name", fixture_unit)
     monkeypatch.setattr(linux_managed_shared_update, "owner_unit_name", fixture_unit)
+    monkeypatch.setattr(
+        linux_managed_stop_proof,
+        "_owner_unit_template_path",
+        lambda identifier: (
+            unit_template
+            if identifier == bridge_id
+            else pytest.fail("foreign fixture Owner unit template")
+        ),
+    )
     tag = "serverfs-managed-fixture:" + suffix
     owner = secrets.token_hex(16)
     token = secrets.token_urlsafe(32)
@@ -1048,6 +1325,7 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
     assert _ctl("show", unit, "--property=ActiveState", "--value") == "inactive"
     assert _ctl("show", unit, "--property=MainPID", "--value") == "0"
     assert _ctl("show", unit, "--property=LoadState", "--value") == "not-found"
+    assert not unit_template.exists() and not unit_template.is_symlink()
     # No image pull or dependency install. Overlay only current Core package
     # onto the explicitly selected existing runtime image.
     context = tmp_path / "build-context"
@@ -1088,6 +1366,31 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
     own_app = False
     started = False
     try:
+        runtime_parent = runtime_dir.parent
+        if (
+            not runtime_parent.is_dir()
+            or runtime_parent.is_symlink()
+            or runtime_parent.resolve() != runtime_parent
+            or runtime_parent.stat().st_uid != os.getuid()
+            or runtime_parent.stat().st_mode & 0o022
+        ):
+            pytest.skip("trusted user systemd runtime parent unavailable")
+        try:
+            runtime_dir.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        else:
+            info = runtime_dir.stat()
+            created_runtime_dir = (runtime_dir, info.st_dev, info.st_ino)
+        if (
+            not runtime_dir.is_dir()
+            or runtime_dir.is_symlink()
+            or runtime_dir.resolve() != runtime_dir
+            or runtime_dir.stat().st_uid != os.getuid()
+            or runtime_dir.stat().st_mode & 0o022
+        ):
+            pytest.skip("user systemd runtime unit directory is not trusted")
+        assert not unit_template.exists() and not unit_template.is_symlink()
         # Legacy local builder avoids registry resolution of the existing
         # tagged image; the fixture layer contains only the current source.
         _docker(
@@ -1124,17 +1427,24 @@ def test_real_joint_managed_restart(tmp_path, isolated_home, monkeypatch, shared
             helper,
             f"""
 import os, subprocess, sys
+from pathlib import Path
 from serverfs_agent_bridge import linux_managed_owner_process as process
 from serverfs_agent_bridge import linux_managed_owner_update as update
+from serverfs_agent_bridge import linux_managed_shared_update as shared
+from serverfs_agent_bridge import linux_managed_stop_proof as stop_proof
 BRIDGE_ID = {bridge_id!r}
 UNIT = {unit!r}
 HOME = {str(home)!r}
-PYTHON = {str(bridge_python)!r}
+UNIT_TEMPLATE = {str(unit_template)!r}
 CONFIG = {str(root / "config.json")!r}
 def unit_name(identifier):
     if identifier != BRIDGE_ID:
         raise ValueError("foreign fixture owner")
     return UNIT
+def unit_template_path(identifier):
+    if identifier != BRIDGE_ID:
+        raise ValueError("foreign fixture Owner template")
+    return Path(UNIT_TEMPLATE)
 def service_action(identifier, action):
     name = unit_name(identifier)
     if action is None:
@@ -1143,18 +1453,16 @@ def service_action(identifier, action):
             return
         with process.capture_running_owner(identifier):
             return
-    if action == "start":
-        argv = ["systemd-run", "--user", "--unit", name,
-                "--property=Type=exec", "--property=KillMode=control-group",
-                "--property=SendSIGKILL=yes", "--property=Delegate=no",
-                "--setenv=HOME=" + HOME, PYTHON, "-I", "-B", "-m",
-                "serverfs_agent_bridge.main", "--config", CONFIG]
-    elif action == "stop":
-        argv = ["systemctl", "--user", "stop", name]
-    else:
+    if action not in {"start", "stop"}:
         raise ValueError("unsupported fixture service action")
-    subprocess.run(argv, check=True, capture_output=True, timeout=65)
-process.owner_unit_name = update.owner_unit_name = unit_name
+    subprocess.run(
+        ["systemctl", "--user", action, name],
+        check=True,
+        capture_output=True,
+        timeout=65,
+    )
+process.owner_unit_name = update.owner_unit_name = shared.owner_unit_name = unit_name
+stop_proof._owner_unit_template_path = unit_template_path
 update._service_action = service_action
 if os.environ.get("HOME") != HOME:
     raise ValueError("foreign fixture home")
@@ -1162,6 +1470,9 @@ if sys.argv[1:] == ["fixture-start"]:
     service_action(BRIDGE_ID, "start")
 elif sys.argv[1:] == ["fixture-stop"]:
     service_action(BRIDGE_ID, "stop")
+elif sys.argv[1:] == ["--config", CONFIG]:
+    from serverfs_agent_bridge.main import main
+    raise SystemExit(main())
 else:
     if sys.argv[1:4] != ["-I", "-B", "-m"]:
         raise ValueError("foreign fixture worker invocation")
@@ -1170,13 +1481,17 @@ else:
     if module == "serverfs_agent_bridge.linux_managed_owner_update":
         raise SystemExit(update.main())
     if module == "serverfs_agent_bridge.linux_managed_shared_update":
-        from serverfs_agent_bridge import linux_managed_shared_update as shared
         raise SystemExit(shared.main())
     raise ValueError("foreign fixture worker module")
 """,
         )
         _private(
             bindir / "python",
+            f'#!/bin/sh\nexec {executable} -I -B {shlex.quote(str(helper))} "$@"\n',
+            0o700,
+        )
+        _private(
+            bindir / "serverfs-agent-bridge",
             f'#!/bin/sh\nexec {executable} -I -B {shlex.quote(str(helper))} "$@"\n',
             0o700,
         )
@@ -1278,6 +1593,37 @@ else:
         installed = (root / INSTALLATION).read_bytes()
         binding_file = root / "core-bindings" / core_id / "core-bridge-binding.json"
         original_binding = json.loads(binding_file.read_text())
+        executable_path = app / "current/.venv/bin/serverfs-agent-bridge"
+        config_path = root / "config.json"
+        assert all(
+            " " not in str(path)
+            for path in (app / "current", executable_path, config_path, home, unit_template)
+        )
+        unit_text = (
+            "[Unit]\n"
+            "Description=ServerFS v0.28 disposable managed Owner fixture\n"
+            "After=default.target\n"
+            "\n[Service]\n"
+            "Type=simple\n"
+            f"WorkingDirectory={app / 'current'}\n"
+            "Environment=PYTHONUNBUFFERED=1\n"
+            f"Environment=HOME={home}\n"
+            f"ExecStart={executable_path} --config {config_path}\n"
+            "Restart=on-failure\n"
+            "RestartSec=2s\n"
+            "TimeoutStopSec=45s\n"
+            "KillMode=control-group\n"
+            "SendSIGKILL=yes\n"
+            "Delegate=no\n"
+        )
+        with unit_template.open("x", encoding="utf-8") as stream:
+            stream.write(unit_text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        unit_template.chmod(0o600)
+        unit_info = unit_template.lstat()
+        assert unit_info.st_uid == os.getuid() and unit_info.st_nlink == 1
+        unit_template_identity = (unit_info.st_dev, unit_info.st_ino)
 
         def signed(binding, alias="Repo"):
             entry = next(item for item in binding["workdirs"] if item["alias"] == alias)
@@ -1588,6 +1934,7 @@ else:
                     signed,
                     bridge_python,
                     tmp_path,
+                    unit_template,
                     formal=shared in {"operator", "operator-connectors"},
                     crash_after=shared.removeprefix("crash-")
                     if isinstance(shared, str) and shared.startswith("crash-")
@@ -1902,6 +2249,16 @@ else:
                 fixture_service("stop")
             assert _ctl("show", unit, "--property=MainPID", "--value") == "0"
             assert _ctl("show", unit, "--property=ActiveState", "--value") == "inactive"
+        if unit_template_identity is not None:
+            unit_info = unit_template.lstat()
+            assert (unit_info.st_dev, unit_info.st_ino) == unit_template_identity
+            unit_template.unlink()
+        if created_runtime_dir is not None:
+            path, device, inode = created_runtime_dir
+            info = path.lstat()
+            assert (info.st_dev, info.st_ino) == (device, inode)
+            if not any(path.iterdir()):
+                path.rmdir()
         if own_root:
             shutil.rmtree(root)
         if own_app:

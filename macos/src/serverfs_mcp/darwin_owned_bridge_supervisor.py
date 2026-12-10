@@ -3,8 +3,9 @@
 This is the only Bridge process entry point for named owned instances.
 Never mutates another instance or invokes SMAppService. The service launcher
 execs this supervisor, which holds the private bootstrap pipe to a child
-Bridge and closes it on shutdown. Recovery containment is deliberately NOT
-claimed: no process-tree proof is inferred from a clean parent exit.
+Bridge and closes it on shutdown. The LaunchAgent explicitly asks launchd to
+terminate the job's ordinary process group when this supervisor exits; detached
+provider groups are not covered, so previous-generation recovery is not claimed.
 """
 
 from __future__ import annotations
@@ -269,8 +270,8 @@ def supervise(identity: InstanceIdentity) -> int:
     old_int = signal.signal(signal.SIGINT, signal_stop)
     try:
         assert child.stdin is not None
-        # No lock/job object proofs on macOS: NEVER claim that previous
-        # provider execution was contained and fully stopped.
+        # Keep prior-generation recovery fail-closed. The current config cannot
+        # establish which provider modes belonged to the previous generation.
         child.stdin.write(bootstrap_frame_bytes(None, prior_bridge_execution_stopped=False))
         child.stdin.flush()
         while child.poll() is None and not stop_event.wait(0.2):

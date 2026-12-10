@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import subprocess
 import sys
 from pathlib import Path
@@ -45,6 +46,15 @@ def test_service_manager_build_contract_uses_bundled_bridge_plist() -> None:
     assert not (root / "LaunchAgents" / "com.ntlx.serverfs.agent-bridge.plist").exists()
     assert "LaunchAgents/com.ntlx.serverfs.bridge.plist" in build_script
     assert "LaunchAgents/com.ntlx.serverfs.agent-bridge.plist" not in build_script
+
+
+def test_bridge_launch_agent_explicitly_contains_its_process_group() -> None:
+    root = Path(__file__).resolve().parents[1] / "native" / "macos" / "service_manager"
+    path = root / "LaunchAgents" / "com.ntlx.serverfs.bridge.plist"
+    document = plistlib.loads(path.read_bytes())
+
+    assert document["KeepAlive"] is True
+    assert document["AbandonProcessGroup"] is False
 
 
 def test_service_manager_defaults_to_legacy_services_with_explicit_opt_in_services() -> None:

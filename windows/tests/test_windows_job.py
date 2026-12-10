@@ -235,8 +235,8 @@ class TestJobLifecycle:
         finally:
             child.kill()
 
-    def test_kill_on_close_flag_is_configured(self) -> None:
-        """A job without the flag would close cleanly and leave the tree running."""
+    def test_only_kill_on_close_flag_is_configured(self) -> None:
+        """Contain descendants without enabling either Job Object breakaway flag."""
         job = WindowsJob()
         job.open()
         try:
@@ -299,7 +299,7 @@ class TestJobLifecycle:
                 ctypes.byref(returned),
             )
             assert ok, "QueryInformationJobObject failed on our own job"
-            assert info.BasicLimitInformation.LimitFlags & 0x00002000
+            assert info.BasicLimitInformation.LimitFlags == 0x00002000
         finally:
             job.close()
 

@@ -36,6 +36,8 @@ def _source_app(root: Path) -> Path:
             "RunAtLoad": True,
             "KeepAlive": True,
         }
+        if component == "bridge":
+            agent["AbandonProcessGroup"] = False
         (agents / f"{label}.plist").write_bytes(plistlib.dumps(agent))
     return app
 
@@ -110,6 +112,8 @@ def test_owned_instance_gets_unique_app_and_four_launchd_labels(
         assert entry["ProgramArguments"] == ["serverfs-service-launcher", "staging", service_id]
         assert entry["BundleProgram"] == "Contents/Resources/serverfs-service-launcher"
         assert entry["RunAtLoad"] and entry["KeepAlive"]
+        if component == "bridge":
+            assert entry["AbandonProcessGroup"] is False
 
 
 def test_predeclared_connector_ids_get_signed_bundle_service_identities(

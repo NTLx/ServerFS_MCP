@@ -33,6 +33,12 @@ closed rather than join it.
 Nothing here is Windows-Secret or requires elevation: ``CreateJobObjectW`` and process assignment
 are available to an ordinary user process for its own children. Measured: creating a ``Global\\``
 named job succeeds from a medium-integrity token that does *not* hold ``SeCreateGlobalPrivilege``.
+
+The v0.28.0 guarantee is **ordinary process-tree lifecycle containment**, not hostile same-SID
+isolation. A same-user process may deliberately open and retain an additional handle to a named
+Job Object, delaying last-handle close; this deliberate same-UID escape is explicitly out of scope.
+Normal descendants inherit Job membership because neither ``JOB_OBJECT_LIMIT_BREAKAWAY_OK`` nor
+``JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`` is configured.
 """
 
 from __future__ import annotations

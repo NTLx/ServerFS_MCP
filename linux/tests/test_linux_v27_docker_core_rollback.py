@@ -221,6 +221,53 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
             print(f"SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS", flush=True)
 
+        # Reuse the same-SHA candidate image as the base for the existing
+        # disposable two-Core/systemd stop-proof fixture. The fixture overlays
+        # only the candidate source; this complements, not replaces, the
+        # exact-image gates above. An opt-in skip must never count as a pass.
+        import xml.etree.ElementTree as ET
+
+        shared_report = tmp_path / "shared-stop-proof.xml"
+        shared_test = (
+            "agent_bridge/tests/test_linux_managed_joint_acceptance.py"
+            "::test_real_joint_managed_restart[shared-update]"
+        )
+        shared = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "pytest",
+                "-o",
+                "addopts=",
+                "-p",
+                "no:cacheprovider",
+                "-q",
+                "-s",
+                "-rs",
+                "--tb=short",
+                f"--basetemp={tmp_path / 'shared-stop-proof'}",
+                f"--junitxml={shared_report}",
+                shared_test,
+            ],
+            cwd=ROOT,
+            env={
+                **env,
+                "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}",
+                "SERVERFS_MANAGED_ACCEPTANCE_BASE": tags[1],
+                "PYTHONPATH": os.pathsep.join((str(ROOT / "src"), str(ROOT / "agent_bridge/src"))),
+            },
+            timeout=480,
+            check=False,
+        )
+        assert shared.returncode == 0, "candidate Shared Owner stop-proof acceptance failed"
+        cases = list(ET.parse(shared_report).iter("testcase"))
+        assert len(cases) == 1
+        assert cases[0].get("name") == "test_real_joint_managed_restart[shared-update]"
+        assert all(cases[0].find(kind) is None for kind in ("failure", "error", "skipped"))
+        assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
+        print("SAME_SHA_SHARED_OWNER_STOP_PROOF_ACCEPTANCE=PASS", flush=True)
+
         for step, index in enumerate((0, 1, 1)):
             config = json.loads(compose(index, "config", "--format", "json"))
             core = config["services"]["serverfs-mcp"]

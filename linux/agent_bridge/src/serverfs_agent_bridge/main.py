@@ -7,6 +7,8 @@ import asyncio
 import signal
 import sys
 import threading
+from collections.abc import Callable
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from . import adapters as runtime_adapters
@@ -51,6 +53,30 @@ def _require_shared_owner_attachments(config: BridgeConfig) -> None:
         raise ValueError("Shared owner generation differs from installed attachments")
 
 
+@contextmanager
+def _startup_owner_admission(config: BridgeConfig):
+    """Keep exclusive managed execution ownership until the Bridge has closed."""
+    commit_directory = config.socket_path.parent if config.protocol_mode == "v2" else None
+    if config.managed_generation is None:
+        yield owner_admission(config.state_dir, None, shared_commit_directory=commit_directory)
+        return
+    from .linux_managed_start_fence import advance_start_generation, hold_start_fence
+
+    with ExitStack() as stack:
+        try:
+            parent = stack.enter_context(hold_start_fence(config.state_dir, initialize=True))
+            advance_start_generation(parent)
+            current = owner_admission(
+                config.state_dir,
+                config.managed_generation,
+                shared_commit_directory=commit_directory,
+            )
+        except (OSError, ValueError):
+            # No raw private paths or process details in startup errors.
+            raise ValueError("owner activation start fence or admission refused") from None
+        yield current
+
+
 async def _serve(
     config: BridgeConfig,
     *,
@@ -70,13 +96,24 @@ async def _serve(
             policy.slot is not None for policy in config.policies._by_alias.values()
         ):
             raise ValueError("Linux protocol_mode v2 requires alias-based workdir leases")
-    owner_current = owner_admission(
-        config.state_dir,
-        config.managed_generation,
-        shared_commit_directory=(
-            config.socket_path.parent if config.protocol_mode == "v2" else None
-        ),
-    )
+    with _startup_owner_admission(config) as owner_current:
+        await _serve_admitted(
+            config,
+            owner_current=owner_current,
+            shutdown_event=shutdown_event,
+            bootstrap=bootstrap,
+            supervised=supervised,
+        )
+
+
+async def _serve_admitted(
+    config: BridgeConfig,
+    *,
+    owner_current: Callable[..., bool] | None,
+    shutdown_event: asyncio.Event | None,
+    bootstrap: BootstrapFrame | None,
+    supervised: bool,
+) -> None:
     store = TaskStore(config.state_dir)
     core_grant_verifier = None
     if config.core_grants_enabled:

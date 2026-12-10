@@ -7,7 +7,8 @@ name: macOS Native
 # assertions at the start of every job are authoritative — runner
 # labels are never trusted on their own. If hosted infrastructure
 # cannot satisfy them, run this workflow on an M-series self-hosted
-# runner with the same assertions.
+# runner with the same assertions. The disposable launchd process-group
+# acceptance remains GitHub-hosted-only and is skipped on self-hosted runners.
 
 # Runner selection: jobs default to GitHub's hosted `xcode-27` label for
 # native arm64 macOS 27. Each actual suite independently verifies the platform;
@@ -120,6 +121,7 @@ jobs:
             --tag "v$version" --platform macos --wheel "$dist"/serverfs_mcp-*.whl
           .venv/bin/python - <<'PY'
           import os
+          import plistlib
           from pathlib import Path
           from zipfile import ZipFile
 
@@ -136,8 +138,14 @@ jobs:
           }
           with ZipFile(wheel) as archive:
               names = set(archive.namelist())
+              bridge_plist = plistlib.loads(
+                  archive.read(
+                      'serverfs_mcp/_darwin_service_manager/LaunchAgents/com.ntlx.serverfs.bridge.plist'
+                  )
+              )
           missing = sorted(required - names)
           assert not missing, missing
+          assert bridge_plist.get('AbandonProcessGroup') is False, bridge_plist
           PY
 
       - name: Ruff lint
@@ -147,7 +155,28 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Test
+        env:
+          SERVERFS_LAUNCHD_PROCESS_GROUP_ACCEPTANCE: "0"
         run: uv run pytest
+
+      - name: Verify disposable launchd process-group cleanup and restart ordering
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        env:
+          SERVERFS_LAUNCHD_PROCESS_GROUP_ACCEPTANCE: "1"
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/macos-launchd-process-group.xml"
+          .venv/bin/python -B -m pytest -o addopts='' -p no:cacheprovider -q -rs --tb=short \
+            tests/test_darwin_launchd_process_group_acceptance_macos.py --junitxml="$report"
+          .venv/bin/python -I -B - "$report" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse(sys.argv[1]).iter("testcase"))
+          assert len(cases) == 1
+          assert cases[0].get("name") == "test_launchd_cleans_old_group_before_keepalive_restart"
+          assert all(cases[0].find(k) is None for k in ("failure", "error", "skipped"))
+          PY
 
       - name: Compare frozen v0.26.0 MCP contract
         run: uv run --frozen python -I -B ../deployment/native/check_mcp_contract.py ..

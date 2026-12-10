@@ -2,14 +2,15 @@
 
 This fixture starts only a uniquely named disposable instance. It uses the
 installed template and the production service-action/stop-proof code, but a
-small sleep entrypoint instead of a Bridge runtime. Other tests cover the real
-Bridge process, signed IPC and policy lifecycle.
+small helper that starts a new-session descendant instead of a Bridge runtime.
+Other tests cover the real Bridge process, signed IPC and policy lifecycle.
 """
 
 from __future__ import annotations
 
 import os
 import pwd
+import shlex
 import shutil
 import stat
 import subprocess
@@ -54,6 +55,48 @@ def _wait_active(unit: str, expected: str) -> None:
             pass
         time.sleep(0.1)
     pytest.fail(f"canonical fixture unit did not become {expected}")
+
+
+def _wait_child_pid(path: Path, timeout: float = 15.0) -> int:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            pid = int(path.read_text(encoding="ascii").strip())
+            if pid > 1 and Path(f"/proc/{pid}/stat").is_file():
+                return pid
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.05)
+    pytest.fail("canonical fixture descendant did not publish a live PID")
+
+
+def _proc_state(pid: int) -> str | None:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+    except FileNotFoundError:
+        return None
+    tail = raw[raw.rfind(")") + 2 :]
+    fields = tail.split()
+    return fields[0] if fields else None
+
+
+def _assert_process_exited(pid: int, timeout: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _proc_state(pid) in {None, "Z", "X"}:
+            return
+        time.sleep(0.05)
+    pytest.fail(f"canonical fixture descendant {pid} survived Owner stop")
+
+
+def _assert_child_in_owner_cgroup(owner, pid: int) -> None:
+    relative = "/" + str(owner.cgroup.relative_to(Path("/sys/fs/cgroup")))
+    memberships = Path(f"/proc/{pid}/cgroup").read_text(encoding="ascii").splitlines()
+    assert f"0::{relative}" in memberships
+
+
+def _assert_child_starts_new_session(pid: int) -> None:
+    assert os.getsid(pid) == pid
 
 
 def _ensure_directory_chain(
@@ -107,9 +150,8 @@ def test_installed_canonical_template_starts_and_stops_exact_owner():
         pytest.fail("canonical unit acceptance is restricted to a disposable GitHub-hosted runner")
 
     systemctl = shutil.which("systemctl")
-    sleep = shutil.which("sleep")
-    if not systemctl or not sleep:
-        pytest.fail("systemctl and sleep are required on the hosted runner")
+    if not systemctl:
+        pytest.fail("systemctl is required on the hosted runner")
 
     home = Path.home().resolve()
     if home != Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
@@ -199,8 +241,18 @@ def test_installed_canonical_template_starts_and_stops_exact_owner():
         bindir = release / ".venv" / "bin"
         bindir.mkdir(parents=True, mode=0o700)
         entrypoint = bindir / "serverfs-agent-bridge"
+        detached_child = shlex.join(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import os,time; os.setsid(); "
+                    "open('child.pid','w').write(str(os.getpid())); time.sleep(600)"
+                ),
+            ]
+        )
         entrypoint.write_text(
-            f"#!/bin/sh\nexec {sleep} 600\n",
+            f"#!/bin/sh\n{detached_child} &\nwait\n",
             encoding="utf-8",
         )
         entrypoint.chmod(0o700)
@@ -214,24 +266,34 @@ def test_installed_canonical_template_starts_and_stops_exact_owner():
         # This is the production registration check: exact installed template,
         # executable/config paths, no drop-ins and no pending daemon reload.
         _service_action(bridge_id, None)
+        child_pid_file = app_root / "current" / "child.pid"
         _service_action(bridge_id, "start")
         _wait_active(unit, "active")
+        first_child = _wait_child_pid(child_pid_file)
+        _assert_child_starts_new_session(first_child)
 
         with capture_running_owner(bridge_id) as first:
             first_invocation = first.invocation
+            _assert_child_in_owner_cgroup(first, first_child)
             _service_action(bridge_id, "stop")
             require_owner_stopped(first)
         _wait_active(unit, "inactive")
         assert _value(unit, "MainPID") == "0"
+        _assert_process_exited(first_child)
 
+        child_pid_file.unlink()
         _service_action(bridge_id, "start")
         _wait_active(unit, "active")
+        second_child = _wait_child_pid(child_pid_file)
+        _assert_child_starts_new_session(second_child)
         with capture_running_owner(bridge_id) as second:
             assert second.invocation != first_invocation
+            _assert_child_in_owner_cgroup(second, second_child)
             _service_action(bridge_id, "stop")
             require_owner_stopped(second)
         _wait_active(unit, "inactive")
         assert _value(unit, "MainPID") == "0"
+        _assert_process_exited(second_child)
     finally:
         load_state = _value(unit, "LoadState")
         if load_state != "not-found":
