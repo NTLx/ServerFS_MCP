@@ -70,15 +70,15 @@ Keep provider executables and credentials on the host. Configure each component'
 On the owning host, identify the exact managed Core, then locate the authoritative configuration (replace `blue` with the actual instance ID):
 
 ```sh
-serverfs instance config-path --instance <id>
+serverfs instance config-path --instance blue
 ```
 
 Edit the private TOML with a local editor. An optional read-only validate does not reserve the configuration; restart always validates again.
 
 ```sh
-serverfs instance validate --instance <id>
-serverfs instance restart --instance <id>
-serverfs instance status --instance <id>
+serverfs instance validate --instance blue
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
 ```
 
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.

@@ -70,15 +70,15 @@ Provider 可执行文件与凭据保留在宿主机。各组件的出站代理�
 在所属宿主机上确认目标 managed Core，再定位权威配置文件（将 `blue` 替换为实际实例 ID）：
 
 ```sh
-serverfs instance config-path --instance <id>
+serverfs instance config-path --instance blue
 ```
 
 使用本地编辑器修改私有 TOML。可选的 validate 是只读预检，不会预留配置；restart 始终重新校验。
 
 ```sh
-serverfs instance validate --instance <id>
-serverfs instance restart --instance <id>
-serverfs instance status --instance <id>
+serverfs instance validate --instance blue
+serverfs instance restart --instance blue
+serverfs instance status --instance blue
 ```
 
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。

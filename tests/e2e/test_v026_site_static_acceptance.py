@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+import tomllib
 from v026_site_static_acceptance import audit
 
 
@@ -29,7 +35,7 @@ def make_site(root: Path, *, english: str = "") -> Path:
         '<html lang="en">' + icon + '<h1 id="start">Guide</h1></html>', encoding="utf-8"
     )
     (root / "404.html").write_text(
-        '<html lang="en">' + icon + '<h1>Not found</h1></html>', encoding="utf-8"
+        '<html lang="en">' + icon + "<h1>Not found</h1></html>", encoding="utf-8"
     )
     (root / "assets/favicon.svg").write_text("<svg/>", encoding="utf-8")
     (root / "assets/site.css").write_text("body{margin:0}", encoding="utf-8")
@@ -39,7 +45,9 @@ def make_site(root: Path, *, english: str = "") -> Path:
 
 def test_static_audit_internal_references(tmp_path: Path) -> None:
     result = audit(
-        make_site(tmp_path / "dist", english='<a href="https://example.org/">external</a>')
+        make_site(
+            tmp_path / "dist", english='<a href="https://example.org/">external</a>'
+        )
     )
     assert result["status"] == "PASS"
     assert result["page_count"] == 4
@@ -101,3 +109,37 @@ def test_static_audit_rejects_external_html_symlink(tmp_path: Path) -> None:
         pytest.skip("symlink creation is unavailable")
     with pytest.raises(ValueError, match="outside build output"):
         audit(root)
+
+
+@pytest.mark.parametrize("language", ["bash", "sh", "toml", "json"])
+def test_current_website_examples_parse(language: str) -> None:
+    """Check copyable fenced examples without running the documented commands."""
+    bash = shutil.which("bash")
+    if language in {"bash", "sh"} and bash is None:
+        pytest.skip("Shell syntax check requires Bash")
+    source = Path(__file__).resolve().parents[2] / "site/src/content/docs"
+    pattern = re.compile(
+        r"^```([a-z]+)[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL
+    )
+    checked = 0
+    for path in sorted(source.rglob("*.md")):
+        for kind, snippet in pattern.findall(path.read_text(encoding="utf-8")):
+            if kind != language:
+                continue
+            checked += 1
+            if language in {"bash", "sh"}:
+                result = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-n"],
+                    input=snippet,
+                    text=True,
+                    capture_output=True,
+                    env={**os.environ, "BASH_ENV": "", "ENV": ""},
+                    check=False,
+                )
+                assert result.returncode == 0, f"{path}: {result.stderr}"
+            else:
+                try:
+                    (tomllib.loads if language == "toml" else json.loads)(snippet)
+                except ValueError as exc:
+                    pytest.fail(f"{path}: invalid {language} example: {exc}")
+    assert checked > 0
