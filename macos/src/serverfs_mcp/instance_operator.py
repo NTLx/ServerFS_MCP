@@ -126,9 +126,7 @@ class NativeOperator:
             if self.identity.bridge_mode == "shared":
                 from .darwin_managed_shared_core import capture_managed_shared_core
 
-                captured = capture_managed_shared_core(
-                    self.identity, self.document, self.root
-                )
+                captured = capture_managed_shared_core(self.identity, self.document, self.root)
                 candidate = captured.candidate
                 token = captured.auth.get("SERVERFS_HTTP_API_KEY")
                 port = self.document["core"]["port"]

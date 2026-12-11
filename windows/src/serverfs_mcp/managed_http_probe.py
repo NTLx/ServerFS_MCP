@@ -55,7 +55,11 @@ def _normalize_capabilities_document(document: object) -> dict | None:
     aliases = set()
     for item in workdirs:
         if not isinstance(item, dict) or set(item) != {
-            "alias", "access", "binary_transfer", "repo_ops", "agent"
+            "alias",
+            "access",
+            "binary_transfer",
+            "repo_ops",
+            "agent",
         }:
             return None
         alias = item.get("alias")
@@ -81,7 +85,8 @@ def _normalize_capabilities_document(document: object) -> dict | None:
             )
             or len(set(agent["runtimes"])) != len(agent["runtimes"])
             or agent["enabled"] != (bridge_configured and agent["mode"] != "disabled")
-            or item["repo_ops"] and not bridge_configured
+            or item["repo_ops"]
+            and not bridge_configured
         ):
             return None
         aliases.add(alias)
@@ -185,7 +190,6 @@ def read_effective_capabilities(port: int, token: str) -> dict | None:
         return asyncio.run(asyncio.wait_for(probe(), timeout=12))
     except Exception:  # noqa: BLE001 - never expose local auth or private response details
         return None
-
 
 
 def _verify_core(port, token, expected, *, owned_scope, probe_token=None) -> bool:

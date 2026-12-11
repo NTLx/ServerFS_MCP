@@ -326,8 +326,7 @@ def test_capability_diff_uses_live_effective_projection_and_marks_bridge_impact(
     assert diff["added_workdirs"] == ["docs"]
     assert diff["removed_workdirs"] == ["legacy"]
     assert any(
-        item["alias"] == "repo" and item["field"] == "agent.mode"
-        for item in diff["changes"]
+        item["alias"] == "repo" and item["field"] == "agent.mode" for item in diff["changes"]
     )
     assert any(
         item["field"] == "capabilities.filesystem.write"
@@ -361,5 +360,3 @@ def test_preview_defaults_to_unknown_capability_diff_without_live_evidence():
     assert result["before_after_capability_diff"]["status"] == "not_checked"
     assert result["before_after_capability_diff"]["source"] == "none"
     assert result["before_after_capability_diff"]["changes"] == []
-
-

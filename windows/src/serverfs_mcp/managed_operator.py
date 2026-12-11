@@ -315,14 +315,19 @@ def preview_result(
     owner_authorization_required = True if reason_code == "OWNER_AUTH_REQUIRED" else None
     capability_diff = capability_diff or _unavailable_capability_diff()
     bridge_changed = any(
-        (item["scope"] == "workdir" and item["field"] in {
-            "repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"
-        })
-        or (item["scope"] == "capability" and item["field"] in {
-            "components.agent_bridge.configured",
-            "capabilities.agent_delegation.configured",
-            "capabilities.repo_ops.configured",
-        })
+        (
+            item["scope"] == "workdir"
+            and item["field"] in {"repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"}
+        )
+        or (
+            item["scope"] == "capability"
+            and item["field"]
+            in {
+                "components.agent_bridge.configured",
+                "capabilities.agent_delegation.configured",
+                "capabilities.repo_ops.configured",
+            }
+        )
         for item in capability_diff.get("changes", [])
     )
     affected_components = ["core"] if restart_required is True else []
