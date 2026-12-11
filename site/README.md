@@ -19,7 +19,7 @@ No SSR, database, serverless runtime or third-party hosting service is required.
 - Typography: editorial serif headlines with the existing self-hosted Noto Sans SC Variable for Chinese body text; CJK headings use native Songti/STSong fallbacks.
 - English and Simplified Chinese share one component and layout, with separately authored copy and locale-aware typography rather than a mechanically translated layout.
 - Documentation uses an editorial technical-manual system with native Starlight navigation, search, light/dark theme controls and localized heading typography.
-- Markdown remains the source of truth. A small build-time rehype transform wraps tables in keyboard-accessible scroll regions and converts local technical plates and captions to semantic HTML figures. Technical diagrams are paired English/Chinese SVGs under `public/figures/docs/`; their text alternatives and surrounding explanations retain the operating boundaries.
+- Markdown remains the source of truth. Use native Markdown tables and standard HTML scroll regions/figures only where needed; the locked Astro 7 Sätteri processor stays unchanged. Technical diagrams are paired English/Chinese SVGs under `public/figures/docs/`; their text alternatives and surrounding explanations retain the operating boundaries.
 - Use native Starlight note/caution blocks only for operational boundaries that merit emphasis. Keep commands, tables, headings and policy statements intact; code-block titles are presentation metadata, not commands.
 - No external font service, image CDN, animation library or additional runtime dependency is introduced.
 

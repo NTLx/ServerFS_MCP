@@ -190,7 +190,7 @@ main h1#_top {
 }
 .sl-markdown-content hr { border-color: var(--sf-rule); }
 
-/* A keyboard-focusable scroll region preserves native table semantics. */
+/* Markdown tables retain their native markup inside local scroll regions. */
 .sl-markdown-content .sf-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -202,11 +202,25 @@ main h1#_top {
   outline: 2px solid var(--sf-focus);
   outline-offset: 3px;
 }
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-block: 1px solid var(--sf-strong-rule);
+  background: var(--sf-panel);
+  font-size: .9rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
 .sl-markdown-content .sf-table-scroll > table {
   display: table;
   width: 100%;
   max-width: none;
   margin: 0;
+  overflow: visible;
+  border: 0;
   border-collapse: collapse;
   font-size: .9rem;
   line-height: 1.6;
@@ -281,8 +295,15 @@ main h1#_top {
 
 /* The local SVG plates have textual equivalents and open at full scale. */
 .sl-markdown-content .sf-plate { margin: 1.5rem 0; }
+.sl-markdown-content p:has(a > img[src*='/figures/docs/']) + p > em:only-child {
+  display: block;
+  color: var(--sf-muted);
+  font-size: .86rem;
+  line-height: 1.6;
+}
 .sl-markdown-content .sf-plate > a { display: block; }
-.sl-markdown-content .sf-plate img {
+.sl-markdown-content .sf-plate img,
+.sl-markdown-content img[src*='/figures/docs/'] {
   display: block;
   width: 100%;
   height: auto;
