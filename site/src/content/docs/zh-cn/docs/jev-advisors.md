@@ -19,7 +19,7 @@ Jev 凭据属于私有 owner 配置，而不是可变 workdir 策略。使用受
 
 在所选 Bridge owner 的私有配置中设置 Jev，配置必须位于对外 workdir 之外。Linux 命名 owner 使用如下私有 Bridge JSON 片段；它不是 Core 环境变量，也不是完整 owner 配置：
 
-```json
+```json title="JSON 示例"
 {
   "jev": {
     "api_key": "<私有 TypeSafe API Key>",
@@ -36,9 +36,12 @@ Bridge 固定 `jev-1.13.0` 与 `typesafe-sdk==0.7.1`。模型升级需要单独�
 
 ## 四项顾问能力
 
-[![任务预检评估目标，路由顾问建议执行路径，模型顾问推荐候选模型，审批顾问评估真实审批请求。](/ServerFS_MCP/figures/docs/jev-advisors-zh.svg)](/ServerFS_MCP/figures/docs/jev-advisors-zh.svg)
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/jev-advisors-zh.svg"><img src="/ServerFS_MCP/figures/docs/jev-advisors-zh.svg" alt="任务预检评估目标，路由顾问建议执行路径，模型顾问推荐候选模型，审批顾问评估真实审批请求。" /></a>
+  <figcaption>四种建议角色，均不授予权限或自动决定执行。</figcaption>
+</figure>
 
-*四种建议角色，均不授予权限或自动决定执行。*
+<div class="sf-table-scroll" role="region" aria-label="顾问 / 触发时机 / 输出与权限" tabindex="0">
 
 | 顾问 | 触发时机 | 输出与权限 |
 | --- | --- | --- |
@@ -46,6 +49,8 @@ Bridge 固定 `jev-1.13.0` 与 `typesafe-sdk==0.7.1`。模型升级需要单独�
 | Runtime Router | 同一次提交请求 | 建议 `direct_serverfs_tool`、`codex`、`claude`、`qoder` 或 `human_review`；没有自动或 ACP 路由选项。 |
 | Model Advisor | 模型发现时显式传入任务上下文 | 推荐符合条件的原生模型，不自动改变提交。 |
 | Approval Advisor | 实际 Provider approval | 评估必要性、范围、不可逆风险、敏感访问和外部副作用，不代替审批。 |
+
+</div>
 
 Task Preflight 与 Runtime Router 在执行前共享一次逻辑评估。Router 的固定候选及判断规则不是当前能力发现，也不覆盖所有结构化操作（含 Repo Ops）。以实际工具、grant、策略及 Provider 能力决定执行路径。
 

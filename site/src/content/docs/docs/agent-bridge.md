@@ -7,11 +7,15 @@ Agent Bridge runs on the host and manages provider execution, task state, writer
 
 ## Choose the attachment
 
+<div class="sf-table-scroll" role="region" aria-label="Mode / When to use" tabindex="0">
+
 | Mode | When to use |
 | --- | --- |
 | `disabled` | File service only; no Bridge needed. |
 | `owned` | One Core has a dedicated owner. |
 | `shared` | Independently managed owner serves explicitly authorized Cores on the same host. |
+
+</div>
 
 Named Linux uses a host user systemd service and signed Unix-socket attachments. macOS uses native SMAppService and Unix sockets; Owned v1 retains private manifest/policy checks; managed Owned staging explicitly selects v1 or signed v2. Windows uses native scheduled tasks and Named Pipe authorization. Follow the [Linux v0.28.0](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) guide.
 
@@ -27,9 +31,10 @@ Agent delegation is not a shell or arbitrary argv interface. Codex, Claude, Qode
 
 ## Submit and follow an Agent task
 
-[![Verify scope and runtime, submit, follow state and bounded events, respond to actual provider requests when needed, and verify results and cleanup.](/ServerFS_MCP/figures/docs/agent-bridge-en.svg)](/ServerFS_MCP/figures/docs/agent-bridge-en.svg)
-
-*A terminal task is not proof of cleanup or lease release.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/agent-bridge-en.svg"><img src="/ServerFS_MCP/figures/docs/agent-bridge-en.svg" alt="Verify scope and runtime, submit, follow state and bounded events, respond to actual provider requests when needed, and verify results and cleanup." /></a>
+  <figcaption>A terminal task is not proof of cleanup or lease release.</figcaption>
+</figure>
 
 1. Call `list_workdirs` to check the alias, access, Agent policy and runtime allowlist. Use `list_agent_runtimes` for current capabilities; it does not install or start providers.
 2. Optionally call `list_agent_models`. Codex uses its runtime catalog, Qoder its current-account catalog; Claude and ACP report unsupported discovery. Discovery does not start inference.
@@ -48,6 +53,8 @@ On macOS, select a verified Qoder CLI compatible with the pinned SDK using `qode
 
 ## Limits and recovery
 
+<div class="sf-table-scroll" role="region" aria-label="Setting / Default" tabindex="0">
+
 | Setting | Default |
 | --- | --- |
 | Task lifetime | 2 hours |
@@ -56,6 +63,8 @@ On macOS, select a verified Qoder CLI compatible with the pinned SDK using `qode
 | Terminal retention | 7 days |
 | Inline result threshold | 256 KiB |
 | Maximum stored result | 8 MiB |
+
+</div>
 
 These Bridge policies are distinct from the Core RPC and provider event-idle timeouts. Named owners use independent platform-local private configuration.
 

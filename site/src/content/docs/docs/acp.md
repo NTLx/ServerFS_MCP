@@ -15,7 +15,7 @@ Install and verify the Agent Bridge for the deployment platform, enable it expli
 
 Use an absolute executable path and fixed arguments. Task callers cannot change command, arguments or environment. For managed topologies supporting ACP, enable Agent and define the profile in the authoritative TOML policy:
 
-```toml
+```toml title="TOML example"
 [agent]
 enabled = true
 
@@ -30,7 +30,7 @@ Use the actual absolute path to a regular executable accessible to the Bridge us
 
 For workdir `project`, enable writes and explicitly authorize that profile:
 
-```toml
+```toml title="TOML example"
 [[workdirs]]
 alias = "project"
 path = "/absolute/path/to/project"

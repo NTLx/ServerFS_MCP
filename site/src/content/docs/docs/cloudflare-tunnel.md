@@ -7,11 +7,15 @@ Choose Cloudflare when a Core needs a public HTTPS route without a direct public
 
 ## Select the target
 
+<div class="sf-table-scroll" role="region" aria-label="Platform / Origin (example) / Guide" tabindex="0">
+
 | Platform | Origin (example) | Guide |
 | --- | --- | --- |
 | Linux | `http://serverfs-mcp:8000` | [Compose](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) |
 | macOS | `http://127.0.0.1:18781` | [Native](../macos-native/) — file-only or owned Core |
 | Windows | `http://127.0.0.1:18781` | [Native](../windows-native/) — exact Core and Connector IDs |
+
+</div>
 
 :::note[Topology and routing]
 Use the actual origin reachable by that Connector. Linux's explicit Compose overlays are separate from managed direct-HTTP staging; follow the selected topology rather than adding overlays to a managed instance blindly. Configure a distinct remotely managed Tunnel and public hostname externally; do not reuse unrelated routes or tokens.

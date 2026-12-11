@@ -19,7 +19,7 @@ Jev credentials are private owner configuration, not mutable workdir policy. Use
 
 Configure Jev in the selected Bridge owner's private configuration, outside exposed workdirs. For a named Linux owner, the following is a fragment of the private Bridge JSON, not Core environment or a full owner configuration:
 
-```json
+```json title="JSON example"
 {
   "jev": {
     "api_key": "<private TypeSafe API key>",
@@ -36,9 +36,12 @@ The Bridge pins `jev-1.13.0` and `typesafe-sdk==0.7.1`. A model upgrade needs se
 
 ## Four advisors
 
-[![Preflight evaluates the task; router recommends a runtime; model advisor recommends a model; approval advisor assesses actual approval requests.](/ServerFS_MCP/figures/docs/jev-advisors-en.svg)](/ServerFS_MCP/figures/docs/jev-advisors-en.svg)
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/jev-advisors-en.svg"><img src="/ServerFS_MCP/figures/docs/jev-advisors-en.svg" alt="Preflight evaluates the task; router recommends a runtime; model advisor recommends a model; approval advisor assesses actual approval requests." /></a>
+  <figcaption>Four independent advisory roles. None grants permission or automatically makes decisions.</figcaption>
+</figure>
 
-*Four independent advisory roles. None grants permission or automatically makes decisions.*
+<div class="sf-table-scroll" role="region" aria-label="Advisor / Trigger / Output and authority" tabindex="0">
 
 | Advisor | Trigger | Output and authority |
 | --- | --- | --- |
@@ -46,6 +49,8 @@ The Bridge pins `jev-1.13.0` and `typesafe-sdk==0.7.1`. A model upgrade needs se
 | Runtime Router | Same submission request | Suggests `direct_serverfs_tool`, `codex`, `claude`, `qoder` or `human_review`; no automatic/ACP routing option. |
 | Model Advisor | Explicit task context in model discovery | Recommends an eligible provider-native model; never changes the submission automatically. |
 | Approval Advisor | Actual provider approval | Assesses necessity, scope, irreversible risk, sensitive access and external effects; does not resolve approval. |
+
+</div>
 
 Task Preflight and Runtime Router share one logical assessment before execution. The router's fixed choices and criteria are not current capability discovery and do not cover every structured operation (including Repo Ops). Use actual tools, grants, policy and provider capabilities to decide.
 
