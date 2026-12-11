@@ -465,6 +465,7 @@ def _native_observations(raw) -> dict:
     result["connector_inventory"] = "truncated" if len(rows) > 16 else inventory
     return result
 
+
 def _observe_native(backend) -> dict:
     try:
         return _native_observations(backend.support_observations())
@@ -526,6 +527,7 @@ def support_bundle_result(
             ),
         ],
     }
+
 
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")

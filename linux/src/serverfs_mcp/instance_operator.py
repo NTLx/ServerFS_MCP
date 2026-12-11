@@ -1404,9 +1404,7 @@ class LinuxOperator:
                         socket_path=str(socket_path),
                         workdirs=list(candidate.workdirs),
                     )
-                    asyncio.run(
-                        verify_linux_core_client(client, socket_path, timeout_seconds=3.0)
-                    )
+                    asyncio.run(verify_linux_core_client(client, socket_path, timeout_seconds=3.0))
                     result["bridge_rpc"] = "ready"
             except LinuxCoreBridgeUnavailable:
                 result["bridge_rpc"] = "unavailable"
