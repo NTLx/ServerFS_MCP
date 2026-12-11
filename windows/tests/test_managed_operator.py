@@ -270,6 +270,7 @@ def test_preview_never_invents_effective_state_or_task_conflicts():
     assert result["reason_code"] == "INVALID_CONFIG"
     assert result["restart_required"] is None
 
+
 def test_capability_diff_uses_live_effective_projection_and_marks_bridge_impact():
     from types import SimpleNamespace
 

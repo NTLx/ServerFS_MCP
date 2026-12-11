@@ -25,7 +25,6 @@ def verify_owned_core(port: int, token: str, workdirs, *, probe_token: str | Non
     return _verify_core(port, token, expected, owned_scope=scope, probe_token=probe_token)
 
 
-
 def _normalize_capabilities_document(document: object) -> dict | None:
     """Accept only the small public projection needed for a policy comparison."""
     if not isinstance(document, dict) or document.get("schema_version") != 1:

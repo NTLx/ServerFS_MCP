@@ -137,6 +137,8 @@ class NativeOperator:
             capability_diff = self._capability_diff()
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
+            if reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
+                capability_diff = self._capability_diff()
             try:
                 observed = self.status()
             except Exception:  # noqa: BLE001 - missing evidence stays unknown

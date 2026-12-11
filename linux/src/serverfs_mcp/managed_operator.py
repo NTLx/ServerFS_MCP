@@ -87,7 +87,6 @@ def _error(exc: Exception) -> tuple[int, str]:
     return 4, "NOT_VERIFIED"
 
 
-
 def _unavailable_capability_diff(reason: str = "NOT_CHECKED") -> dict:
     if reason not in {"NOT_CHECKED", "CORE_NOT_READY", "RESOURCE_UNAVAILABLE", "CONFIG_CHANGED"}:
         reason = "NOT_CHECKED"
@@ -215,7 +214,6 @@ def capability_diff_result(candidate, effective: dict) -> dict:
     }
 
 
-
 def preview_result(
     target: str,
     observation: dict,
@@ -330,8 +328,12 @@ def preview_result(
         )
         for item in capability_diff.get("changes", [])
     )
-    affected_components = ["core"] if restart_required is True else []
-    if restart_required is True and bridge_changed:
+    affected_components = []
+    if restart_required is True or (
+        capability_diff["status"] == "available" and capability_diff["change_count"] > 0
+    ):
+        affected_components.append("core")
+    if bridge_changed and "core" in affected_components:
         affected_components.append("bridge")
     limitations = [
         "active task and writer-lease conflicts are not checked by this preview",

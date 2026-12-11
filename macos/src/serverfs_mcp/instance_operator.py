@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from . import darwin_instance_runtime as runtime
 from .darwin_instance_owned_lifecycle import owned_instance_status
 from .darwin_instances import instance_service_home
@@ -119,23 +121,48 @@ class NativeOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
+    def _shared_candidate_for_preview(self):
+        from .darwin_shared_binding_private import load_shared_core_binding
+        from .managed_policy_input import capture_candidate
+
+        if _read_private_json(self.root / "services.json", max_bytes=1_048_576) != self.document:
+            raise ValueError("managed Shared manifest changed")
+        binding_path = self.root / "shared-bridge-binding.json"
+        raw = _read_private_json(binding_path, max_bytes=16_384)
+        socket_path = Path(raw["socket_path"])
+        binding = load_shared_core_binding(
+            identity=self.identity,
+            trusted_core_home=self.root,
+            binding_path=binding_path,
+            expected_socket_path=socket_path,
+        )
+        info = self.document["core"]
+        candidate = capture_candidate(
+            self.root,
+            protected_directories=(
+                *runtime._managed_protected(self.root, self.identity.instance_id),
+                Path(info["source_env_parent"]),
+                binding.bridge_config_path.parent,
+            ),
+        )
+        auth = _read_private_json(
+            self.root / "http-origin-environment.json", max_bytes=16_384
+        )
+        return candidate, auth, info["port"], binding
+
     def _capability_diff(self):
         try:
             from .managed_http_probe import read_effective_capabilities
 
             if self.identity.bridge_mode == "shared":
-                from .darwin_managed_shared_core import capture_managed_shared_core
-
-                captured = capture_managed_shared_core(self.identity, self.document, self.root)
-                candidate = captured.candidate
-                token = captured.auth.get("SERVERFS_HTTP_API_KEY")
-                port = self.document["core"]["port"]
+                candidate, auth, port, binding = self._shared_candidate_for_preview()
 
                 def recapture():
-                    return capture_managed_shared_core(
-                        self.identity, self.document, self.root
-                    ).candidate
+                    fresh, _, _, fresh_binding = self._shared_candidate_for_preview()
+                    return fresh, fresh_binding
 
+                token = auth.get("SERVERFS_HTTP_API_KEY")
+                expected = (candidate, binding)
             else:
                 candidate_factory = (
                     runtime._managed_owned_candidate
@@ -151,8 +178,10 @@ class NativeOperator:
                 def recapture():
                     return candidate_factory(self.identity, self.document, self.root)
 
+                expected = candidate
+
             effective = read_effective_capabilities(port, token)
-            if effective is None or recapture() != candidate:
+            if effective is None or recapture() != expected:
                 return None
             return capability_diff_result(candidate, effective)
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
@@ -167,6 +196,8 @@ class NativeOperator:
             capability_diff = self._capability_diff()
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
+            if reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
+                capability_diff = self._capability_diff()
             try:
                 observed = self.status()
             except Exception:  # noqa: BLE001 - missing evidence stays unknown

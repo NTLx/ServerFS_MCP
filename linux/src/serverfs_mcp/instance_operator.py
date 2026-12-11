@@ -940,9 +940,11 @@ class LinuxOperator:
         )
         return candidate
 
-    def _plan_with_candidate(self, previous):
+    def _plan_with_candidate(self, previous, candidate=None):
         try:
-            candidate = self._capture()
+            candidate = self._capture() if candidate is None else candidate
+            if self._capture() != candidate:
+                raise OperatorRefusal("CONFIG_CHANGED", 5)
             plan = self._plan_candidate(candidate, previous, self._attachment(candidate))
             return candidate, plan
         except MountPlanError:
@@ -1350,7 +1352,8 @@ class LinuxOperator:
                 self._network_check()
                 record = self._container()
                 previous = self._previous(record)
-                candidate, plan = self._plan_with_candidate(previous)
+                candidate = self._capture()
+                candidate, plan = self._plan_with_candidate(previous, candidate)
                 self._validate_compose(plan)
                 observed = self.status()
                 if observed.get("configured_revision") != plan.revision:
@@ -1369,6 +1372,13 @@ class LinuxOperator:
                 capability_diff = self._capability_diff(candidate)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
+            if candidate is None and reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
+                try:
+                    candidate = self._capture()
+                except Exception:  # noqa: BLE001 - invalid candidate remains unavailable
+                    candidate = None
+            if candidate is not None and reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
+                capability_diff = self._capability_diff(candidate)
             try:
                 observed = self.status()
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
