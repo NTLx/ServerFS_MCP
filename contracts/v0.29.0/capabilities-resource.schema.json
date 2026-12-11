@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/capabilities-resource.schema.json",
+  "title": "ServerFS capabilities resource v1",
+  "description": "Normative JSON representation returned by the read-only serverfs://capabilities MCP resource.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "server",
+    "components",
+    "capabilities",
+    "workdirs",
+    "discovery",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "const": "ServerFS"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent_bridge"
+      ],
+      "properties": {
+        "agent_bridge": {
+          "$ref": "#/$defs/component"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filesystem",
+        "agent_delegation",
+        "repo_ops"
+      ],
+      "properties": {
+        "filesystem": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "read",
+            "write",
+            "binary_transfer"
+          ],
+          "properties": {
+            "read": {
+              "const": true
+            },
+            "write": {
+              "type": "boolean"
+            },
+            "binary_transfer": {
+              "type": "boolean"
+            }
+          }
+        },
+        "agent_delegation": {
+          "$ref": "#/$defs/capability"
+        },
+        "repo_ops": {
+          "$ref": "#/$defs/capability"
+        }
+      }
+    },
+    "workdirs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "access",
+          "binary_transfer",
+          "repo_ops",
+          "agent"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "minLength": 1
+          },
+          "access": {
+            "enum": [
+              "read-only",
+              "read-write"
+            ]
+          },
+          "binary_transfer": {
+            "type": "boolean"
+          },
+          "repo_ops": {
+            "type": "boolean"
+          },
+          "agent": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "runtimes"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "disabled",
+                  "review",
+                  "workspace-write"
+                ]
+              },
+              "runtimes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workdirs_tool"
+      ],
+      "properties": {
+        "workdirs_tool": {
+          "const": "list_workdirs"
+        },
+        "agent_runtimes_tool": {
+          "const": "list_agent_runtimes"
+        },
+        "agent_models_tool": {
+          "const": "list_agent_models"
+        },
+        "repo_ops_tools": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "inspect_repo",
+              "run_repo_action",
+              "commit_repo_changes",
+              "push_repo"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "availability"
+      ],
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "availability": {
+          "enum": [
+            "disabled",
+            "not_checked"
+          ]
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "availability"
+      ],
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "availability": {
+          "enum": [
+            "disabled",
+            "not_checked"
+          ]
+        }
+      }
+    }
+  }
+}

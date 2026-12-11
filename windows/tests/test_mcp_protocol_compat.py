@@ -11,7 +11,7 @@ from mcp import Client, StdioServerParameters
 
 from serverfs_mcp.config import Settings
 from serverfs_mcp.main import create_server
-from serverfs_mcp.workdirs import WorkdirRegistry
+from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir, WorkdirRegistry
 
 
 async def _exercise(mode: str) -> tuple[str, set[str], dict | None]:
@@ -133,3 +133,91 @@ def test_native_stdio_negotiates_and_enforces_readonly(
     asyncio.run(roundtrip())
     assert (root / "hello.txt").read_text(encoding="utf-8") == "stdio fixture\n"
     assert not (root / "denied.txt").exists()
+
+
+async def _read_capabilities_resource() -> tuple[set[str], str]:
+    server = create_server(Settings(), WorkdirRegistry([]))
+    resources = await server.list_resources()
+    contents = await server.read_resource("serverfs://capabilities")
+    return {str(item.uri) for item in resources}, contents[0].content
+
+
+def test_capabilities_resource_is_available_without_adding_tools() -> None:
+    uris, content = asyncio.run(_read_capabilities_resource())
+    document = json.loads(content)
+
+    assert "serverfs://capabilities" in uris
+    assert document["schema_version"] == 1
+    assert document["server"]["name"] == "ServerFS"
+    assert document["capabilities"]["filesystem"] == {
+        "read": True,
+        "write": False,
+        "binary_transfer": False,
+    }
+    assert document["capabilities"]["agent_delegation"] == {
+        "configured": False,
+        "availability": "disabled",
+    }
+    assert document["capabilities"]["repo_ops"] == {
+        "configured": False,
+        "availability": "disabled",
+    }
+    assert document["workdirs"] == []
+
+
+def test_capabilities_document_is_redacted_and_tracks_workdir_policy() -> None:
+    from pathlib import Path
+
+    from serverfs_mcp.main import _capabilities_document
+    from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir
+
+    root = Path("/private/serverfs-capability-fixture")
+    workdir = Workdir(
+        "repo",
+        root,
+        "private description must not leave the Core",
+        read_only=False,
+        policy=EffectiveWorkdirPolicy(
+            binary_transfer_enabled=True,
+            repo_ops_enabled=True,
+            agent_mode="workspace-write",
+            agent_runtimes=frozenset({"codex", "acp-local"}),
+        ),
+    )
+    document = _capabilities_document(
+        WorkdirRegistry([workdir]),
+        Settings(agent_bridge_enabled=True),
+    )
+
+    assert document["capabilities"]["filesystem"] == {
+        "read": True,
+        "write": True,
+        "binary_transfer": True,
+    }
+    assert document["capabilities"]["agent_delegation"] == {
+        "configured": True,
+        "availability": "not_checked",
+    }
+    assert document["capabilities"]["repo_ops"] == {
+        "configured": True,
+        "availability": "not_checked",
+    }
+    assert document["workdirs"] == [
+        {
+            "alias": "repo",
+            "access": "read-write",
+            "binary_transfer": True,
+            "repo_ops": True,
+            "agent": {"mode": "workspace-write", "runtimes": ["acp-local", "codex"]},
+        }
+    ]
+    assert document["discovery"]["agent_runtimes_tool"] == "list_agent_runtimes"
+    assert document["discovery"]["repo_ops_tools"] == [
+        "inspect_repo",
+        "run_repo_action",
+        "commit_repo_changes",
+        "push_repo",
+    ]
+    serialized = json.dumps(document)
+    assert str(root) not in serialized
+    assert "private description" not in serialized

@@ -4,6 +4,10 @@ The three independent platform implementations share a public contract, not runt
 
 ## Current contract — v0.28.0
 
+## v0.29.0 additive development contracts (unreleased)
+
+- [Capabilities resource schema](v0.29.0/capabilities-resource.schema.json): the redacted, read-only `serverfs://capabilities` resource. Configured availability is explicitly distinct from live Bridge/provider readiness.
+
 - [Configuration lifecycle](v0.28.0/configuration-lifecycle.md): immutable installation identity, mutable administrator policy, explicit owner authority, local restart, native isolation and fail-closed activation.
 - [Black-box acceptance vectors](v0.28.0/configuration-lifecycle-vectors.json): required scenarios, not evidence of executed tests.
 - [Maintainer invariants](../docs/maintainers/invariants.md): filesystem, protocol, task, authorization and platform requirements.
