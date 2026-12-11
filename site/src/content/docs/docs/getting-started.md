@@ -57,6 +57,8 @@ Configure your MCP client for Streamable HTTP at `http://127.0.0.1:18080/mcp`, w
 A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled the tool surface has 11 tools.
 :::
 
+Where the MCP host supports resources, read `serverfs://capabilities` for a compact, redacted summary of effective configured workdir and optional capabilities. `availability: not_checked` is deliberately not a health assertion: this resource does not contact the Bridge or providers. Use `list_agent_runtimes` for live runtime discovery when Agent tools are registered; `list_workdirs` remains the canonical workdir inventory.
+
 ## 4. Choose optional capabilities and ingress
 
 - Direct remote HTTP: configure the exact Host/Origin admission and an independently administered HTTPS reverse proxy; public access needs caller authentication. The [API Key](../api-key/) and [OAuth](../oauth/) guides explain the available modes.

@@ -57,6 +57,8 @@ Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状
 容器运行或 TCP 健康检查成功并不代表 MCP 验收通过。验证 initialize、tools/list、list_workdirs、目标目录的安全读取、只读目录的写入拒绝，以及缺少或错误凭据时的拒绝。关闭全部可选能力时，工具集合包含 11 个工具。
 :::
 
+如果 MCP Host 支持 Resources，可读取 `serverfs://capabilities`，获取当前 Core 有效配置的 Workdir 与可选能力摘要；内容经过脱敏，不包含宿主机路径和凭据。`availability: not_checked` 明确表示尚未探测，不代表健康状态；该资源不会连接 Bridge 或 Provider。Agent 工具已注册时，可使用 `list_agent_runtimes` 查询实时 Runtime；`list_workdirs` 仍是 Workdir 清单的权威来源。
+
 ## 4. 按需选择能力与入口
 
 - 直接远程 HTTP：配置精确 Host/Origin 准入及独立管理的 HTTPS 反向代理，公网访问需要调用方认证。认证模式见 [API Key](../api-key/)和 [OAuth](../oauth/)。
