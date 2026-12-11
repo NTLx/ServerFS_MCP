@@ -7,6 +7,8 @@ import json
 import socket
 import threading
 import time
+
+import pytest
 from contextlib import contextmanager
 from typing import Any
 
@@ -286,9 +288,17 @@ def test_capabilities_resource_is_readable_over_both_protocol_revisions(mode, pr
         "configured": False,
         "availability": "disabled",
     }
-    read = next(request for request in recorder.requests if request["rpc_method"] == "resources/read")
+    read = next(
+        request
+        for request in recorder.requests
+        if request["rpc_method"] == "resources/read"
+    )
     if protocol == "2025-11-25":
-        session = next(request for request in recorder.requests if request["rpc_method"] == "initialize")
+        session = next(
+            request
+            for request in recorder.requests
+            if request["rpc_method"] == "initialize"
+        )
         session_id = session.get("response_session_id")
         assert session_id
         assert read["headers"].get("mcp-session-id") == session_id
