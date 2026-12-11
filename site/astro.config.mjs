@@ -1,10 +1,12 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import rehypeDocumentPresentation from './src/lib/rehype-document-presentation.mjs';
 
 export default defineConfig({
   site: 'https://ntlx.github.io',
   base: '/ServerFS_MCP',
   trailingSlash: 'always',
+  markdown: { rehypePlugins: [rehypeDocumentPresentation] },
   integrations: [
     starlight({
       title: 'ServerFS MCP',

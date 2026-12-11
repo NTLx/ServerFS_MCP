@@ -190,17 +190,24 @@ main h1#_top {
 }
 .sl-markdown-content hr { border-color: var(--sf-rule); }
 
-/* Keep table cells as real table cells. Starlight's scrollable block table
-   provides local overflow rather than stretching the document viewport. */
-.sl-markdown-content table:not(:where(.not-content *)) {
-  display: block;
-  width: 100%;
+/* A keyboard-focusable scroll region preserves native table semantics. */
+.sl-markdown-content .sf-table-scroll {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  border-collapse: collapse;
   border-block: 1px solid var(--sf-strong-rule);
   background: var(--sf-panel);
+}
+.sl-markdown-content .sf-table-scroll:focus-visible {
+  outline: 2px solid var(--sf-focus);
+  outline-offset: 3px;
+}
+.sl-markdown-content .sf-table-scroll > table {
+  display: table;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-collapse: collapse;
   font-size: .9rem;
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
@@ -272,19 +279,22 @@ main h1#_top {
 .starlight-aside__content { color: var(--sf-ink); }
 .starlight-aside__content > :first-child { margin-block-start: 0; }
 
-/* Figures are self-contained, locally hosted paper plates in both themes. */
-.sl-markdown-content img[src*='/figures/docs/'] {
+/* The local SVG plates have textual equivalents and open at full scale. */
+.sl-markdown-content .sf-plate { margin: 1.5rem 0; }
+.sl-markdown-content .sf-plate > a { display: block; }
+.sl-markdown-content .sf-plate img {
   display: block;
   width: 100%;
   height: auto;
   border: 1px solid var(--sf-rule);
-  margin-block: 1.1rem .65rem;
 }
-.sl-markdown-content p:has(> img[src*='/figures/docs/']) + p > em:only-child {
-  display: block;
+.sl-markdown-content .sf-plate figcaption {
+  border-inline-start: 2px solid var(--sf-strong-rule);
+  margin-block: .65rem 0;
+  padding-inline-start: .75rem;
   color: var(--sf-muted);
   font-size: .86rem;
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 :root[lang|='zh'] main h1#_top,
