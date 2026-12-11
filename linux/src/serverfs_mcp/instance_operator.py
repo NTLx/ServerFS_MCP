@@ -1357,6 +1357,41 @@ class LinuxOperator:
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
             return None
 
+    def support_observations(self):
+        result = {
+            "source": "linux_managed",
+            "bridge_process": "disabled" if self.bridge_root is None else "not_checked",
+            "bridge_admission": "not_checked",
+            "connector_inventory": "not_verified",
+            "connectors": [],
+        }
+        if self.bridge_root is not None:
+            try:
+                result["bridge_admission"] = read_record(
+                    self.bridge_root / "bridge/state"
+                ).phase
+            except (ActivationError, OSError):
+                result["bridge_admission"] = "not_verified"
+        try:
+            self._network_check()
+            records = self._connector_identity()
+            for service, (identity, _) in sorted(records.items()):
+                provider = (
+                    "cloudflare" if self.connectors[service].profile == "cloudflare" else "openai"
+                )
+                state = (
+                    "not_registered"
+                    if identity is None
+                    else "running"
+                    if identity[1]
+                    else "offline"
+                )
+                result["connectors"].append({"provider": provider, "state": state})
+            result["connector_inventory"] = "known"
+        except Exception:  # noqa: BLE001 - retain independent Bridge evidence
+            result["connector_inventory"] = "not_verified"
+        return result
+
     def preview(self):
         observed = {}
         candidate = None

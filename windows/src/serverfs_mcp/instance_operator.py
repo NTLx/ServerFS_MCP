@@ -151,6 +151,55 @@ class NativeOperator:
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
             return None
 
+    def support_observations(self):
+        mode = self.manifest.settings["policy_mode"]
+        result = {
+            "source": "windows_task_scheduler",
+            "bridge_process": "disabled" if mode == "managed-file-only" else "not_verified",
+            "bridge_admission": "not_checked",
+            "connector_inventory": "not_verified",
+            "connectors": [],
+        }
+
+        def process_state(manifest):
+            try:
+                status = self.scheduler.status(manifest)
+                if status.get("registered") is False:
+                    return "not_registered"
+                if status.get("running") is False:
+                    return "offline"
+                if status.get("readiness") == "owner_alive":
+                    return "owner_alive"
+                return "not_verified"
+            except Exception:  # noqa: BLE001 - native details remain private
+                return "not_verified"
+
+        if mode != "managed-file-only":
+            try:
+                owner = (
+                    self.manifest.settings["bridge_id"]
+                    if mode == "managed-shared"
+                    else self.manifest.instance_id
+                )
+                result["bridge_process"] = process_state(storage.load("bridge", owner))
+            except (OSError, ValueError):
+                pass
+        try:
+            connectors = [
+                peer
+                for provider in ("cloudflare", "openai")
+                for peer in storage.component_inventory(provider)
+                if peer.instance_id == self.manifest.instance_id
+            ]
+            for peer in connectors[:16]:
+                result["connectors"].append(
+                    {"provider": peer.component, "state": process_state(peer)}
+                )
+            result["connector_inventory"] = "truncated" if len(connectors) > 16 else "known"
+        except Exception:  # noqa: BLE001 - retain independent Bridge evidence
+            result["connector_inventory"] = "not_verified"
+        return result
+
     def preview(self):
         observed = {}
         capability_diff = None

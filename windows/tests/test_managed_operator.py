@@ -373,3 +373,56 @@ def test_stale_preview_discards_capability_diff():
     )
     assert result["before_after_capability_diff"]["status"] == "not_checked"
     assert result["affected_components"] == []
+
+
+def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
+    backend = Backend()
+    backend.support_observations = lambda: {
+        "source": "linux_managed",
+        "bridge_process": "owner_alive",
+        "bridge_admission": "applied",
+        "connector_inventory": "known",
+        "connectors": [
+            {"provider": "cloudflare", "state": "running", "private_path": "/private/secret"},
+            {"provider": "openai", "state": "SECRET_TOKEN"},
+        ],
+        "credential": "SECRET_TOKEN",
+    }
+    code, result = invoke(backend, "support-bundle", capsys)
+    assert code == 0
+    assert result["native_observations"] == {
+        "source": "linux_managed",
+        "bridge_process": "owner_alive",
+        "bridge_admission": "applied",
+        "connector_inventory": "known",
+        "connectors": [
+            {"provider": "cloudflare", "state": "running"},
+            {"provider": "openai", "state": "not_verified"},
+        ],
+    }
+    assert "SECRET_TOKEN" not in json.dumps(result)
+    assert "/private/secret" not in json.dumps(result)
+    assert result["connectors"]["availability"] == "not_checked"
+
+
+def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsys):
+    backend = Backend()
+    backend.support_observations = lambda: {
+        "source": "windows_task_scheduler",
+        "connector_inventory": "known",
+        "connectors": [{"provider": "openai", "state": "offline"}] * 17,
+    }
+    code, result = invoke(backend, "support-bundle", capsys)
+    assert code == 0
+    assert result["native_observations"]["connector_inventory"] == "truncated"
+    assert len(result["native_observations"]["connectors"]) == 16
+
+    def fail():
+        raise OSError("private native path")
+
+    backend.support_observations = fail
+    code, result = invoke(backend, "support-bundle", capsys)
+    assert code == 0
+    assert result["native_observations"]["source"] == "none"
+    assert result["native_observations"]["connector_inventory"] == "not_checked"
+    assert "private native path" not in json.dumps(result)

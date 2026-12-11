@@ -146,7 +146,7 @@ On the owning host, identify the exact managed Core, then locate the authoritati
 serverfs instance config-path --instance blue
 ```
 
-Edit the private TOML with a local editor. Run the read-only `preview` first to compare configured and effective state, see whether a restart is required, and (on Linux) whether the Core container must be created or recreated. It does not write files or restart services. No second effective-policy snapshot is maintained, so preview does not claim a field-level before/after diff and does not inspect active task/lease conflicts or independently managed Connectors. Optional validate performs a deeper read-only preflight without reserving the configuration; restart always validates again.
+Edit the private TOML with a local editor. Run the read-only `preview` first to compare configured and effective state, see whether a restart is required, and (on Linux) whether the Core container must be created or recreated. It does not write files or restart services. When the authenticated running Core and its policy are verified, preview compares the live capabilities resource with the proposed policy without storing a second policy snapshot. This is a capability diff, not a complete lifecycle prediction; active task/lease conflicts and independent Connector health are not checked. Optional validate performs a deeper read-only preflight without reserving the configuration; restart always validates again.
 
 ```sh title="Shell example"
 serverfs instance preview --instance blue
@@ -161,7 +161,7 @@ The redacted Core-scoped report can be shared when troubleshooting:
 serverfs instance support-bundle --instance blue
 ```
 
-It writes JSON to stdout (redirect it only to an access-restricted local file). It includes Core state and the configuration preview, but intentionally omits raw logs, file contents, credentials and task data. Bridge availability and independently managed Connector health remain `not_checked`; use their platform-specific status/log commands when those components need investigation.
+It writes JSON to stdout (redirect it only to an access-restricted local file). It includes Core state and the configuration preview, but intentionally omits raw logs, file contents, credentials and task data. The native observations include bounded local Bridge admission or process state and Connector process state when available. Bridge RPC readiness and public ingress health remain `not_checked`; use the platform-specific status/log commands for deeper investigation. Review aliases and runtime identifiers before sharing.
 
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.
 

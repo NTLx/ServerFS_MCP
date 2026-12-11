@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/support-bundle.schema.json",
   "title": "ServerFS Core support bundle v1",
-  "description": "Redacted, Core-scoped JSON report. Does not collect raw logs or assert independent Bridge/Connector health.",
+  "description": "Redacted, Core-scoped report. Local native observations are not proof of Bridge RPC or public ingress readiness.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,8 @@
     "connectors",
     "configuration_preview",
     "logs",
-    "limitations"
+    "limitations",
+    "native_observations"
   ],
   "properties": {
     "schema_version": {
@@ -145,6 +146,90 @@
     "server_version": {
       "type": "string",
       "minLength": 1
+    },
+    "native_observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "bridge_process",
+        "bridge_admission",
+        "connector_inventory",
+        "connectors"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "none",
+            "linux_managed",
+            "macos_service_manager",
+            "windows_task_scheduler"
+          ]
+        },
+        "bridge_process": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_registered",
+            "needs_approval",
+            "offline",
+            "owner_alive",
+            "running",
+            "disabled"
+          ]
+        },
+        "bridge_admission": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "blocked",
+            "authorized",
+            "applied",
+            "failed"
+          ]
+        },
+        "connector_inventory": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "known",
+            "truncated",
+            "not_supported"
+          ]
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provider",
+              "state"
+            ],
+            "properties": {
+              "provider": {
+                "enum": [
+                  "cloudflare",
+                  "openai"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "not_checked",
+                  "not_verified",
+                  "not_registered",
+                  "needs_approval",
+                  "offline",
+                  "owner_alive",
+                  "running",
+                  "disabled"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

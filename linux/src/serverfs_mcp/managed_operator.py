@@ -410,12 +410,72 @@ def _bridge_mode(backend) -> str:
     return "unknown"
 
 
+def _native_observations(raw) -> dict:
+    """Allowlist only local process/admission evidence; never serialize native records."""
+    states = {
+        "not_checked",
+        "not_verified",
+        "not_registered",
+        "needs_approval",
+        "offline",
+        "owner_alive",
+        "running",
+        "disabled",
+    }
+    result = {
+        "source": "none",
+        "bridge_process": "not_checked",
+        "bridge_admission": "not_checked",
+        "connector_inventory": "not_checked",
+        "connectors": [],
+    }
+    if not isinstance(raw, dict):
+        return result
+    source = raw.get("source")
+    if source not in ("linux_managed", "macos_service_manager", "windows_task_scheduler"):
+        return result
+    result["source"] = source
+    state = raw.get("bridge_process")
+    if isinstance(state, str) and state in states:
+        result["bridge_process"] = state
+    phase = raw.get("bridge_admission")
+    if phase in ("blocked", "authorized", "applied", "failed", "not_verified"):
+        result["bridge_admission"] = phase
+    inventory = raw.get("connector_inventory")
+    if inventory not in ("known", "not_supported", "not_verified", "truncated"):
+        return result
+    rows = raw.get("connectors")
+    if not isinstance(rows, list):
+        return result
+    for row in rows[:16]:
+        if not isinstance(row, dict):
+            result["connector_inventory"] = "not_verified"
+            return result
+        provider, state = row.get("provider"), row.get("state")
+        if provider not in ("cloudflare", "openai") or not isinstance(state, str):
+            result["connector_inventory"] = "not_verified"
+            return result
+        if state not in states:
+            state = "not_verified"
+        result["connectors"].append({"provider": provider, "state": state})
+    result["connector_inventory"] = "truncated" if len(rows) > 16 else inventory
+    return result
+
+
+def _observe_native(backend) -> dict:
+    try:
+        return _native_observations(backend.support_observations())
+    except Exception:  # noqa: BLE001 - optional diagnostics must not erase Core evidence
+        return _native_observations(None)
+
+
 def support_bundle_result(
     target: str,
     preview: dict,
     *,
     bridge_mode: str,
     platform_name: str,
+    native_observations: dict | None = None,
 ) -> dict:
     """Create a shareable report without raw logs, paths, credentials, or task data."""
     return {
@@ -441,6 +501,7 @@ def support_bundle_result(
             "availability": "not_checked",
         },
         "configuration_preview": preview,
+        "native_observations": _native_observations(native_observations),
         "logs": {
             "status": "omitted",
             "reason": (
@@ -449,8 +510,8 @@ def support_bundle_result(
             ),
         },
         "limitations": [
-            "Bridge readiness is not asserted by this Core-scoped report",
-            "Connector processes are independently managed and are not probed here",
+            "Local process or admission evidence does not establish Bridge RPC readiness",
+            "Connector process observations do not establish public ingress readiness",
             "Raw log records, file contents, credentials, grants, "
             "and task prompts/results are omitted",
         ],
@@ -491,6 +552,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                     preview,
                     bridge_mode=_bridge_mode(backend),
                     platform_name=sys.platform,
+                    native_observations=_observe_native(backend),
                 )
             )
             print(json.dumps(observation, sort_keys=True))

@@ -29,7 +29,7 @@ For troubleshooting, emit a redacted Core-scoped report:
 serverfs instance support-bundle --instance blue
 ```
 
-The command writes JSON to stdout and performs no file write or upload. Redirect it only to an access-restricted local file. The report includes Core state and the configuration preview; it intentionally omits raw logs, private paths, credentials, grants, file contents and task data. Bridge readiness and independently managed Connector health are explicitly marked `not_checked` and must be investigated with their own platform-specific tools.
+The command writes JSON to stdout and performs no file write or upload. Redirect it only to an access-restricted local file. The report includes Core state and the configuration preview; it intentionally omits raw logs, private paths, credentials, grants, file contents and task data. The `native_observations` field adds bounded local evidence without serializing manifests, PIDs, paths or credentials. Linux reports the Bridge admission record phase and verified Connector container states; macOS reports local registration/process observations for independently owned components; Windows reports selected-instance Scheduler/process observations. These are point-in-time local observations, not Bridge RPC health or public ingress readiness: those availability fields remain `not_checked`. An incomplete inventory is explicitly `not_verified` or `truncated`; macOS Shared Core Connector ownership is `not_supported`. Review workdir aliases and runtime identifiers before sharing.
 
 The instance ID is the managed Core instance identifier. It is not a Connector ID or a Shared Bridge ID.
 
@@ -39,7 +39,7 @@ The instance ID is the managed Core instance identifier. It is not a Connector I
 | --- | --- |
 | `config-path` | Prints the private administrator configuration path used by the instance. |
 | `preview` | Reports revision agreement, restart impact, a live effective-to-configured capability diff when available, and the Linux container action when known; never applies configuration. |
-| `support-bundle` | Emits a redacted JSON Core report to stdout; raw logs and independent Connector health are omitted. |
+| `support-bundle` | Emits a redacted JSON report with Core status, configuration preview and bounded native process/admission evidence; raw logs and public ingress health are omitted. |
 | `validate` | Parses and validates the current candidate configuration and its local security/deployment constraints without stopping services. |
 | `restart` | Validates, compares configured and effective state, coordinates the required native components, applies derived policy, then verifies readiness. |
 | `status` | Reports configured/effective state and whether unapplied changes remain. |

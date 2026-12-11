@@ -172,6 +172,64 @@ class NativeOperator:
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
             return None
 
+    def support_observations(self):
+        from . import darwin_managed_readiness as readiness
+
+        result = {
+            "source": "macos_service_manager",
+            "bridge_process": (
+                "disabled" if self.identity.bridge_mode == "disabled" else "not_checked"
+            ),
+            "bridge_admission": "not_checked",
+            "connector_inventory": "not_verified",
+            "connectors": [],
+        }
+        if self.identity.bridge_mode == "shared":
+            result["connector_inventory"] = "not_supported"
+            return result
+
+        def process_state(service, component, connector_id=None):
+            try:
+                registration = runtime._manager(self.identity, "status", service)
+                label = self.identity.macos_label(component, connector_id)
+                pid = runtime.darwin_service._launchd_job_pid(label)
+                if registration == "requires-approval":
+                    return "needs_approval"
+                if registration in {"not-registered", "not-found"} and pid is None:
+                    return "not_registered"
+                if registration == "enabled":
+                    if pid is None:
+                        return "offline"
+                    if readiness.process_birth(pid) is not None:
+                        return "owner_alive"
+                return "not_verified"
+            except Exception:  # noqa: BLE001 - native details remain private
+                return "not_verified"
+
+        if self.identity.bridge_mode == "owned":
+            result["bridge_process"] = process_state("agent-bridge", "bridge")
+        try:
+            root, document = runtime._load_connector_owner(self.identity)
+            if root != self.root or document != self.document:
+                return result
+            port = document["core"]["port"]
+            runtime._verify_cloudflare_spec(root, document, port)
+            runtime._verify_openai_spec(root, document, port)
+            services = [
+                service
+                for service in sorted(document["services"])
+                if service.split(".", 1)[0] in {"cloudflare", "tunnel"}
+            ]
+            for service in services[:16]:
+                kind, _, connector_id = service.partition(".")
+                provider = "cloudflare" if kind == "cloudflare" else "openai"
+                state = process_state(service, provider, connector_id or None)
+                result["connectors"].append({"provider": provider, "state": state})
+            result["connector_inventory"] = "truncated" if len(services) > 16 else "known"
+        except Exception:  # noqa: BLE001 - retain independent Bridge evidence
+            result["connector_inventory"] = "not_verified"
+        return result
+
     def preview(self):
         observed = {}
         capability_diff = None

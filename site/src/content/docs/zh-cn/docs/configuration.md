@@ -146,7 +146,7 @@ Provider 可执行文件与凭据保留在宿主机。各组件的出站代理�
 serverfs instance config-path --instance blue
 ```
 
-使用本地编辑器修改私有 TOML。先执行只读 `preview` 查看配置与生效状态、是否需要重启，以及 Linux 是否需要创建/重建 Core 容器；它不会修改文件或重启服务。该预览不保存第二份生效策略快照，因此不提供字段级前后差异，也不检查活跃任务/lease 冲突或独立 Connector 状态。可选的 validate 是更深入的只读预检，不会预留配置；restart 始终重新校验。
+使用本地编辑器修改私有 TOML。先执行只读 `preview` 查看配置与生效状态、是否需要重启，以及 Linux 是否需要创建/重建 Core 容器；它不会修改文件或重启服务。运行中的 Core 身份、认证及策略证据均通过核验时，预览比较当前生效能力与拟议配置，无须保存第二份策略快照。这是能力差异而非完整生命周期预测；活跃任务/lease 冲突及独立 Connector 健康仍不检查。可选的 validate 是更深入的只读预检，不会预留配置；restart 始终重新校验。
 
 ```sh title="Shell 示例"
 serverfs instance preview --instance blue
@@ -161,7 +161,7 @@ serverfs instance status --instance blue
 serverfs instance support-bundle --instance blue
 ```
 
-命令将 JSON 输出到 stdout（如需重定向到文件，请使用仅操作者可访问的本地目录）。报告包含 Core 状态和配置预览，但有意省略原始日志、文件内容、凭据及任务数据。Bridge 可用性和独立管理的 Connector 健康状态均标记为 `not_checked`；需要调查这些组件时，应使用各自平台的状态与日志命令。
+命令将 JSON 输出到 stdout（如需重定向到文件，请使用仅操作者可访问的本地目录）。报告包含 Core 状态和配置预览，但有意省略原始日志、文件内容、凭据及任务数据。可用时，原生观察字段提供有限的本地 Bridge 准入或进程状态及 Connector 进程状态。Bridge RPC 就绪与公网入口健康仍标记为 `not_checked`；深度排障请使用各平台状态与日志命令。分享前请检查 Workdir 别名和 Runtime 标识是否敏感。
 
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。
 
