@@ -7,6 +7,8 @@ ServerFS 维护七个运维 [Agent Skills](https://github.com/NTLx/ServerFS_MCP/
 
 ## 选择一个 Skill
 
+<div class="sf-table-scroll" role="region" aria-label="用户目标 / Skill" tabindex="0">
+
 | 用户目标 | Skill |
 | --- | --- |
 | 新建本地或命名持久 Core | `serverfs-install` |
@@ -16,6 +18,8 @@ ServerFS 维护七个运维 [Agent Skills](https://github.com/NTLx/ServerFS_MCP/
 | 指定 OpenAI 或 Cloudflare Connector | `serverfs-tunnel` |
 | HTTP 调用方认证 | `serverfs-auth` |
 | Host Bridge、grant、runtime 或任务 | `serverfs-agent-bridge` |
+
+</div>
 
 Repo Ops 不新增独立 Skill：策略由 `serverfs-configure` 管理，接入由 `serverfs-agent-bridge` 管理，实际已授权仓库操作直接使用 [Repo Ops MCP 工具](../repo-ops/)。不要仅为执行确定性的 Git 操作而委派 Agent。
 
@@ -42,7 +46,7 @@ ZIP 包含 `serverfs/plugin.json` 和七个 Skill 目录及 Markdown Reference�
 
 维护者可在版本匹配的 checkout 中使用仓库打包脚本验证和构建：
 
-```bash
+```bash title="Bash 示例"
 python deployment/plugin/package_plugin.py validate --tag v0.28.0
 python deployment/plugin/package_plugin.py build --output-dir /absolute/private/output --tag v0.28.0
 ```

@@ -7,12 +7,16 @@ ServerFS supports Windows 11 x64, local NTFS and the matching prebuilt Rust/ABI3
 
 ## Choose the right mode
 
+<div class="sf-table-scroll" role="region" aria-label="Mode / Use when" tabindex="0">
+
 | Mode | Use when |
 | --- | --- |
 | Local stdio | The MCP client is local and needs no persistent HTTP service |
 | File-only Core | You need authenticated HTTP file access, without Agent prerequisites |
 | Owned Bridge | A Core needs its own Agent or Repo Ops execution boundary |
 | Shared Bridge | Multiple Cores explicitly share a Bridge; the initial helper accepts up to 16 Cores with separate grants |
+
+</div>
 
 All named HTTP Cores can use optional Cloudflare and OpenAI Connectors. The Core owns caller authentication. Agent and Repo Ops are separate workdir opt-ins; a Shared Core cannot manage its owner.
 

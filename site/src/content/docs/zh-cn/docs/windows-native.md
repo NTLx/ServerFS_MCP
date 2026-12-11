@@ -7,12 +7,16 @@ ServerFS 支持 Windows 11 x64、本地 NTFS 与匹配的预构建 Rust/ABI3 nat
 
 ## 选择合适的模式
 
+<div class="sf-table-scroll" role="region" aria-label="模式 / 适用场景" tabindex="0">
+
 | 模式 | 适用场景 |
 | --- | --- |
 | 本地 stdio | MCP 客户端在本机，无需持久 HTTP 服务 |
 | 纯文件 Core | 需要认证后的 HTTP 文件访问，无需 Agent 前置依赖 |
 | Owned Bridge | Core 需要专属 Agent 或 Repo Ops 执行边界 |
 | Shared Bridge | 多个 Core 显式共享 Bridge；初始配置助手支持最多 16 个具有独立 grant 的 Core |
+
+</div>
 
 所有命名 HTTP Core 均可按需接入 Cloudflare 和 OpenAI Connector。Core 管理调用方认证。Agent 与 Repo Ops 根据 Workdir 分别启用；Shared Core 不管理 owner。
 

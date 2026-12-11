@@ -7,12 +7,16 @@ ServerFS runs on Apple Silicon, native arm64, macOS 27.x and local APFS, with th
 
 ## Choose the right mode
 
+<div class="sf-table-scroll" role="region" aria-label="Mode / Use when" tabindex="0">
+
 | Mode | Use when |
 | --- | --- |
 | Local stdio | The MCP client is local and needs no persistent service |
 | File-only Core | You need authenticated HTTP file access, without a Bridge |
 | Owned Bridge | A Core needs its own Agent or Repo Ops execution boundary |
 | Shared Bridge | Multiple Cores need an existing owner-managed v2 Bridge; each Core supports 1–16 owner-bound Agent workdirs, with Repo Ops disabled |
+
+</div>
 
 File-only and owned Cores support optional OpenAI and Cloudflare Connectors. Shared Cores have no Connector staging interface. Owned v1 retains private native socket and policy checks. Managed Owned staging requires an explicit v1 or signed v2 selection; do not switch an existing instance in place. Shared attachment uses individual signed v2 grants.
 

@@ -7,10 +7,14 @@ description: 启用有界整文件下载和受保护上传。
 
 ## 启用传输
 
+<div class="sf-table-scroll" role="region" aria-label="平台 / 配置" tabindex="0">
+
 | 平台 | 配置 |
 | --- | --- |
 | Linux managed | 在 `[defaults]` 或逐 `[[workdirs]]` 设置 `binary_transfer_enabled = true` |
 | macOS / Windows | 原生 TOML 的 `[defaults]` 中设置 `binary_transfer_enabled = true`（作用于该 Core 全部 Workdir） |
+
+</div>
 
 按[配置](../configuration/)流程应用 managed 策略。显式非 managed Linux Compose 使用其 env 槽位设置，不混用策略来源。二进制传输本身不需要 Bridge。仍执行普通 Workdir 授权：只读目录可以下载，上传需要可写目录。所有 Workdir 都未开启时，不注册两个二进制工具。
 

@@ -7,6 +7,8 @@ ServerFS maintains seven operational [Agent Skills](https://github.com/NTLx/Serv
 
 ## Select one Skill
 
+<div class="sf-table-scroll" role="region" aria-label="Objective / Skill" tabindex="0">
+
 | Objective | Skill |
 | --- | --- |
 | New local or named persistent Core | `serverfs-install` |
@@ -16,6 +18,8 @@ ServerFS maintains seven operational [Agent Skills](https://github.com/NTLx/Serv
 | Selected OpenAI or Cloudflare Connector | `serverfs-tunnel` |
 | HTTP caller admission | `serverfs-auth` |
 | Host Bridge, grants, runtimes or tasks | `serverfs-agent-bridge` |
+
+</div>
 
 Repo Ops has no separate Skill: configure its policy with `serverfs-configure`, manage attachment with `serverfs-agent-bridge`, and perform authorized repository operations directly with the [Repo Ops MCP tools](../repo-ops/). Do not delegate deterministic operations merely to invoke Git.
 
@@ -42,7 +46,7 @@ The archive contains `serverfs/plugin.json` and the seven Skill directories with
 
 Maintainers can validate and build from the matching checkout using the repository packaging script:
 
-```bash
+```bash title="Bash example"
 python deployment/plugin/package_plugin.py validate --tag v0.28.0
 python deployment/plugin/package_plugin.py build --output-dir /absolute/private/output --tag v0.28.0
 ```

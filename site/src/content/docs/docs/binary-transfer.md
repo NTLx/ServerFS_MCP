@@ -7,10 +7,14 @@ Binary transfer is optional. Enable it only if the client supports MCP binary re
 
 ## Enable transfer
 
+<div class="sf-table-scroll" role="region" aria-label="Platform / Configuration" tabindex="0">
+
 | Platform | Configuration |
 | --- | --- |
 | Linux managed | `binary_transfer_enabled = true` in `[defaults]` or per `[[workdirs]]` |
 | macOS / Windows | `binary_transfer_enabled = true` in native TOML `[defaults]` (all workdirs in that Core) |
+
+</div>
 
 Apply managed policy through [Configuration](../configuration/). Explicit non-managed Linux Compose uses its env-slot settings instead; do not mix policy sources. No Bridge is needed for binary transfer itself. Ordinary workdir authorization still applies: downloads may use read-only roots, uploads require writable roots. If no workdir enables transfer, neither binary tool is exposed.
 
