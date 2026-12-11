@@ -7,6 +7,8 @@ description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的
 
 ## 1. 区分镜像获取与运行时网络
 
+<div class="sf-table-scroll" role="region" aria-label="网络路径 / 使用条件" tabindex="0">
+
 | 网络路径 | 使用条件 |
 | --- | --- |
 | Docker daemon → Registry | 拉取任一选定镜像 |
@@ -15,6 +17,8 @@ description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的
 | 授权服务 → 身份 Provider | 启用 OAuth |
 | 文件入口 sidecar → 允许的 HTTPS 来源 | 启用文件入口 |
 | 宿主机 Agent → Provider | 运行已配置的原生 Agent |
+
+</div>
 
 :::note[独立网络路径]
 直接 HTTP 的纯文件 Core 不需要 Tunnel 或 Agent 凭据。Registry 不可达不等于运行时完全离线；一个组件的代理配置也不会配置其他组件。
@@ -26,7 +30,7 @@ description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的
 
 从目标 release 或已验证的本地构建获取版本匹配的 checkout 及可信精确镜像引用。避免使用 `latest` 或语义不明确的开发标签。示例使用 shell 变量；将占位值替换为实际经过验证、带版本标签的镜像引用，两台机器使用相同引用。
 
-```bash
+```bash title="Bash 示例"
 IMAGE='<exact-version-tagged-image-reference>'
 ARCH=linux/arm64
 docker pull --platform "$ARCH" "$IMAGE"
@@ -39,20 +43,21 @@ docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 
 ## 3. 目标机无法访问 Registry 时转运镜像
 
-[![联网机器获取精确 ARM64 镜像，保存并创建 checksum；目标机验证 checksum、架构和可信身份，随后不拉取、不构建地启动。](/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg)](/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg)
-
-*传输完整性不单独证明镜像发布者身份。*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg"><img src="/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg" alt="联网机器获取精确 ARM64 镜像，保存并创建 checksum；目标机验证 checksum、架构和可信身份，随后不拉取、不构建地启动。" /></a>
+  <figcaption>传输完整性不单独证明镜像发布者身份。</figcaption>
+</figure>
 
 在联网机器拉取并核对 ARM64 镜像后：
 
-```bash
+```bash title="Bash 示例"
 ARCHIVE=serverfs-core-linux-arm64.tar
 docker image save --platform "$ARCH" -o "$ARCHIVE" "$IMAGE"
 ```
 
 仅在当前 Docker API 支持时使用按平台保存。否则先确保本地 tag 对应预期 ARM64 镜像，再执行 `docker save -o "$ARCHIVE" "$IMAGE"`。两种方式均应在最终归档生成后创建 checksum：
 
-```bash
+```bash title="Bash 示例"
 sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
 docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
@@ -61,7 +66,7 @@ docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 
 在目标机重新设置相同的实际镜像引用与文件名：
 
-```bash
+```bash title="Bash 示例"
 IMAGE='<same-exact-version-tagged-image-reference>'
 ARCHIVE=serverfs-core-linux-arm64.tar
 sha256sum -c "$ARCHIVE.sha256" &&

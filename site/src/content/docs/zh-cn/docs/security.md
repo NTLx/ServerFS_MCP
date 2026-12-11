@@ -7,9 +7,12 @@ ServerFS 提供受限能力，而非直接开放宿主机 Shell。各层独立�
 
 ## 1. 信任边界
 
-[![调用方准入、文件系统范围、Bridge 授权和宿主机执行分别约束；可选外部获取和建议不扩大权限。](/ServerFS_MCP/figures/docs/security-zh.svg)](/ServerFS_MCP/figures/docs/security-zh.svg)
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/security-zh.svg"><img src="/ServerFS_MCP/figures/docs/security-zh.svg" alt="调用方准入、文件系统范围、Bridge 授权和宿主机执行分别约束；可选外部获取和建议不扩大权限。" /></a>
+  <figcaption>可选文件入口与 Jev 不扩大 Workdir 权限。</figcaption>
+</figure>
 
-*可选文件入口与 Jev 不扩大 Workdir 权限。*
+<div class="sf-table-scroll" role="region" aria-label="边界 / 执行机制" tabindex="0">
 
 | 边界 | 执行机制 |
 | --- | --- |
@@ -18,6 +21,8 @@ ServerFS 提供受限能力，而非直接开放宿主机 Shell。各层独立�
 | Core → Bridge | 实例身份、私有原生 IPC、受限策略与 grant |
 | Bridge → Git / Agent | 固定 Repo Ops action 或已授权 Provider runtime、writer lease、原生审批 |
 | 可选外部下载/建议 | 独立文件入口或 Jev 建议，不扩大 Workdir 权限 |
+
+</div>
 
 :::caution[身份不等于授权]
 Tunnel 密钥证明 Connector 身份，不代表调用方身份。不同实例应使用独立凭据和私有状态。同一 UID/SID 不构成授权；同用户组件隔离不是针对恶意同用户进程的安全沙箱。

@@ -5,9 +5,10 @@ description: Publish a narrow, read-only Linux host status snapshot without Agen
 
 For low-authority host observability, publish generated status files instead of exposing the host:
 
-[![A host collector publishes approved status fields to a dedicated directory; a read-only ServerFS workdir makes the snapshot accessible to authenticated MCP clients.](/ServerFS_MCP/figures/docs/host-observability-en.svg)](/ServerFS_MCP/figures/docs/host-observability-en.svg)
-
-*External Linux example, not an integrated collector.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/host-observability-en.svg"><img src="/ServerFS_MCP/figures/docs/host-observability-en.svg" alt="A host collector publishes approved status fields to a dedicated directory; a read-only ServerFS workdir makes the snapshot accessible to authenticated MCP clients." /></a>
+  <figcaption>External Linux example, not an integrated collector.</figcaption>
+</figure>
 
 This is an optional operator-managed Linux recipe, not a built-in collector or universal component status API. The file-only Core needs no Agent Bridge, Docker socket or shell authority. For component lifecycle diagnosis, follow the actual Compose project and platform runbooks.
 
@@ -29,7 +30,7 @@ The minimal example below has no Docker access or elevated collection privileges
 
 Choose an existing non-root collector account (the current login user in this example), the actual numeric container GID and a new dedicated path that does not overlap any other exposed root. The example GID 10001 is valid only if the selected Core's actual host access identity matches it; verify configuration and namespace mapping first.
 
-```bash
+```bash title="Bash example"
 # Only for a new, dedicated directory; do not reuse unrelated data.
 sudo install -d -m 2750 -o "$USER" -g 10001 /srv/serverfs-status
 stat -c '%a %u:%g %n' /srv/serverfs-status
@@ -41,7 +42,7 @@ The setgid directory inherits its group on newly created files; final snapshots 
 
 Install an operator-controlled executable script outside exposed workdirs, for example `/usr/local/bin/serverfs-status-collect`. Run as the collector user, not root. This example assumes GNU/Linux tools.
 
-```bash
+```bash title="Bash example"
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -74,7 +75,7 @@ Run the installed script once as its actual collector account. Check the entire 
 
 `/etc/systemd/system/serverfs-status.service`:
 
-```ini
+```ini title="INI example"
 [Unit]
 Description=Refresh approved ServerFS host status
 
@@ -86,7 +87,7 @@ ExecStart=/usr/local/bin/serverfs-status-collect
 
 `/etc/systemd/system/serverfs-status.timer`:
 
-```ini
+```ini title="INI example"
 [Unit]
 Description=Refresh ServerFS host status
 
@@ -100,7 +101,7 @@ WantedBy=timers.target
 
 Substitute the actual non-root account. After explicit authorization to install these new units, verify them and start only this timer:
 
-```bash
+```bash title="Bash example"
 sudo systemd-analyze verify /etc/systemd/system/serverfs-status.{service,timer}
 sudo systemctl daemon-reload
 sudo systemctl start serverfs-status.service
@@ -115,7 +116,7 @@ A user's cron entry can be used instead, not in addition. Timer status alone is 
 
 For a v0.28.0 managed Core, locate its installed private TOML with `serverfs instance config-path --instance <id>`. Add a unique read-only workdir, explicitly disabling optional execution and binary capability:
 
-```toml
+```toml title="TOML example"
 [[workdirs]]
 alias = "host-status"
 path = "/srv/serverfs-status"
@@ -133,7 +134,7 @@ For explicit non-managed Compose, use the [Linux deployment runbook](https://git
 
 Verify the exact exposed directory, including unexpected entries and symlinks:
 
-```bash
+```bash title="Bash example"
 find /srv/serverfs-status -mindepth 1 -maxdepth 1 -printf '%y %M %u:%g %p\n'
 cat /srv/serverfs-status/status.md
 ```

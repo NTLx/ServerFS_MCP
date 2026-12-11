@@ -7,11 +7,14 @@ description: Independent components, instance topologies, native platform bounda
 
 ServerFS grants an MCP client controlled access to selected local directories, called **workdirs**. A persistent HTTP deployment is assembled from an MCP Core, zero or more ingress Connectors, and an optional host Agent Bridge. Local stdio is a separate transport choice; it does not register a persistent HTTP instance.
 
-[![Direct HTTP and optional Connectors reach Core; Core authorizes workdirs and optionally uses authenticated local IPC to Agent Bridge.](/ServerFS_MCP/figures/docs/architecture-components-en.svg)](/ServerFS_MCP/figures/docs/architecture-components-en.svg)
-
-*Logical relationships. Connectors and Agent Bridge are optional; platform provisioning limits apply.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/architecture-components-en.svg"><img src="/ServerFS_MCP/figures/docs/architecture-components-en.svg" alt="Direct HTTP and optional Connectors reach Core; Core authorizes workdirs and optionally uses authenticated local IPC to Agent Bridge." /></a>
+  <figcaption>Logical relationships. Connectors and Agent Bridge are optional; platform provisioning limits apply.</figcaption>
+</figure>
 
 These are logical paths, not a requirement to deploy all components or a guarantee that every combination has the same platform-specific command surface.
+
+<div class="sf-table-scroll" role="region" aria-label="Component / Responsibility / Ownership" tabindex="0">
 
 | Component | Responsibility | Ownership |
 | --- | --- | --- |
@@ -19,11 +22,15 @@ These are logical paths, not a requirement to deploy all components or a guarant
 | Connector | Forward MCP traffic to a selected HTTP Core through an external Tunnel | Its own provider credentials, identity and process |
 | Agent Bridge | Execute authorized Agent tasks and deterministic Repo Ops on the host; coordinate writer leases | Its own private runtime, policy, IPC and task state |
 
+</div>
+
 Direct HTTP is a Core exposure option, not a Connector. A Tunnel is never mandatory for a local or privately reachable Core. Public ingress requires an independent caller-admission boundary; a Tunnel credential is not an MCP caller credential. The named OpenAI HTTP Connector uses a static Core bearer header, not an OAuth-only Core.
 
 ## Identities and Bridge modes
 
 A persistent Core is identified by `instance_id`. An ingress is selected by its provider, target Core and, where supported, `connector_id`. The Bridge owner has a distinct state and `bridge_id`. IDs are stable identifiers; an ID is neither a credential nor proof of authorization. The native identifier grammar is 1–32 ASCII lowercase letters, digits and internal hyphens, with an alphanumeric first and last character. New deployments use distinct named identities; never take over `default` or existing instance resources.
+
+<div class="sf-table-scroll" role="region" aria-label="Bridge mode / Meaning" tabindex="0">
 
 | Bridge mode | Meaning |
 | --- | --- |
@@ -31,13 +38,18 @@ A persistent Core is identified by `instance_id`. An ingress is selected by its 
 | `owned` | A dedicated Bridge for the deployment. macOS/Windows use the Core ID as the owner ID; Linux uses a distinct Bridge ID. |
 | `shared` | A Core references a separately managed Bridge on the same host; only its owner controls grants and lifecycle. |
 
+</div>
+
 Every signed attachment needs an explicit grant for the Core identity and permitted workdir/method scope. A common UID, SID, socket or directory is not authorization. Revoked or stale grants, replay and unauthorized task/result access must fail closed. Independent Bridge owners must not claim overlapping writable roots; same-user component isolation is not a sandbox between mutually untrusted users.
 
 ## Deployment topologies
 
-[![Four conceptual topologies: multiple ingress, shared Bridge, independent Core/Bridge pairs, and file-only.](/ServerFS_MCP/figures/docs/architecture-topologies-en.svg)](/ServerFS_MCP/figures/docs/architecture-topologies-en.svg)
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/architecture-topologies-en.svg"><img src="/ServerFS_MCP/figures/docs/architecture-topologies-en.svg" alt="Four conceptual topologies: multiple ingress, shared Bridge, independent Core/Bridge pairs, and file-only." /></a>
+  <figcaption>Conceptual options; grants and platform support determine the actual configuration.</figcaption>
+</figure>
 
-*Conceptual options; grants and platform support determine the actual configuration.*
+<div class="sf-table-scroll" role="region" aria-label="Topology / Why choose it" tabindex="0">
 
 | Topology | Why choose it |
 | --- | --- |
@@ -46,17 +58,23 @@ Every signed attachment needs an explicit grant for the Core identity and permit
 | C — independent Core/Bridge pairs | Separate task state, runtime and lifecycle; use disjoint writable roots. |
 | D — one or more file-only Cores | No Agent Bridge, Agent runtime or provider credentials required. |
 
+</div>
+
 :::note[Supported configurations]
 A topology describes the product model. Follow the platform runbook for its supported provisioning path, limits and acceptance evidence; do not infer support for the Cartesian product of every feature.
 :::
 
 ## Platform implementations
 
+<div class="sf-table-scroll" role="region" aria-label="Platform / Core / Connector lifecycle / Bridge lifecycle and IPC" tabindex="0">
+
 | Platform | Core / Connector lifecycle | Bridge lifecycle and IPC |
 | --- | --- | --- |
 | Linux | Named Compose project; direct HTTP publication, internal-only or optional OpenAI/Cloudflare services | Optional host user systemd unit, Unix socket, peer credentials and signed grants |
 | macOS | Signed app-associated SMAppService / LaunchAgents; same-provider Connector IDs predeclared when staging file-only/owned instances | Private Unix socket and policy checks for default Owned v1; signed v2 for Shared and explicitly provisioned Owned v2 |
 | Windows | Current-user Task Scheduler, component identities and Job containment | Separate owner/worker environments, Named Pipe, SID, protected ACLs and signed grants |
+
+</div>
 
 Current implementation limits:
 

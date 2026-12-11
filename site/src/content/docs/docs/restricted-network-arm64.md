@@ -7,6 +7,8 @@ This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows
 
 ## 1. Separate image acquisition from runtime networking
 
+<div class="sf-table-scroll" role="region" aria-label="Network path / Required when" tabindex="0">
+
 | Network path | Required when |
 | --- | --- |
 | Docker daemon → registry | Pulling any selected image |
@@ -15,6 +17,8 @@ This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows
 | Authorization service → identity provider | Enabling OAuth |
 | File ingress sidecar → allowed HTTPS source | Enabling file-parameter ingress |
 | Host Agent → provider | Running a configured native Agent |
+
+</div>
 
 :::note[Independent network paths]
 A file-only Core with direct HTTP needs neither Tunnel nor Agent credentials. A disconnected registry does not imply disconnected runtime traffic, and a proxy configured for one component does not configure the others.
@@ -26,7 +30,7 @@ Check the target using `uname -m`; a native ARM64 deployment expects `aarch64` o
 
 Get the version-matched checkout and a trusted exact image reference from the intended release or a verified local build. Avoid `latest` and ambiguous development tags. The examples use shell variables; replace the placeholder with the actual verified, version-tagged image reference and use the same reference on both machines.
 
-```bash
+```bash title="Bash example"
 IMAGE='<exact-version-tagged-image-reference>'
 ARCH=linux/arm64
 docker pull --platform "$ARCH" "$IMAGE"
@@ -39,20 +43,21 @@ If the target can access GHCR through a proxy, configure the Docker daemon using
 
 ## 3. Transfer images when the target cannot reach the registry
 
-[![Fetch an exact ARM64 image on a connected machine; save image and checksum; transfer and verify checksum, architecture and trusted identity; activate without pull or build.](/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg)](/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg)
-
-*Image transfer integrity does not alone establish publisher identity.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg"><img src="/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg" alt="Fetch an exact ARM64 image on a connected machine; save image and checksum; transfer and verify checksum, architecture and trusted identity; activate without pull or build." /></a>
+  <figcaption>Image transfer integrity does not alone establish publisher identity.</figcaption>
+</figure>
 
 On the connected machine, after the ARM64 pull and inspection:
 
-```bash
+```bash title="Bash example"
 ARCHIVE=serverfs-core-linux-arm64.tar
 docker image save --platform "$ARCH" -o "$ARCHIVE" "$IMAGE"
 ```
 
 Use platform-selective save only if the installed Docker API supports it. Otherwise first ensure the local tag contains the intended ARM64 image, then use `docker save -o "$ARCHIVE" "$IMAGE"`. In either case create the checksum *after* the final archive:
 
-```bash
+```bash title="Bash example"
 sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
 docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
@@ -61,7 +66,7 @@ Use save/load, not export/import. Save/load retains the image/tag/layer model us
 
 On the target, set the same actual image reference and archive filename again:
 
-```bash
+```bash title="Bash example"
 IMAGE='<same-exact-version-tagged-image-reference>'
 ARCHIVE=serverfs-core-linux-arm64.tar
 sha256sum -c "$ARCHIVE.sha256" &&

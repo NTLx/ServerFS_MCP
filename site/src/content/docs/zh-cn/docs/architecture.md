@@ -7,11 +7,14 @@ description: ServerFS 的独立组件、实例拓扑、原生平台边界与生�
 
 ServerFS 通过 MCP 为客户端提供对显式配置的本地目录（Workdir）的受控访问。持久 HTTP 部署由 MCP Core、零个或多个入口 Connector，以及可选宿主机 Agent Bridge 组成。本地 stdio 是独立传输选择，不注册持久 HTTP 实例。
 
-[![直接 HTTP 与可选 Connector 接入 Core；Core 授权 Workdir，并按需通过认证本地 IPC 接入 Agent Bridge。](/ServerFS_MCP/figures/docs/architecture-components-zh.svg)](/ServerFS_MCP/figures/docs/architecture-components-zh.svg)
-
-*逻辑组件关系。Connector 与 Agent Bridge 均可选；实际部署能力以平台限制为准。*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/architecture-components-zh.svg"><img src="/ServerFS_MCP/figures/docs/architecture-components-zh.svg" alt="直接 HTTP 与可选 Connector 接入 Core；Core 授权 Workdir，并按需通过认证本地 IPC 接入 Agent Bridge。" /></a>
+  <figcaption>逻辑组件关系。Connector 与 Agent Bridge 均可选；实际部署能力以平台限制为准。</figcaption>
+</figure>
 
 上图表示逻辑路径，不要求部署全部组件，也不意味着所有组合具有完全相同的平台命令接口。
+
+<div class="sf-table-scroll" role="region" aria-label="组件 / 职责 / 所有权" tabindex="0">
 
 | 组件 | 职责 | 所有权 |
 | --- | --- | --- |
@@ -19,11 +22,15 @@ ServerFS 通过 MCP 为客户端提供对显式配置的本地目录（Workdir�
 | Connector | 通过外部 Tunnel 将 MCP 流量转发至指定 HTTP Core | 独立 Provider 凭据、身份和进程 |
 | Agent Bridge | 在宿主机执行已授权的 Agent 任务与确定性 Repo Ops，协调 writer lease | 独立私有运行时、策略、IPC 与任务状态 |
 
+</div>
+
 直接 HTTP 是 Core 的暴露选项，不属于 Connector。本地或私有网络可达的 Core 不必使用 Tunnel。公网接入需要独立的调用方准入边界；Tunnel 凭据不是 MCP 调用方凭据。命名 OpenAI HTTP Connector 使用静态 Core bearer header，不支持将 OAuth-only Core 作为这一接入路径。
 
 ## 实例身份与 Bridge 模式
 
 持久 Core 使用 `instance_id`；入口通过 Provider、目标 Core 和（在支持时）`connector_id` 选择。Bridge owner 拥有独立状态与 `bridge_id`。ID 是稳定标识，不是凭据，也不能证明授权。原生标识由 1–32 个 ASCII 小写字母、数字及内部连字符组成，首尾必须为字母或数字。新部署使用独立命名身份；不得占用 `default` 或已有实例资源。
+
+<div class="sf-table-scroll" role="region" aria-label="Bridge 模式 / 含义" tabindex="0">
 
 | Bridge 模式 | 含义 |
 | --- | --- |
@@ -31,13 +38,18 @@ ServerFS 通过 MCP 为客户端提供对显式配置的本地目录（Workdir�
 | `owned` | 部署拥有专属 Bridge；macOS/Windows 的 owner ID 与 Core ID 相同，Linux 使用独立 Bridge ID。 |
 | `shared` | Core 引用同一宿主机上独立管理的 Bridge，只有 owner 管理 grant 与生命周期。 |
 
+</div>
+
 每个签名接入均需针对 Core 身份和允许的 Workdir/方法范围显式授权。同一 UID、SID、socket 或目录不构成授权。撤销或过期的 grant、重放、未授权任务及结果访问必须失败关闭。独立 Bridge owner 不得占用重叠可写根目录；同用户组件隔离并不是互不信任用户之间的安全沙箱。
 
 ## 部署拓扑
 
-[![四种概念拓扑：多条入口、共享 Bridge、独立 Core/Bridge 及纯文件。](/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg)](/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg)
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg"><img src="/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg" alt="四种概念拓扑：多条入口、共享 Bridge、独立 Core/Bridge 及纯文件。" /></a>
+  <figcaption>概念拓扑；实际配置由授权范围和平台支持决定。</figcaption>
+</figure>
 
-*概念拓扑；实际配置由授权范围和平台支持决定。*
+<div class="sf-table-scroll" role="region" aria-label="拓扑 / 适用场景" tabindex="0">
 
 | 拓扑 | 适用场景 |
 | --- | --- |
@@ -46,17 +58,23 @@ ServerFS 通过 MCP 为客户端提供对显式配置的本地目录（Workdir�
 | C — 多套独立 Core/Bridge | 独立任务状态、运行时和生命周期；使用互不重叠的可写根目录。 |
 | D — 一个或多个纯文件 Core | 无需 Agent Bridge、Agent runtime 或 Provider 凭据。 |
 
+</div>
+
 :::note[实际支持范围]
 拓扑是产品模型。具体 provision 路径、限制及验收证据以平台指南为准；不能推断所有功能的任意组合都已支持。
 :::
 
 ## 平台实现
 
+<div class="sf-table-scroll" role="region" aria-label="平台 / Core / Connector 生命周期 / Bridge 生命周期与 IPC" tabindex="0">
+
 | 平台 | Core / Connector 生命周期 | Bridge 生命周期与 IPC |
 | --- | --- | --- |
 | Linux | 独立 Compose project；直接 HTTP 发布、内部网络或可选 OpenAI/Cloudflare 服务 | 可选宿主机用户 systemd unit、Unix socket、peer credentials 和签名 grant |
 | macOS | 签名 App 关联 SMAppService / LaunchAgents；纯文件/owned 实例 staging 时预声明同 Provider Connector ID | Owned v1 默认使用专属 Unix socket 与策略校验；Shared 与显式配置的 Owned v2 使用签名 grant |
 | Windows | 当前用户 Task Scheduler、独立组件身份与 Job 进程约束 | 独立 owner/worker 环境、Named Pipe、SID、受保护 ACL 与签名 grant |
+
+</div>
 
 当前实现限制：
 
