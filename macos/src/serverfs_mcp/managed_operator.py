@@ -9,10 +9,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import SERVER_VERSION
-
 from .instance_identity import DEFAULT_INSTANCE_ID, InstanceIdentityError, valid_id
 from .managed_activation import ActivationBusy, ActivationChanged, ActivationError, ActivationFailed
 from .managed_policy_input import PolicyInputError
@@ -129,9 +129,7 @@ def preview_result(
 
     if reason_code is None:
         outcome = (
-            "ok"
-            if state in {"applied", "pending"} or component_state == "stopped"
-            else "unknown"
+            "ok" if state in {"applied", "pending"} or component_state == "stopped" else "unknown"
         )
     elif reason_code == "BUSY":
         outcome = "blocked"
@@ -152,11 +150,7 @@ def preview_result(
         else None
     )
     owner_authorization_required = (
-        True
-        if reason_code == "OWNER_AUTH_REQUIRED"
-        else False
-        if reason_code is None
-        else None
+        True if reason_code == "OWNER_AUTH_REQUIRED" else False if reason_code is None else None
     )
     return {
         "schema_version": 1,
@@ -264,7 +258,8 @@ def support_bundle_result(
         "limitations": [
             "Bridge readiness is not asserted by this Core-scoped report",
             "Connector processes are independently managed and are not probed here",
-            "Raw log records, file contents, credentials, grants, and task prompts/results are omitted",
+            "Raw log records, file contents, credentials, grants, "
+            "and task prompts/results are omitted",
         ],
     }
 
@@ -272,7 +267,8 @@ def support_bundle_result(
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")
     parser.add_argument(
-        "operation", choices=("config-path", "preview", "support-bundle", "validate", "restart", "status")
+        "operation",
+        choices=("config-path", "preview", "support-bundle", "validate", "restart", "status"),
     )
     parser.add_argument("--instance", required=True)
     parser.add_argument("--json", action="store_true", help="JSON result (default)")

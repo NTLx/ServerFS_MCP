@@ -57,7 +57,6 @@ def invoke(backend, operation, capsys, target="fixture"):
     return code, json.loads(output.out)
 
 
-
 def test_preview_is_read_only_and_redacts_revision_values(capsys):
     backend = Backend()
     code, result = invoke(backend, "preview", capsys)
