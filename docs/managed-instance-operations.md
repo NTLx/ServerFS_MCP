@@ -1,6 +1,6 @@
 # Managed instance configuration and restart
 
-This guide documents the v0.28.0 local administrative interface for existing managed instances. It does not add a remote MCP configuration tool.
+This guide documents the v0.29.0 candidate local administrative interface for existing managed instances. It does not add a remote MCP configuration tool; the v0.29.0 commands remain unreleased until a version tag is published.
 
 Run the command on the host that owns the instance, not inside the Core container. If `serverfs` is not installed on the host PATH, invoke the platform project entry point from the repository root: `uv run --project linux serverfs ...` on Linux, `uv run --project macos serverfs ...` on macOS, or `uv run --project windows serverfs ...` on Windows.
 
@@ -15,12 +15,21 @@ serverfs instance config-path --instance blue
 Edit that file with a local editor, then apply it:
 
 ```sh
+serverfs instance preview --instance blue
 serverfs instance validate --instance blue
 serverfs instance restart --instance blue
 serverfs instance status --instance blue
 ```
 
-`validate` is an optional read-only preflight. `restart` always performs its own validation; running `validate` first is not required.
+`preview` is a read-only impact summary. It reports configured/effective revision agreement, whether a restart is required, and the Linux Core container action when known. It does not persist a second policy snapshot, so it cannot provide a field-level before/after diff; it also does not check active task/lease conflicts or independent Connector health. `validate` is a deeper read-only preflight. `restart` always performs its own validation; running `validate` first is not required.
+
+For troubleshooting, emit a redacted Core-scoped report:
+
+```sh
+serverfs instance support-bundle --instance blue
+```
+
+The command writes JSON to stdout and performs no file write or upload. Redirect it only to an access-restricted local file. The report includes Core state and the configuration preview; it intentionally omits raw logs, private paths, credentials, grants, file contents and task data. Bridge readiness and independently managed Connector health are explicitly marked `not_checked` and must be investigated with their own platform-specific tools.
 
 The instance ID is the managed Core instance identifier. It is not a Connector ID or a Shared Bridge ID.
 
@@ -29,11 +38,13 @@ The instance ID is the managed Core instance identifier. It is not a Connector I
 | Command | Behavior |
 | --- | --- |
 | `config-path` | Prints the private administrator configuration path used by the instance. |
+| `preview` | Reports revision agreement, restart impact and the Linux container action when known; never applies configuration. |
+| `support-bundle` | Emits a redacted JSON Core report to stdout; raw logs and independent Connector health are omitted. |
 | `validate` | Parses and validates the current candidate configuration and its local security/deployment constraints without stopping services. |
 | `restart` | Validates, compares configured and effective state, coordinates the required native components, applies derived policy, then verifies readiness. |
 | `status` | Reports configured/effective state and whether unapplied changes remain. |
 
-`config-path` returns one path on stdout. `validate`, `restart`, and `status` return one JSON object on stdout (`--json` is accepted explicitly; JSON is the default); diagnostics go to stderr. These host-local administrative commands are separate from MCP stdio serving.
+`config-path` returns one path on stdout. `preview`, `support-bundle`, `validate`, `restart`, and `status` return one JSON object on stdout (`--json` is accepted explicitly; JSON is the default); diagnostics go to stderr. These host-local administrative commands are separate from MCP stdio serving.
 
 A normal successful apply returns exit code `0`. Exit code `5` with reason code `CONFIG_CHANGED` means the administrator configuration changed again while the operation was in progress; inspect `status`, review the latest file contents, and run `restart` again. For Core instance commands, exit code `5` with reason code `BUSY` means another activation currently holds the instance lifecycle lock; do not retry in a tight loop—wait for it to finish, then inspect `status` and retry only if the configuration is still pending. Other non-zero results mean the operation was refused or failed; do not treat them as successful application.
 
