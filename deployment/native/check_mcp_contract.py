@@ -7,7 +7,6 @@ import asyncio
 import hashlib
 import itertools
 import json
-import re
 import runpy
 import subprocess
 import sys
@@ -255,83 +254,28 @@ def check_onboarding_templates(repository: Path) -> None:
         "Agent Workspace": (False, False, "workspace-write"),
     }
     docs = repository / "site/src/content/docs"
+    fence = chr(96) * 3
     with tempfile.TemporaryDirectory(prefix="serverfs-v029-onboarding-") as scratch:
         root = Path(scratch).resolve()
         for path, suffix in (
             (docs / "docs/configuration.md", "template"),
             (docs / "zh-cn/docs/configuration.md", "模板"),
         ):
-            text = path.read_text(encoding="utf-8")
+            lines = path.read_text(encoding="utf-8").splitlines()
             for name, (read_only, repo, mode) in expected.items():
-                title = re.escape(f'{name} {suffix}')
-                pattern = r'^\x60\x60\x60toml title="' + title + r'"\n(.*?)^\x60\x60\x60
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("repository", type=Path)
-    parser.add_argument("--target", choices=TARGETS, default="v0.27.0")
-    args = parser.parse_args()
-    repository = args.repository.resolve(strict=True)
-    platform = PLATFORMS[sys.platform]
-    expected = load_expected(repository, args.target)
-    import serverfs_mcp
-
-    origin = Path(serverfs_mcp.__file__).resolve(strict=True)
-    if not origin.is_relative_to(repository / platform / "src"):
-        raise SystemExit("Core import is not from the owning platform candidate")
-    extractor = runpy.run_path(str(repository / "deployment/native/capture_v026_contract.py"))
-    actual = asyncio.run(extractor["capture"]())
-    compare_contract(actual, expected, platform)
-    if args.target == "v0.27.0":
-        asyncio.run(check_disabled_extensions())
-        validators = experience_schemas(repository)
-        asyncio.run(check_capability_discovery(validators["capabilities-resource"]))
-        check_experience_cli(validators)
-        check_onboarding_templates(repository)
-    print(
-        f"CONTRACT_PASS {platform} target={args.target} variants={len(actual['variants'])} "
-        f"tools={len(actual['definitions'])} sdk={actual['mcp_sdk_version']}"
-    )
-
-
-if __name__ == "__main__":
-    main()
-
-                snippets = re.findall(pattern, text, re.MULTILINE | re.DOTALL)
-                assert len(snippets) == 1, (path.name, name)
-                raw = re.sub(
-                    r'^path = "/absolute/existing/[^"]+"
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("repository", type=Path)
-    parser.add_argument("--target", choices=TARGETS, default="v0.27.0")
-    args = parser.parse_args()
-    repository = args.repository.resolve(strict=True)
-    platform = PLATFORMS[sys.platform]
-    expected = load_expected(repository, args.target)
-    import serverfs_mcp
-
-    origin = Path(serverfs_mcp.__file__).resolve(strict=True)
-    if not origin.is_relative_to(repository / platform / "src"):
-        raise SystemExit("Core import is not from the owning platform candidate")
-    extractor = runpy.run_path(str(repository / "deployment/native/capture_v026_contract.py"))
-    actual = asyncio.run(extractor["capture"]())
-    compare_contract(actual, expected, platform)
-    if args.target == "v0.27.0":
-        asyncio.run(check_disabled_extensions())
-        validators = experience_schemas(repository)
-        asyncio.run(check_capability_discovery(validators["capabilities-resource"]))
-        check_experience_cli(validators)
-    print(
-        f"CONTRACT_PASS {platform} target={args.target} variants={len(actual['variants'])} "
-        f"tools={len(actual['definitions'])} sdk={actual['mcp_sdk_version']}"
-    )
-
-
-if __name__ == "__main__":
-    main()
-,
-                    lambda _: "path = " + json.dumps(str(root), ensure_ascii=False),
-                    snippets[0],
-                    flags=re.MULTILINE,
-                ).encode("utf-8")
+                opening = f'{fence}toml title="{name} {suffix}"'
+                assert lines.count(opening) == 1, (path.name, name)
+                start = lines.index(opening) + 1
+                end = lines.index(fence, start)
+                snippet = lines[start:end]
+                replaced = [
+                    "path = " + json.dumps(str(root), ensure_ascii=False)
+                    if line.startswith('path = "/absolute/existing/')
+                    else line
+                    for line in snippet
+                ]
+                assert sum(line.startswith("path = ") for line in replaced) == 1
+                raw = "\n".join(replaced).encode("utf-8")
                 workdirs, settings = parse_managed_config(raw)
                 assert len(workdirs) == 1
                 wd = workdirs[0]
@@ -374,6 +318,7 @@ def main() -> None:
         validators = experience_schemas(repository)
         asyncio.run(check_capability_discovery(validators["capabilities-resource"]))
         check_experience_cli(validators)
+        check_onboarding_templates(repository)
     print(
         f"CONTRACT_PASS {platform} target={args.target} variants={len(actual['variants'])} "
         f"tools={len(actual['definitions'])} sdk={actual['mcp_sdk_version']}"
