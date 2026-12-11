@@ -876,9 +876,7 @@ def _installed_owner_update(
 
     expected = capture()
     with (
-        nullcontext()
-        if observation_only
-        else _hold_existing_leases(bridge_home, expected.previous)
+        nullcontext() if observation_only else _hold_existing_leases(bridge_home, expected.previous)
     ):
         if capture(leases_held=not observation_only) != expected:
             raise ValueError("owner update preflight changed")

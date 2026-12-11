@@ -172,6 +172,7 @@ def _inspect_staged_attachment(
 ) -> dict:
     """Read-only first-admission proof from the selected installed Bridge."""
     from contextlib import nullcontext
+
     from .linux_managed_owner_update import _hold_existing_leases, _service_action
     from .managed_owner_state import require_blocked_owner
     from .managed_reconciliation import capture_scope
