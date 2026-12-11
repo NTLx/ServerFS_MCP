@@ -21,9 +21,33 @@ class Page(HTMLParser):
         self.lang = ""
         self.h1_count = 0
         self.icon_count = 0
+        self.presentation: Counter[str] = Counter()
+        self.presentation_errors: list[str] = []
+        self.pre_depth = 0
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        classes = set((values.get("class") or "").split())
+        if tag == "pre":
+            self.pre_depth += 1
+        if tag == "table":
+            self.presentation["tables"] += 1
+        if "sf-table-scroll" in classes:
+            self.presentation["table_regions"] += 1
+            if values.get("role") != "region" or values.get("tabindex") != "0" or not values.get("aria-label", "").strip():
+                self.presentation_errors.append("invalid_table_region")
+        if "sf-plate" in classes:
+            self.presentation["figures"] += 1
+            if tag != "figure":
+                self.presentation_errors.append("invalid_figure_element")
+        if tag == "figcaption":
+            self.presentation["figcaptions"] += 1
+        if tag == "img" and "/figures/docs/" in (values.get("src") or ""):
+            self.presentation["plate_images"] += 1
+            if not (values.get("alt") or "").strip():
+                self.presentation_errors.append("missing_plate_alt")
+        if "starlight-aside" in classes:
+            self.presentation["admonitions"] += 1
         if tag == "html":
             self.lang = values.get("lang", "")
         if tag == "h1":
@@ -44,6 +68,15 @@ class Page(HTMLParser):
             self.references.append(("script" if tag == "script" else "asset", values["src"]))
 
 
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.pre_depth = max(0, self.pre_depth - 1)
+
+    def handle_data(self, data):
+        if not self.pre_depth and any(marker in data for marker in (":::note[", ":::caution[", ":::danger[")):
+            self.presentation_errors.append("unrendered_admonition")
+
+
 def audit(dist: Path) -> dict:
     dist = dist.resolve(strict=True)
     pages = {}
@@ -55,7 +88,20 @@ def audit(dist: Path) -> dict:
         pages[path.relative_to(dist).as_posix()] = parser
     counts: Counter[str] = Counter()
     failures = []
+    document_counts: Counter[str] = Counter()
     for name, page in pages.items():
+        if name.startswith(("docs/", "zh-cn/docs/")):
+            document_counts["pages"] += 1
+            document_counts.update(page.presentation)
+            expected_lang = "zh" if name.startswith("zh-cn/") else "en"
+            if not page.lang.lower().startswith(expected_lang):
+                failures.append({"page": name, "class": "document_locale_mismatch"})
+            for issue in page.presentation_errors:
+                failures.append({"page": name, "class": issue})
+            if page.presentation["tables"] != page.presentation["table_regions"]:
+                failures.append({"page": name, "class": "table_region_count_mismatch"})
+            if not (page.presentation["figures"] == page.presentation["plate_images"] == page.presentation["figcaptions"]):
+                failures.append({"page": name, "class": "plate_structure_count_mismatch"})
         if page.h1_count != 1:
             failures.append({"page": name, "class": "invalid_h1_count"})
         if not page.icon_count:
@@ -112,6 +158,7 @@ def audit(dist: Path) -> dict:
         "english_pages": sum(not x.startswith("zh-cn/") for x in pages),
         "chinese_pages": sum(x.startswith("zh-cn/") for x in pages),
         "counts": dict(counts),
+        "document_presentation": dict(document_counts),
         "failure_counts": dict(Counter(row["class"] for row in failures)),
         "failed_pages": sorted({row["page"] for row in failures}),
         "status": "PASS" if pages and not failures else "FAIL",
