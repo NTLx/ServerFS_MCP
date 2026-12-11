@@ -411,7 +411,7 @@ def _bridge_mode(backend) -> str:
 
 
 def _native_observations(raw) -> dict:
-    """Allowlist only local process/admission evidence; never serialize native records."""
+    """Allowlist local process, admission, and signed Bridge RPC evidence only."""
     states = {
         "not_checked",
         "not_verified",
@@ -426,6 +426,7 @@ def _native_observations(raw) -> dict:
         "source": "none",
         "bridge_process": "not_checked",
         "bridge_admission": "not_checked",
+        "bridge_rpc": "not_checked",
         "connector_inventory": "not_checked",
         "connectors": [],
     }
@@ -441,6 +442,9 @@ def _native_observations(raw) -> dict:
     phase = raw.get("bridge_admission")
     if phase in ("blocked", "authorized", "applied", "failed", "not_verified"):
         result["bridge_admission"] = phase
+    rpc = raw.get("bridge_rpc")
+    if rpc in ("not_checked", "not_applicable", "not_verified", "unavailable", "ready"):
+        result["bridge_rpc"] = rpc
     inventory = raw.get("connector_inventory")
     if inventory not in ("known", "not_supported", "not_verified", "truncated"):
         return result
@@ -461,7 +465,6 @@ def _native_observations(raw) -> dict:
     result["connector_inventory"] = "truncated" if len(rows) > 16 else inventory
     return result
 
-
 def _observe_native(backend) -> dict:
     try:
         return _native_observations(backend.support_observations())
@@ -478,6 +481,8 @@ def support_bundle_result(
     native_observations: dict | None = None,
 ) -> dict:
     """Create a shareable report without raw logs, paths, credentials, or task data."""
+    native = _native_observations(native_observations)
+    bridge_availability = "disabled" if bridge_mode == "disabled" else native["bridge_rpc"]
     return {
         "schema_version": 1,
         "server_version": SERVER_VERSION,
@@ -494,14 +499,14 @@ def support_bundle_result(
         },
         "bridge": {
             "mode": bridge_mode,
-            "availability": "disabled" if bridge_mode == "disabled" else "not_checked",
+            "availability": bridge_availability,
         },
         "connectors": {
             "ownership": "independent",
             "availability": "not_checked",
         },
         "configuration_preview": preview,
-        "native_observations": _native_observations(native_observations),
+        "native_observations": native,
         "logs": {
             "status": "omitted",
             "reason": (
@@ -510,13 +515,14 @@ def support_bundle_result(
             ),
         },
         "limitations": [
-            "Local process or admission evidence does not establish Bridge RPC readiness",
+            (
+                "A successful signed Bridge ping verifies local RPC for the probed authorized "
+                "workdir(s); it does not establish provider/runtime readiness or public ingress."
+            ),
             "Connector process observations do not establish public ingress readiness",
-            "Raw log records, file contents, credentials, grants, "
-            "and task prompts/results are omitted",
+            "Raw log records, file contents, credentials, grants, and task prompts/results are omitted",
         ],
     }
-
 
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")

@@ -141,6 +141,7 @@ def test_support_bundle_result_does_not_claim_unobserved_bridge_or_connector_hea
 
     assert result["bridge"]["availability"] == "not_checked"
     assert result["connectors"]["availability"] == "not_checked"
+    assert result["bridge"]["availability"] == "ready"
     assert result["core"]["component_state"] == "unknown"
 
 
@@ -381,6 +382,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
         "source": "linux_managed",
         "bridge_process": "owner_alive",
         "bridge_admission": "applied",
+        "bridge_rpc": "ready",
         "connector_inventory": "known",
         "connectors": [
             {"provider": "cloudflare", "state": "running", "private_path": "/private/secret"},
@@ -394,6 +396,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
         "source": "linux_managed",
         "bridge_process": "owner_alive",
         "bridge_admission": "applied",
+        "bridge_rpc": "ready",
         "connector_inventory": "known",
         "connectors": [
             {"provider": "cloudflare", "state": "running"},
