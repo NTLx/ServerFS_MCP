@@ -87,12 +87,142 @@ def _error(exc: Exception) -> tuple[int, str]:
     return 4, "NOT_VERIFIED"
 
 
+
+def _unavailable_capability_diff(reason: str = "NOT_CHECKED") -> dict:
+    if reason not in {"NOT_CHECKED", "CORE_NOT_READY", "RESOURCE_UNAVAILABLE", "CONFIG_CHANGED"}:
+        reason = "NOT_CHECKED"
+    return {
+        "status": "not_checked",
+        "source": "none",
+        "direction": "effective_to_configured",
+        "reason_code": reason,
+        "added_workdirs": [],
+        "removed_workdirs": [],
+        "changes": [],
+        "change_count": 0,
+        "truncated": False,
+    }
+
+
+def _configured_capabilities(candidate) -> dict:
+    bridge = bool(candidate.settings.bridge_required)
+    workdirs = []
+    for workdir in candidate.workdirs:
+        workdirs.append(
+            {
+                "alias": workdir.alias,
+                "access": workdir.access,
+                "binary_transfer": bool(workdir.policy.binary_transfer_enabled),
+                "repo_ops": bool(bridge and workdir.policy.repo_ops_enabled),
+                "agent": {
+                    "enabled": bool(bridge and workdir.agent_mode != "disabled"),
+                    "mode": workdir.agent_mode,
+                    "runtimes": sorted(workdir.agent_runtimes),
+                },
+            }
+        )
+    workdirs.sort(key=lambda item: item["alias"])
+    agent = any(item["agent"]["enabled"] for item in workdirs)
+    repo_ops = any(item["repo_ops"] for item in workdirs)
+    return {
+        "components": {"agent_bridge": {"configured": bridge}},
+        "capabilities": {
+            "filesystem": {
+                "read": bool(workdirs),
+                "write": any(item["access"] == "read-write" for item in workdirs),
+                "binary_transfer": any(item["binary_transfer"] for item in workdirs),
+            },
+            "agent_delegation": {"configured": agent},
+            "repo_ops": {"configured": repo_ops},
+        },
+        "workdirs": workdirs,
+    }
+
+
+def capability_diff_result(candidate, effective: dict) -> dict:
+    """Compare live effective MCP capabilities with the current parsed candidate.
+
+    The before side is read from the running Core's authenticated, redacted
+    capabilities resource. The after side reuses the native parser's candidate.
+    No paths, descriptions, credentials, raw TOML, or revision digests leave
+    the host. The caller must re-capture the candidate after the HTTP read.
+    """
+    configured = _configured_capabilities(candidate)
+    before_workdirs = {item["alias"]: item for item in effective["workdirs"]}
+    after_workdirs = {item["alias"]: item for item in configured["workdirs"]}
+    added = sorted(after_workdirs.keys() - before_workdirs.keys())
+    removed = sorted(before_workdirs.keys() - after_workdirs.keys())
+    changes = []
+
+    def add(scope, field, before, after, alias=None):
+        if before == after:
+            return
+        item = {"scope": scope, "field": field, "before": before, "after": after}
+        if alias is not None:
+            item["alias"] = alias
+        changes.append(item)
+
+    fields = (
+        ("access", lambda item: item["access"]),
+        ("binary_transfer", lambda item: item["binary_transfer"]),
+        ("repo_ops", lambda item: item["repo_ops"]),
+        ("agent.enabled", lambda item: item["agent"]["enabled"]),
+        ("agent.mode", lambda item: item["agent"]["mode"]),
+        ("agent.runtimes", lambda item: item["agent"]["runtimes"]),
+    )
+    for alias in sorted(before_workdirs.keys() | after_workdirs.keys()):
+        before = before_workdirs.get(alias)
+        after = after_workdirs.get(alias)
+        for field, value_of in fields:
+            add(
+                "workdir",
+                field,
+                value_of(before) if before is not None else None,
+                value_of(after) if after is not None else None,
+                alias,
+            )
+
+    add(
+        "capability",
+        "components.agent_bridge.configured",
+        effective["components"]["agent_bridge"]["configured"],
+        configured["components"]["agent_bridge"]["configured"],
+    )
+    for section, names in (
+        ("filesystem", ("read", "write", "binary_transfer")),
+        ("agent_delegation", ("configured",)),
+        ("repo_ops", ("configured",)),
+    ):
+        for field in names:
+            add(
+                "capability",
+                f"capabilities.{section}.{field}",
+                effective["capabilities"][section][field],
+                configured["capabilities"][section][field],
+            )
+
+    total = len(added) + len(removed) + len(changes)
+    return {
+        "status": "available",
+        "source": "authenticated_local_mcp_resource",
+        "direction": "effective_to_configured",
+        "reason_code": None,
+        "added_workdirs": added[:16],
+        "removed_workdirs": removed[:16],
+        "changes": changes[:128],
+        "change_count": total,
+        "truncated": total > 128,
+    }
+
+
+
 def preview_result(
     target: str,
     observation: dict,
     *,
     container_action: str,
     reason_code: str | None = None,
+    capability_diff: dict | None = None,
 ) -> dict:
     """Build a redacted, conservative configuration-impact preview."""
     try:
@@ -183,6 +313,31 @@ def preview_result(
         else None
     )
     owner_authorization_required = True if reason_code == "OWNER_AUTH_REQUIRED" else None
+    capability_diff = capability_diff or _unavailable_capability_diff()
+    bridge_changed = any(
+        (item["scope"] == "workdir" and item["field"] in {
+            "repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"
+        })
+        or (item["scope"] == "capability" and item["field"] in {
+            "components.agent_bridge.configured",
+            "capabilities.agent_delegation.configured",
+            "capabilities.repo_ops.configured",
+        })
+        for item in capability_diff.get("changes", [])
+    )
+    affected_components = ["core"] if restart_required is True else []
+    if restart_required is True and bridge_changed:
+        affected_components.append("bridge")
+    limitations = [
+        "active task and writer-lease conflicts are not checked by this preview",
+        "Connector lifecycle is independent; this preview reports only "
+        "the selected Core and directly attached Bridge impact",
+    ]
+    if capability_diff["status"] != "available":
+        limitations.insert(
+            0,
+            "field-level before/after capability diff was not verified from the live Core",
+        )
     return {
         "schema_version": 1,
         "target_kind": "core",
@@ -195,20 +350,14 @@ def preview_result(
         "change_detected": change_detected,
         "restart_required": restart_required,
         "impact_known": restart_required is not None,
-        "affected_components": ["core"] if restart_required is True else [],
+        "affected_components": affected_components,
         "container_action": container_action,
         "container_recreation_required": recreation,
         "owner_authorization_required": owner_authorization_required,
         "active_task_conflicts": "not_checked",
-        "before_after_capability_diff": "unavailable_without_persisted_effective_policy_snapshot",
+        "before_after_capability_diff": capability_diff,
         "reason_code": reason_code,
-        "limitations": [
-            "field-level before/after policy diff is unavailable without a "
-            "persisted effective-policy snapshot",
-            "active task and writer-lease conflicts are not checked by this preview",
-            "Connector lifecycle is independent; this preview reports only "
-            "the selected Core impact",
-        ],
+        "limitations": limitations,
     }
 
 

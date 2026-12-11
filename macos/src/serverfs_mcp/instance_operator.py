@@ -8,7 +8,13 @@ from .darwin_instances import instance_service_home
 from .darwin_managed_lifecycle import activate_managed_core
 from .darwin_owned_v2_bootstrap import _read_private_json
 from .instance_identity import InstanceIdentity
-from .managed_operator import OperatorRefusal, _error, preview_result, run_operator
+from .managed_operator import (
+    OperatorRefusal,
+    _error,
+    capability_diff_result,
+    preview_result,
+    run_operator,
+)
 from .managed_policy_input import file_core_revision
 
 
@@ -113,11 +119,54 @@ class NativeOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
+    def _capability_diff(self):
+        try:
+            from .managed_http_probe import read_effective_capabilities
+
+            if self.identity.bridge_mode == "shared":
+                from .darwin_managed_shared_core import capture_managed_shared_core
+
+                captured = capture_managed_shared_core(
+                    self.identity, self.document, self.root
+                )
+                candidate = captured.candidate
+                token = captured.auth.get("SERVERFS_HTTP_API_KEY")
+                port = self.document["core"]["port"]
+
+                def recapture():
+                    return capture_managed_shared_core(
+                        self.identity, self.document, self.root
+                    ).candidate
+
+            else:
+                candidate_factory = (
+                    runtime._managed_owned_candidate
+                    if self.identity.bridge_mode == "owned"
+                    else runtime._managed_file_candidate
+                )
+                candidate = candidate_factory(self.identity, self.document, self.root)
+                _, port, _, environment, _ = runtime._core_launch_details(
+                    self.identity, self.document, self.root
+                )
+                token = environment.get("SERVERFS_HTTP_API_KEY")
+
+                def recapture():
+                    return candidate_factory(self.identity, self.document, self.root)
+
+            effective = read_effective_capabilities(port, token)
+            if effective is None or recapture() != candidate:
+                return None
+            return capability_diff_result(candidate, effective)
+        except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
+            return None
+
     def preview(self):
         observed = {}
+        capability_diff = None
         reason = None
         try:
             observed = self.validate()
+            capability_diff = self._capability_diff()
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
@@ -129,6 +178,7 @@ class NativeOperator:
             observed,
             container_action="not_applicable",
             reason_code=reason,
+            capability_diff=capability_diff,
         )
 
     def restart(self):

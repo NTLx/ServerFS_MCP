@@ -84,7 +84,10 @@
     "affected_components": {
       "type": "array",
       "items": {
-        "const": "core"
+        "enum": [
+          "core",
+          "bridge"
+        ]
       },
       "uniqueItems": true
     },
@@ -117,7 +120,132 @@
       ]
     },
     "before_after_capability_diff": {
-      "const": "unavailable_without_persisted_effective_policy_snapshot"
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "source",
+        "direction",
+        "reason_code",
+        "added_workdirs",
+        "removed_workdirs",
+        "changes",
+        "change_count",
+        "truncated"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "not_checked"
+          ]
+        },
+        "source": {
+          "enum": [
+            "none",
+            "authenticated_local_mcp_resource"
+          ]
+        },
+        "direction": {
+          "const": "effective_to_configured"
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "NOT_CHECKED",
+            "CORE_NOT_READY",
+            "RESOURCE_UNAVAILABLE",
+            "CONFIG_CHANGED",
+            null
+          ]
+        },
+        "added_workdirs": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "removed_workdirs": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scope",
+              "field",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "scope": {
+                "enum": [
+                  "workdir",
+                  "capability"
+                ]
+              },
+              "alias": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "after": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        },
+        "change_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
     },
     "reason_code": {
       "type": [

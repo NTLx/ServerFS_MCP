@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from urllib.parse import urlsplit
 
 import httpx2
 import pytest
@@ -80,6 +81,13 @@ def test_real_sdk_probe_can_list_but_cannot_dispatch_mutations(tmp_path):
                 result = await client.call_tool("list_workdirs", {})
                 assert not result.is_error
                 assert result.structured_content["workdirs"][0]["access"] == "read-write"
+                if probe:
+                    with pytest.raises(MCPError, match="outside Shared readiness scope"):
+                        await client.read_resource("serverfs://capabilities")
+                else:
+                    capability = await client.read_resource("serverfs://capabilities")
+                    assert len(capability.contents) == 1
+                    assert capability.contents[0].mime_type == "application/json"
                 args = {"workdir": "fixture", "path": "new.txt", "content": "fixture"}
                 if probe:
                     with pytest.raises(MCPError, match="outside Shared readiness scope"):
@@ -100,6 +108,26 @@ def test_real_sdk_probe_can_list_but_cannot_dispatch_mutations(tmp_path):
     with _serve(app) as (url, _):
         asyncio.run(exercise(url, True))
         asyncio.run(exercise(url, False))
+        from serverfs_mcp.managed_http_probe import read_effective_capabilities
+
+        effective = read_effective_capabilities(urlsplit(url).port, KEY)
+        assert effective == {
+            "components": {"agent_bridge": {"configured": False}},
+            "capabilities": {
+                "filesystem": {"read": True, "write": True, "binary_transfer": False},
+                "agent_delegation": {"configured": False},
+                "repo_ops": {"configured": False},
+            },
+            "workdirs": [
+                {
+                    "alias": "fixture",
+                    "access": "read-write",
+                    "binary_transfer": False,
+                    "repo_ops": False,
+                    "agent": {"enabled": False, "mode": "disabled", "runtimes": []},
+                }
+            ],
+        }
 
 
 def test_agent_enabled_readiness_respects_probe_rpc_scope(tmp_path):

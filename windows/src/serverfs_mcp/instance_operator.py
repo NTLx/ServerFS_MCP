@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .managed_operator import OperatorRefusal, _error, preview_result, run_operator
+from .managed_operator import (
+    OperatorRefusal,
+    _error,
+    capability_diff_result,
+    preview_result,
+    run_operator,
+)
 from .managed_policy_input import file_core_revision, owned_core_revision
 from .windows_v25 import storage
 from .windows_v25.cli import _assert_instance_isolation
@@ -100,11 +106,35 @@ class NativeOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
+    def _capability_diff(self):
+        try:
+            from serverfs_mcp.managed_http_probe import read_effective_capabilities
+
+            owned = self.manifest.settings.get("policy_mode") in {
+                "managed-owned",
+                "managed-shared",
+            }
+            candidate = _managed_core_candidate(self.manifest, owned_binding=owned)
+            _, auth = _core_configuration(self.manifest, candidate=candidate)
+            effective = read_effective_capabilities(
+                self.manifest.settings["port"], auth.get("SERVERFS_HTTP_API_KEY")
+            )
+            if (
+                effective is None
+                or _managed_core_candidate(self.manifest, owned_binding=owned) != candidate
+            ):
+                return None
+            return capability_diff_result(candidate, effective)
+        except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
+            return None
+
     def preview(self):
         observed = {}
+        capability_diff = None
         reason = None
         try:
             observed = self.validate()
+            capability_diff = self._capability_diff()
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
@@ -116,6 +146,7 @@ class NativeOperator:
             observed,
             container_action="not_applicable",
             reason_code=reason,
+            capability_diff=capability_diff,
         )
 
     def restart(self):

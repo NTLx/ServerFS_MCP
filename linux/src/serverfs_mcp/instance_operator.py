@@ -47,7 +47,13 @@ from .managed_activation import (
     require_shared_topology,
 )
 from .managed_http_probe import verify_file_core
-from .managed_operator import OperatorRefusal, _error, preview_result, run_operator
+from .managed_operator import (
+    OperatorRefusal,
+    _error,
+    capability_diff_result,
+    preview_result,
+    run_operator,
+)
 from .managed_policy_input import _directory, _stamp, capture_candidate
 from .native_config import NativeConfigError
 
@@ -934,12 +940,16 @@ class LinuxOperator:
         )
         return candidate
 
-    def _plan(self, previous):
+    def _plan_with_candidate(self, previous):
         try:
             candidate = self._capture()
-            return self._plan_candidate(candidate, previous, self._attachment(candidate))
+            plan = self._plan_candidate(candidate, previous, self._attachment(candidate))
+            return candidate, plan
         except MountPlanError:
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
+
+    def _plan(self, previous):
+        return self._plan_with_candidate(previous)[1]
 
     def _compose_document(self, plan):
         mounts = plan.compose_mounts()
@@ -1312,8 +1322,23 @@ class LinuxOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
+    def _capability_diff(self, candidate):
+        try:
+            from .managed_http_probe import read_effective_capabilities
+
+            effective = read_effective_capabilities(
+                self.port, self.deployment["SERVERFS_HTTP_API_KEY"]
+            )
+            if effective is None or self._capture() != candidate:
+                return None
+            return capability_diff_result(candidate, effective)
+        except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
+            return None
+
     def preview(self):
         observed = {}
+        candidate = None
+        capability_diff = None
         container_action = "unknown"
         reason = None
         try:
@@ -1325,7 +1350,7 @@ class LinuxOperator:
                 self._network_check()
                 record = self._container()
                 previous = self._previous(record)
-                plan = self._plan(previous)
+                candidate, plan = self._plan_with_candidate(previous)
                 self._validate_compose(plan)
                 observed = self.status()
                 if observed.get("configured_revision") != plan.revision:
@@ -1341,6 +1366,7 @@ class LinuxOperator:
                     container_action = "restart"
                 else:
                     container_action = "none"
+                capability_diff = self._capability_diff(candidate)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
@@ -1352,6 +1378,7 @@ class LinuxOperator:
             observed,
             container_action=container_action,
             reason_code=reason,
+            capability_diff=capability_diff,
         )
 
     def restart(self):

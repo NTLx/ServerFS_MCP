@@ -8,6 +8,7 @@ import pytest
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
 from serverfs_mcp.managed_operator import (
     OperatorRefusal,
+    capability_diff_result,
     preview_result,
     run_operator,
     support_bundle_result,
@@ -268,3 +269,97 @@ def test_preview_never_invents_effective_state_or_task_conflicts():
     assert result["outcome"] == "refused"
     assert result["reason_code"] == "INVALID_CONFIG"
     assert result["restart_required"] is None
+
+def test_capability_diff_uses_live_effective_projection_and_marks_bridge_impact():
+    from types import SimpleNamespace
+
+    candidate = SimpleNamespace(
+        settings=SimpleNamespace(bridge_required=True),
+        workdirs=(
+            SimpleNamespace(
+                alias="repo",
+                access="read-write",
+                read_only=False,
+                policy=SimpleNamespace(binary_transfer_enabled=True, repo_ops_enabled=True),
+                agent_mode="workspace-write",
+                agent_runtimes=frozenset({"codex"}),
+            ),
+            SimpleNamespace(
+                alias="docs",
+                access="read-only",
+                read_only=True,
+                policy=SimpleNamespace(binary_transfer_enabled=False, repo_ops_enabled=False),
+                agent_mode="disabled",
+                agent_runtimes=frozenset(),
+            ),
+        ),
+    )
+    effective = {
+        "components": {"agent_bridge": {"configured": True}},
+        "capabilities": {
+            "filesystem": {"read": True, "write": False, "binary_transfer": False},
+            "agent_delegation": {"configured": False},
+            "repo_ops": {"configured": False},
+        },
+        "workdirs": [
+            {
+                "alias": "repo",
+                "access": "read-only",
+                "binary_transfer": False,
+                "repo_ops": False,
+                "agent": {"enabled": False, "mode": "disabled", "runtimes": []},
+            },
+            {
+                "alias": "legacy",
+                "access": "read-only",
+                "binary_transfer": False,
+                "repo_ops": False,
+                "agent": {"enabled": False, "mode": "disabled", "runtimes": []},
+            },
+        ],
+    }
+
+    diff = capability_diff_result(candidate, effective)
+    assert diff["status"] == "available"
+    assert diff["source"] == "authenticated_local_mcp_resource"
+    assert diff["direction"] == "effective_to_configured"
+    assert diff["added_workdirs"] == ["docs"]
+    assert diff["removed_workdirs"] == ["legacy"]
+    assert any(
+        item["alias"] == "repo" and item["field"] == "agent.mode"
+        for item in diff["changes"]
+    )
+    assert any(
+        item["field"] == "capabilities.filesystem.write"
+        and item["before"] is False
+        and item["after"] is True
+        for item in diff["changes"]
+    )
+    preview = preview_result(
+        "fixture",
+        {
+            "configuration_state": "pending",
+            "component_state": "ready",
+            "configured_revision": "b" * 64,
+            "effective_revision": "a" * 64,
+        },
+        container_action="restart",
+        capability_diff=diff,
+    )
+    assert preview["affected_components"] == ["core", "bridge"]
+    assert preview["before_after_capability_diff"] == diff
+    assert "read-write" in json.dumps(diff)
+    assert "/private" not in json.dumps(diff)
+
+
+def test_preview_defaults_to_unknown_capability_diff_without_live_evidence():
+    result = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    assert result["before_after_capability_diff"]["status"] == "not_checked"
+    assert result["before_after_capability_diff"]["source"] == "none"
+    assert result["before_after_capability_diff"]["changes"] == []
+
+
