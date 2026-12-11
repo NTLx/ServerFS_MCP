@@ -7,108 +7,65 @@ const base = import.meta.env.BASE_URL;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
-    <meta name="theme-color" content="#090b10" />
+    <meta name="theme-color" content="#f3efe6" />
     <title>404 — ServerFS MCP</title>
-    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <link rel="icon" type="image/svg+xml" href={base + 'favicon.svg'} />
     <style>
-      :root { color-scheme: dark; }
+      :root {
+        color-scheme: light;
+        --paper: #f3efe6;
+        --ink: #292720;
+        --muted: #777166;
+        --wine: #78343b;
+        --line: rgba(54,45,35,.2);
+      }
       * { box-sizing: border-box; }
       body {
         display: grid;
         min-height: 100vh;
         margin: 0;
         place-items: center;
-        padding-block: 20px;
+        padding: 24px;
+        color: var(--ink);
         background:
-          radial-gradient(circle at 50% 20%, rgba(111, 129, 232, 0.14), transparent 32rem),
-          #090b10;
-        color: #eef1f7;
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        background-image:
-          linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
-        background-size: 56px 56px;
-        mask-image: radial-gradient(circle at center, black, transparent 72%);
-        pointer-events: none;
+          radial-gradient(ellipse at 18% 12%, rgba(255,255,255,.75), transparent 34rem),
+          repeating-radial-gradient(ellipse at 78% 30%, transparent 0 44px, rgba(120,52,59,.06) 45px 46px, transparent 47px 76px),
+          var(--paper);
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
       }
       main {
         position: relative;
-        width: min(calc(100% - 40px), 720px);
-        padding: clamp(24px, 8vw, 64px);
-        border: 1px solid rgba(255,255,255,.09);
-        border-radius: 18px;
-        background: rgba(15,18,27,.72);
-        box-shadow: 0 36px 100px rgba(0,0,0,.35);
+        width: min(100%, 720px);
+        padding: clamp(32px, 8vw, 76px);
+        border: 1px solid var(--line);
+        background: rgba(250,248,242,.88);
+        box-shadow: 0 28px 80px rgba(56,45,32,.09);
         text-align: center;
       }
-      .code {
-        margin: 0 0 22px;
-        color: #9cabff;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-        font-size: 12px;
-        letter-spacing: .16em;
-      }
-      h1 {
-        margin: 0;
-        font-size: clamp(4.5rem, 16vw, 9rem);
-        line-height: .9;
-        letter-spacing: -.08em;
-      }
-      p {
-        max-width: 480px;
-        margin: 28px auto 32px;
-        color: #8f99aa;
-        font-size: 15px;
-        line-height: 1.7;
-      }
-      a {
-        display: inline-flex;
-        min-height: 44px;
-        align-items: center;
-        padding: 0 17px;
-        border: 1px solid #c7ceff;
-        border-radius: 9px;
-        background: #d5daff;
-        color: #111521;
-        font-size: 13px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .links {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 10px;
-      }
-      .hint {
-        position: absolute;
-        right: 18px;
-        bottom: 15px;
-        color: #465064;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-        font-size: 8px;
-      }
+      .eyebrow { margin: 0 0 22px; color: var(--wine); font-size: 9px; font-weight: 800; letter-spacing: .2em; }
+      h1 { margin: 0; font-family: "Iowan Old Style", Baskerville, Georgia, serif; font-size: clamp(6rem, 18vw, 10rem); font-weight: 500; letter-spacing: -.08em; line-height: .9; }
+      p { max-width: 470px; margin: 27px auto 30px; color: var(--muted); font-size: 14px; line-height: 1.9; }
+      .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+      a { display: inline-flex; min-height: 44px; align-items: center; gap: 16px; padding: 0 16px; border: 1px solid var(--line); color: var(--ink); font-size: 11px; font-weight: 700; text-decoration: none; }
+      a.primary { border-color: var(--wine); background: var(--wine); color: #fffaf0; }
+      a:focus-visible { outline: 2px solid #385778; outline-offset: 4px; }
+      .footer { margin-top: 34px; color: #a09788; font-size: 8px; letter-spacing: .16em; }
     </style>
   </head>
   <body>
     <main>
-      <div class="code">PATH_NOT_FOUND</div>
+      <p class="eyebrow">SERVERFS MCP · PATH NOT FOUND</p>
       <h1>404</h1>
       <p>
-        This website page could not be found. Return to the project home or choose a documentation language.
-        <span lang="zh-CN">此网页不存在，请返回首页或选择文档语言。</span>
+        This page is not part of the current documentation set.
+        <span lang="zh-CN">此页面不在当前文档范围内。请返回官网首页，或直接进入对应语言的文档。</span>
       </p>
-      <nav class="links" aria-label="Documentation navigation">
-        <a href={base}>Home</a>
-        <a href={`${base}docs/`}>English docs</a>
-        <a href={`${base}zh-cn/docs/`} lang="zh-CN">简体中文文档</a>
+      <nav class="links" aria-label="Site navigation">
+        <a class="primary" href={base}>Home / 首页<span aria-hidden="true">→</span></a>
+        <a href={base + 'docs/'}>English docs</a>
+        <a href={base + 'zh-cn/docs/'} lang="zh-CN">简体中文文档</a>
       </nav>
-      <span class="hint">ServerFS MCP · 404</span>
+      <div class="footer">NTLX / SERVERFS · 404</div>
     </main>
   </body>
 </html>

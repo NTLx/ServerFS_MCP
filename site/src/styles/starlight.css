@@ -1,142 +1,144 @@
-:root {
-  --sf-bg: #080a0f;
-  --sf-panel: #0d1017;
-  --sf-line: rgba(255, 255, 255, 0.09);
-  --sf-line-strong: rgba(255, 255, 255, 0.15);
-  --sf-text: #f2f5fa;
-  --sf-muted: #8d96a8;
-  --sf-accent: #9cabff;
-  --sf-mint: #91efd2;
-  --sl-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-}
+@import '@fontsource-variable/noto-sans-sc/wght.css';
 
-:root[data-theme='dark'] {
-  --sl-color-accent-low: #1a2036;
-  --sl-color-accent: var(--sf-accent);
-  --sl-color-accent-high: #dfe4ff;
-  --sl-color-bg: var(--sf-bg);
-  --sl-color-bg-nav: rgba(8, 10, 15, 0.86);
-  --sl-color-bg-sidebar: rgba(8, 10, 15, 0.72);
+:root {
+  --sf-paper: #f3efe6;
+  --sf-paper-light: #faf8f2;
+  --sf-paper-deep: #eae3d5;
+  --sf-ink: #292720;
+  --sf-muted: #777166;
+  --sf-line: rgba(54, 45, 35, 0.17);
+  --sf-wine: #78343b;
+  --sf-blue: #385778;
+  --sl-font: "Noto Sans SC Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sl-color-accent-low: #ead8d4;
+  --sl-color-accent: var(--sf-wine);
+  --sl-color-accent-high: #4f2027;
+  --sl-color-bg: var(--sf-paper);
+  --sl-color-bg-nav: rgba(243, 239, 230, .92);
+  --sl-color-bg-sidebar: #eee8dc;
   --sl-color-hairline-light: var(--sf-line);
   --sl-color-hairline: var(--sf-line);
 }
 
 :root[data-theme='light'] {
-  --sf-line: rgba(30, 42, 65, 0.12);
-  --sl-color-accent-low: #e9ecff;
-  --sl-color-accent: #5265cf;
-  --sl-color-accent-high: #1c265f;
+  --sl-color-accent-low: #ead8d4;
+  --sl-color-accent: var(--sf-wine);
+  --sl-color-accent-high: #4f2027;
+  --sl-color-bg: var(--sf-paper);
+  --sl-color-bg-nav: rgba(243, 239, 230, .92);
+  --sl-color-bg-sidebar: #eee8dc;
+  --sl-color-hairline-light: var(--sf-line);
+  --sl-color-hairline: var(--sf-line);
+}
+
+:root[data-theme='dark'] {
+  --sf-paper: #24231f;
+  --sf-paper-light: #2d2b26;
+  --sf-paper-deep: #1c1b18;
+  --sf-ink: #eee8dc;
+  --sf-muted: #b1a99a;
+  --sf-line: rgba(239, 230, 214, .14);
+  --sf-wine: #c17c7d;
+  --sl-color-accent-low: #422e31;
+  --sl-color-accent: #d39a96;
+  --sl-color-accent-high: #f0d6cd;
+  --sl-color-bg: var(--sf-paper);
+  --sl-color-bg-nav: rgba(36, 35, 31, .9);
+  --sl-color-bg-sidebar: #201f1b;
+  --sl-color-hairline-light: var(--sf-line);
+  --sl-color-hairline: var(--sf-line);
 }
 
 body {
-  letter-spacing: -0.01em;
+  color: var(--sf-ink);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(255,255,255,.42), transparent 34rem),
+    var(--sf-paper);
+  letter-spacing: 0;
 }
 
 :root[data-theme='dark'] body {
   background:
-    radial-gradient(circle at 50% -12%, rgba(105, 122, 235, 0.10), transparent 34rem),
-    linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.012) 1px, transparent 1px),
-    var(--sl-color-bg);
-  background-size: auto, 56px 56px, 56px 56px, auto;
+    radial-gradient(ellipse at 12% 0%, rgba(255,255,255,.035), transparent 34rem),
+    var(--sf-paper);
 }
 
 header.header {
-  border-bottom-color: var(--sf-line);
-  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--sf-line);
+  backdrop-filter: blur(16px);
 }
 
 .site-title {
-  font-weight: 650;
-  letter-spacing: -0.03em;
+  color: var(--sf-ink);
+  font-weight: 750;
+  letter-spacing: .04em;
 }
 
-.site-title img {
-  border-radius: 7px;
+.site-title img { border-radius: 50%; }
+
+.sidebar-pane, .right-sidebar {
+  border-color: var(--sf-line);
+}
+
+.sidebar-content a, .right-sidebar a {
+  border-radius: 3px;
 }
 
 .sl-markdown-content {
-  line-height: 1.72;
+  color: var(--sf-ink);
+  line-height: 1.82;
 }
 
 .sl-markdown-content h1,
 .sl-markdown-content h2,
-.sl-markdown-content h3 {
-  letter-spacing: -0.035em;
+.sl-markdown-content h3,
+.sl-markdown-content h4 {
+  color: var(--sf-ink);
+  font-family: "Iowan Old Style", "Baskerville", "Palatino Linotype", Georgia, "Songti SC", serif;
+  font-weight: 550;
+  letter-spacing: -.035em;
 }
 
 .sl-markdown-content h1 {
-  letter-spacing: -0.045em;
+  padding-bottom: .35em;
+  border-bottom: 1px solid var(--sf-line);
 }
 
 .sl-markdown-content a {
-  text-decoration-color: color-mix(in srgb, var(--sl-color-accent) 55%, transparent);
-  text-underline-offset: 0.18em;
+  color: var(--sf-wine);
+  text-decoration-color: color-mix(in srgb, var(--sf-wine) 48%, transparent);
+  text-underline-offset: .18em;
 }
 
 .sl-markdown-content code:not(:where(.not-content *)) {
-  border: 1px solid color-mix(in srgb, var(--sl-color-accent) 15%, transparent);
-  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--sf-wine) 20%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--sf-wine) 5%, transparent);
 }
 
 .sl-markdown-content table {
   border: 1px solid var(--sf-line);
-  border-radius: 10px;
+  border-radius: 7px;
 }
 
 .sl-markdown-content th {
-  background: color-mix(in srgb, var(--sl-color-accent) 5%, transparent);
+  background: color-mix(in srgb, var(--sf-wine) 7%, transparent);
 }
 
 .expressive-code {
-  --ec-brdRad: 10px;
+  --ec-brdRad: 6px;
   --ec-brdWd: 1px;
 }
 
 .expressive-code .frame {
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 16px 42px rgba(42, 34, 24, .09);
 }
 
 .starlight-aside {
-  border-radius: 10px;
+  border-radius: 5px;
 }
 
-.sidebar-pane {
-  border-inline-end-color: var(--sf-line);
-}
-
-.right-sidebar {
-  border-inline-start-color: var(--sf-line);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --sl-color-accent-low: #1a2036;
-    --sl-color-accent: var(--sf-accent);
-    --sl-color-accent-high: #dfe4ff;
-    --sl-color-bg: var(--sf-bg);
-    --sl-color-bg-nav: rgba(8, 10, 15, 0.86);
-    --sl-color-bg-sidebar: rgba(8, 10, 15, 0.72);
-    --sl-color-hairline-light: var(--sf-line);
-    --sl-color-hairline: var(--sf-line);
-  }
-
-  :root:not([data-theme]) body {
-    background:
-      radial-gradient(circle at 50% -12%, rgba(105, 122, 235, 0.10), transparent 34rem),
-      linear-gradient(rgba(255, 255, 255, 0.012) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.012) 1px, transparent 1px),
-      var(--sl-color-bg);
-    background-size: auto, 56px 56px, 56px 56px, auto;
-  }
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    --sf-line: rgba(30, 42, 65, 0.12);
-    --sl-color-accent-low: #e9ecff;
-    --sl-color-accent: #5265cf;
-    --sl-color-accent-high: #1c265f;
-  }
+:root[data-theme='dark'] .expressive-code .frame {
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .18);
 }

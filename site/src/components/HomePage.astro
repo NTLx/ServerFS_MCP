@@ -21,10 +21,10 @@ const copy = {
     themeToLight: 'Switch to light theme',
     themeToDark: 'Switch to dark theme',
     release: 'v0.28.0',
-    heroEyebrow: 'SECURE MCP FOR LINUX · WINDOWS · MACOS WORKDIRS',
-    headline: ['Give AI access.', 'Keep the boundary explicit.'],
+    heroEyebrow: 'A CONTROLLED INTERFACE FOR AI AGENTS',
+    headline: ['ServerFS MCP', 'Controlled filesystem access for AI.'],
     lede:
-      'Expose explicitly configured workdirs, read-only by default. Provision once, edit the managed policy and restart the selected instance. Choose file-only, Owned or Shared before installation; add independently authorized capabilities only where supported.',
+      'A Model Context Protocol (MCP) server that gives AI tools safe, scoped, and predictable access to your local filesystem — read-only by default, with explicit security boundaries.',
     getStarted: 'Get started',
     viewSource: 'View source',
     guaranteesShort: ['No generic shell', 'Scoped workdirs', 'Guarded writes', 'MIT licensed'],
@@ -218,10 +218,10 @@ const copy = {
     themeToLight: '切换到浅色主题',
     themeToDark: '切换到深色主题',
     release: 'v0.28.0',
-    heroEyebrow: '面向 Linux · Windows · macOS Workdir 的安全 MCP',
-    headline: ['让 AI 访问服务器。', '让边界始终明确。'],
+    heroEyebrow: '面向 AI 智能体的基础设施',
+    headline: ['ServerFS MCP', '面向 AI 的可控文件系统访问'],
     lede:
-      '只开放显式配置的 Workdir，默认只读。一次安装，后续修改 managed 策略并重启指定实例。部署前选择纯文件、Owned 或 Shared，按实际支持范围独立授权可选能力。',
+      '一个基于 Model Context Protocol（MCP）的服务器，让 AI 工具能够以安全、限定范围、可预测的方式访问你的本地文件系统——默认只读，并具备明确的安全边界。',
     getStarted: '快速开始',
     viewSource: '查看源码',
     guaranteesShort: ['无通用 Shell', '限定 Workdir', '受控写入', 'MIT 许可'],
@@ -421,90 +421,56 @@ const canonicalUrl = isZh
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={c.description} />
-    <meta name="theme-color" content="#080a0f" />
-    <script is:inline>
-      (() => {
-        let theme = null;
-        try { theme = localStorage.getItem('serverfs-home-theme'); } catch {}
-        if (theme !== 'light' && theme !== 'dark') {
-          theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        }
-        document.documentElement.dataset.theme = theme;
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f5f7fb' : '#080a0f');
-        document.documentElement.classList.add('motion-ready');
-      })();
-    </script>
-    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <meta name="theme-color" content="#f3efe6" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={c.title} />
+    <meta property="og:description" content={c.description} />
+    <link rel="icon" type="image/svg+xml" href={base + 'favicon.svg'} />
     <link rel="canonical" href={canonicalUrl} />
     <link rel="alternate" hreflang="en" href="https://ntlx.github.io/ServerFS_MCP/" />
-    <link
-      rel="alternate"
-      hreflang="zh-CN"
-      href="https://ntlx.github.io/ServerFS_MCP/zh-cn/"
-    />
+    <link rel="alternate" hreflang="zh-CN" href="https://ntlx.github.io/ServerFS_MCP/zh-cn/" />
     <link rel="alternate" hreflang="x-default" href="https://ntlx.github.io/ServerFS_MCP/" />
     <title>{c.title}</title>
+    <script is:inline>
+      document.documentElement.dataset.theme = 'light';
+      document.documentElement.classList.add('motion-ready');
+    </script>
   </head>
-  <body>
-    <div class="ambient ambient-a" aria-hidden="true"></div>
-    <div class="ambient ambient-b" aria-hidden="true"></div>
+  <body class:list={['site-home', isZh ? 'locale-zh' : 'locale-en']}>
+    <div class="paper-grain" aria-hidden="true"></div>
 
-    <header class="site-header">
+    <header class="site-header shell">
       <a class="brand" href={local()} aria-label="ServerFS MCP home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>ServerFS</span>
+        <span class="brand-name">SERVERFS <small>MCP</small></span>
       </a>
 
       <nav aria-label="Primary navigation">
         <a href={local('docs/')}>{c.nav.docs}</a>
-        <a href="#connect">{c.nav.connect}</a>
+        <a href="#platforms">{isZh ? '平台' : 'Platforms'}</a>
         <a href="#architecture">{c.nav.architecture}</a>
         <a href="#security">{c.nav.security}</a>
-        <a class="language-link" href={languageUrl} aria-label={c.languageLabel}>
-          {c.languageSwitch}
-        </a>
-        <button class="theme-toggle" type="button" aria-label={c.themeToLight} title={c.themeToLight} data-to-light={c.themeToLight} data-to-dark={c.themeToDark} aria-pressed="false">
-          <span aria-hidden="true">◐</span>
-        </button>
-        <script is:inline>
-          (() => {
-            const button = document.currentScript?.previousElementSibling;
-            const light = document.documentElement.dataset.theme === 'light';
-            const label = light ? button?.dataset.toDark : button?.dataset.toLight;
-            if (button && label) {
-              button.setAttribute('aria-label', label);
-              button.setAttribute('title', label);
-              button.setAttribute('aria-pressed', String(light));
-            }
-          })();
-        </script>
-        <a
-          class="github-link"
-          href="https://github.com/NTLx/ServerFS_MCP"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a class="language-link" href={languageUrl} aria-label={c.languageLabel}>{c.languageSwitch}</a>
+        <a class="github-link" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">
           GitHub <span aria-hidden="true">↗</span>
         </a>
       </nav>
     </header>
 
     <main>
-      <section class="hero shell">
+      <section class="hero shell" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <a
-            class="release-pill"
-            href="https://github.com/NTLx/ServerFS_MCP/releases"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span class="live-dot"></span>
-            {isZh ? '文档 ' : 'Docs '}{c.release}
-            <span aria-hidden="true">→</span>
-          </a>
+          <div class="hero-meta">
+            <span class="plate-index">{isZh ? '图版 01' : 'PLATE 01'}</span>
+            <a class="release-pill" href="https://github.com/NTLx/ServerFS_MCP/releases" target="_blank" rel="noreferrer">
+              <span class="release-mark" aria-hidden="true"></span>
+              {c.release} <span class="release-state">{isZh ? '版本说明' : 'Release notes'}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
 
           <p class="eyebrow">{c.heroEyebrow}</p>
-          <h1>
+          <h1 id="hero-title">
             {c.headline.map((line, index) => (
               <span class:list={['headline-line', { 'headline-muted': index > 0 }]}>{line}</span>
             ))}
@@ -512,95 +478,121 @@ const canonicalUrl = isZh
           <p class="hero-lede">{c.lede}</p>
 
           <div class="hero-actions">
-            <a class="button primary" href={local('docs/getting-started/')}>{c.getStarted}</a>
-            <a
-              class="button secondary"
-              href="https://github.com/NTLx/ServerFS_MCP"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {c.viewSource} <span aria-hidden="true">↗</span>
+            <a class="button primary" href={local('docs/getting-started/')}>{c.getStarted}<span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">
+              {c.viewSource}<span aria-hidden="true">↗</span>
             </a>
           </div>
 
           <div class="trust-line" aria-label="Core guarantees">
-            {c.guaranteesShort.map((item) => <span>{item}</span>)}
+            {c.guaranteesShort.map((item, index) => (
+              <span><i aria-hidden="true">{String(index + 1).padStart(2, '0')}</i>{item}</span>
+            ))}
           </div>
         </div>
 
-        <div class="hero-system" data-system-stage data-system-step="0" aria-label="ServerFS architecture overview">
-          <div class="system-grid" aria-hidden="true"></div>
-          <div class="system-label top-label">{c.diagramLabel}</div>
+        <div class="hero-plate" data-reveal-item>
+          <div class="plate-caption">
+            <span>{isZh ? '系统结构 · 受控数据路径' : 'SYSTEM STUDY · CONTROLLED DATA PATH'}</span>
+            <span>{isZh ? '示意图 01 / 03' : 'FIGURE 01 / 03'}</span>
+          </div>
 
-          <div class="system-diagram">
-            <div class="node" data-system-node="client">
-              <span class="node-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h9" /></svg>
-              </span>
-              <div><strong>ChatGPT</strong><small>{c.mcpClient}</small></div>
-            </div>
-
-            <div class="flow-line" data-system-flow="client-tunnel" aria-hidden="true"><span></span></div>
-
-            <div class="node" data-system-node="tunnel">
-              <span class="node-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M7 8h10M14 5l3 3-3 3M17 16H7M10 13l-3 3 3 3" /></svg>
-              </span>
-              <div><strong>HTTP / Connector</strong><small>{c.outboundOnly}</small></div>
-            </div>
-
-            <div class="flow-line" data-system-flow="tunnel-server" aria-hidden="true"><span></span></div>
-
-            <div class="server-card" data-system-node="server">
-              <div class="server-head">
-                <span class="server-led"></span>
-                <strong>ServerFS MCP Core</strong>
-                <code>{c.release}</code>
-              </div>
-              {c.serverRows.map(([label, detail]) => (
-                <div class="server-row" data-policy-row><span>{label}</span><em>{detail}</em></div>
-              ))}
-            </div>
-
-            <div class="branch-grid" aria-label="ServerFS capability boundaries">
-              <div class="branch-card workdir-card" data-system-node="workdir">
-                <div class="branch-title">
-                  <span class="branch-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M5 6v7a4 4 0 0 0 4 4h10M15 13l4 4-4 4" /></svg>
-                  </span>
-                  <strong>{c.workdirs}</strong>
+          <div class="hero-system" aria-label="ServerFS architecture overview">
+            <div class="system-label"><span>01</span>{c.diagramLabel}</div>
+            <div class="system-diagram">
+              <div class="node client-node">
+                <span class="node-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h9" /></svg>
+                </span>
+                <div>
+                  <small>{isZh ? '输入 / MCP 客户端' : 'INPUT / MCP CLIENT'}</small>
+                  <strong>{isZh ? 'AI 工具' : 'AI tools'}</strong>
+                  <span>{c.mcpClient}</span>
                 </div>
-                <code>{isZh ? '显式配置路径' : 'configured path'}</code>
-                <small>{c.workdirDefault}</small>
+                <span class="node-index">01</span>
               </div>
 
-              <div class="branch-card agent-card" data-system-node="agent">
-                <div class="branch-title">
-                  <span class="branch-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24"><path d="M7 12h10M9 8l-4 4 4 4M15 8l4 4-4 4" /></svg>
-                  </span>
-                  <strong>Agent Bridge</strong>
+              <div class="flow-line">
+                <span></span>
+                <small>{isZh ? '标准协议传输' : 'STANDARD MCP TRANSPORT'}</small>
+              </div>
+
+              <div class="node tunnel-node">
+                <span class="node-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M7 8h10M14 5l3 3-3 3M17 16H7M10 13l-3 3 3 3" /></svg>
+                </span>
+                <div>
+                  <small>{isZh ? '连接层' : 'CONNECTION LAYER'}</small>
+                  <strong>HTTP / Connector</strong>
+                  <span>{c.outboundOnly}</span>
                 </div>
-                <code>{c.userSocket}</code>
-                <div class="branch-runtimes">
-                  <span><i></i> Codex</span>
-                  <span><i></i> Claude</span>
-                  <span><i></i> Qoder</span>
-                  <span><i></i> ACP</span>
+                <span class="node-index">02</span>
+              </div>
+
+              <div class="flow-line">
+                <span></span>
+                <small>{isZh ? '策略边界' : 'POLICY BOUNDARY'}</small>
+              </div>
+
+              <div class="server-card">
+                <div class="server-head">
+                  <div class="server-identity">
+                    <span class="server-led"></span>
+                    <div><small>CORE / 03</small><strong>ServerFS MCP Core</strong></div>
+                  </div>
+                  <code>{c.release}</code>
+                </div>
+                <div class="server-rows">
+                  {c.serverRows.map(([label, detail]) => (
+                    <div class="server-row"><span>{label}</span><em>{detail}</em></div>
+                  ))}
                 </div>
               </div>
-            </div>
 
-            <div class="system-footer">
-              <span><i class="ok"></i> {c.internalNetwork}</span>
-              <span><i class="ok"></i> {c.noPorts}</span>
+              <div class="branch-grid">
+                <div class="branch-card workdir-card">
+                  <div class="branch-title">
+                    <span class="branch-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M4 7.5h6l2 2h8v8.5H4zM4 7.5V6h7l2 2h7" /></svg>
+                    </span>
+                    <strong>{c.workdirs}</strong>
+                    <span class="branch-number">04A</span>
+                  </div>
+                  <code>{isZh ? '显式配置路径' : 'configured paths only'}</code>
+                  <small>{c.workdirDefault}</small>
+                </div>
+
+                <div class="branch-card agent-card">
+                  <div class="branch-title">
+                    <span class="branch-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M7 12h10M9 8l-4 4 4 4M15 8l4 4-4 4" /></svg>
+                    </span>
+                    <strong>Agent Bridge</strong>
+                    <span class="branch-number">04B</span>
+                  </div>
+                  <code>{c.userSocket}</code>
+                  <div class="branch-runtimes">
+                    <span>Codex</span><span>Claude</span><span>ACP</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="system-footer">
+                <span><i aria-hidden="true"></i>{c.internalNetwork}</span>
+                <span><i aria-hidden="true"></i>{c.noPorts}</span>
+              </div>
             </div>
+          </div>
+
+          <div class="plate-foot">
+            <span>{isZh ? '图示为概念结构，具体能力由平台与授权策略决定。' : 'Conceptual view. Availability follows platform support and explicit grants.'}</span>
+            <span>NTLX / SERVERFS</span>
           </div>
         </div>
       </section>
 
       <section class="section shell connect-section" id="connect" data-reveal>
-        <div class="section-heading split-heading" data-reveal-item>
+        <div class="section-heading split-heading">
           <div>
             <p class="eyebrow">{c.connectEyebrow}</p>
             <h2>{c.connectTitle}</h2>
@@ -608,156 +600,113 @@ const canonicalUrl = isZh
           <p>{c.connectBody}</p>
         </div>
 
-        <div class="connection-grid" data-reveal-item>
-          {c.connectionModes.map(([name, label, detail]) => (
-            <article class="connection-card">
-              <code>{name}</code>
+        <div class="connection-grid">
+          {c.connectionModes.map(([name, label, detail], index) => (
+            <article class="connection-card" data-reveal-item>
+              <div class="card-topline"><code>{name}</code><span>{String(index + 1).padStart(2, '0')}</span></div>
               <h3>{label}</h3>
               <p>{detail}</p>
             </article>
           ))}
         </div>
-        <div class="connection-links" data-reveal-item>
-          <a class="text-link" href={local('docs/getting-started/')}>{c.exploreHttp} <span aria-hidden="true">→</span></a>
-          <a class="text-link" href={local('docs/api-key/')}>{c.exploreApiKey} <span aria-hidden="true">→</span></a>
-          <a class="text-link" href={local('docs/oauth/')}>{c.exploreOAuth} <span aria-hidden="true">→</span></a>
+        <div class="connection-links">
+          <a class="text-link" href={local('docs/getting-started/')}>{c.exploreHttp}<span aria-hidden="true">→</span></a>
+          <a class="text-link" href={local('docs/api-key/')}>{c.exploreApiKey}<span aria-hidden="true">→</span></a>
+          <a class="text-link" href={local('docs/oauth/')}>{c.exploreOAuth}<span aria-hidden="true">→</span></a>
         </div>
       </section>
 
-      <section class="capability-section shell" data-reveal aria-labelledby="capability-title">
-        <div class="section-heading capability-heading" data-reveal-item>
+      <section class="capability-section section shell" data-reveal aria-labelledby="capability-title">
+        <div class="section-heading capability-heading">
           <p class="eyebrow">{c.capabilityEyebrow}</p>
           <h2 id="capability-title">{c.capabilityTitle}</h2>
           <p>{c.capabilityBody}</p>
         </div>
 
-        <div class="capability-strip" data-reveal-item aria-label={c.surfacesLabel}>
-        {c.surfaces.map((surface, index) => (
-          <article class:list={['cap-card', { active: index === c.surfaces.length - 1 }]}>
-            <div class="cap-top">
-              <strong>{surface.count}</strong>
-              <span>{String(index + 1).padStart(2, '0')}</span>
-            </div>
-            <h2>{surface.label}</h2>
-            <p>{surface.detail}</p>
-          </article>
-        ))}
+        <div class="capability-strip" aria-label={c.surfacesLabel}>
+          {c.surfaces.map((surface, index) => (
+            <article class:list={['cap-card', { active: index === c.surfaces.length - 1 }]} data-reveal-item>
+              <div class="cap-top"><strong>{surface.count}</strong><span>{String(index + 1).padStart(2, '0')}</span></div>
+              <h3>{surface.label}</h3>
+              <p>{surface.detail}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      <section class="platform-section" id="platforms">
-        <div class="platform-intro shell" data-reveal>
-          <div class="platform-heading" data-reveal-item>
+      <section class="platform-section section" id="platforms" data-reveal>
+        <div class="shell">
+          <div class="section-heading split-heading platform-heading">
             <div>
               <p class="eyebrow">{c.platformEyebrow}</p>
               <h2>{c.platformTitle}</h2>
             </div>
             <p>{c.platformBody}</p>
           </div>
-        </div>
 
-        <div class="platform-scroll" data-platform-section>
-          <div class="platform-sticky shell" data-platform-sticky>
-            <div class="platform-tabs" role="tablist" aria-label="ServerFS deployment platforms" data-platform-tabs>
-              {c.platforms.map((platform, index) => (
-                <button
-                  type="button"
-                  class:list={['platform-tab', { active: index === 0 }]}
-                  role="tab"
-                  id={`platform-tab-${platform.id}`}
-                  aria-controls={`platform-panel-${platform.id}`}
-                  aria-selected={index === 0 ? 'true' : 'false'}
-                  tabindex={index === 0 ? 0 : -1}
-                  data-platform-tab={index}
-                >
-                  <span>{String(index + 1).padStart(2, '0')}</span>
-                  {platform.name}
-                </button>
-              ))}
-            </div>
+          <div class="platform-grid">
+            {c.platforms.map((platform, index) => (
+              <article class="platform-card" data-reveal-item>
+                <div class="platform-card-head">
+                  <span class="platform-number">{String(index + 1).padStart(2, '0')}</span>
+                  <div><strong>{platform.name}</strong><small>{platform.kicker}</small></div>
+                </div>
 
-            <div class="platform-viewport" data-platform-viewport>
-              <div class="platform-track" data-platform-track>
-                {c.platforms.map((platform, index) => (
-                  <article
-                    class="platform-panel"
-                    id={`platform-panel-${platform.id}`}
-                    role="tabpanel"
-                    aria-labelledby={`platform-tab-${platform.id}`}
-                    data-platform-panel={index}
-                  >
-                    <div class="platform-panel-copy">
-                      <p class="mini-label">{platform.kicker}</p>
-                      <h3>{platform.title}</h3>
-                      <p>{platform.body}</p>
-                      <a class="text-link" href={local(platform.href)}>
-                        {platform.cta} <span aria-hidden="true">→</span>
-                      </a>
+                <div class="platform-panel-copy">
+                  <h3>{platform.title}</h3>
+                  <p>{platform.body}</p>
+                  <a class="text-link" href={local(platform.href)}>{platform.cta}<span aria-hidden="true">→</span></a>
+                </div>
+
+                <div class="platform-spec">
+                  <div class="platform-architecture">
+                    <div class="platform-architecture-head">
+                      <span>{c.platformPathLabel}</span><strong>{platform.name}</strong>
                     </div>
-
-                    <div class="platform-spec">
-                      <div class="platform-architecture">
-                        <div class="platform-architecture-head">
-                          <span>{c.platformPathLabel}</span>
-                          <strong>{platform.name}</strong>
+                    <div class="platform-path" aria-label={platform.name + ' native execution path'}>
+                      {platform.path.map(([number, label, title, detail]) => (
+                        <div class="platform-path-step">
+                          <span class="path-number">{number}</span>
+                          <div><small>{label}</small><strong>{title}</strong><p>{detail}</p></div>
                         </div>
-
-                        <div class="platform-path" aria-label={`${platform.name} native execution path`}>
-                          {platform.path.map(([number, label, title, detail], nodeIndex) => (
-                            <div class="platform-path-step">
-                              <div class="platform-path-node">
-                                <div class="platform-path-meta"><span>{number}</span><small>{label}</small></div>
-                                <strong>{title}</strong>
-                                <p>{detail}</p>
-                              </div>
-                              {nodeIndex < platform.path.length - 1 && <span class="platform-path-arrow" aria-hidden="true">→</span>}
-                            </div>
-                          ))}
-                        </div>
-
-                        <div class="platform-value">
-                          <span class="platform-value-label">{c.platformWhyLabel}</span>
-                          <div class="platform-insights">
-                            {platform.insights.map(([title, detail]) => (
-                              <div class="platform-insight"><strong>{title}</strong><p>{detail}</p></div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="platform-terminal" aria-label={`${platform.name} command example`}>
-                        <div class="terminal-bar">
-                          <span class="terminal-dots"><i></i><i></i><i></i></span>
-                          <span>{platform.name.toLowerCase()} · serverfs</span>
-                          <span></span>
-                        </div>
-                        <pre><code>{platform.commands.map((command) => <><span class="prompt">$</span> {command}{'\n'}</>)}</code></pre>
+                      ))}
+                    </div>
+                    <div class="platform-value">
+                      <span class="platform-value-label">{c.platformWhyLabel}</span>
+                      <div class="platform-insights">
+                        {platform.insights.map(([title, detail]) => (
+                          <div class="platform-insight"><strong>{title}</strong><p>{detail}</p></div>
+                        ))}
                       </div>
                     </div>
-                  </article>
-                ))}
-              </div>
-            </div>
+                  </div>
 
-            <div class="platform-progress" aria-hidden="true">
-              <span data-platform-progress></span>
-              <small>{c.platformScrollHint}</small>
-            </div>
+                  <div class="platform-terminal" aria-label={platform.name + ' command example'}>
+                    <div class="terminal-bar">
+                      <span class="terminal-dots"><i></i><i></i><i></i></span>
+                      <span>{platform.name.toLowerCase()} · serverfs</span>
+                      <span>CLI</span>
+                    </div>
+                    <pre><code>{platform.commands.map((command) => <span><b>$</b> {command}</span>)}</code></pre>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       </section>
 
-      <section class="section shell" id="architecture" data-reveal>
-        <div class="section-heading" data-reveal-item>
+      <section class="section shell architecture-section" id="architecture" data-reveal>
+        <div class="section-heading">
           <p class="eyebrow">{c.architectureEyebrow}</p>
           <h2>{c.architectureTitle}</h2>
           <p>{c.architectureBody}</p>
         </div>
 
-        <div class="architecture-layout" data-reveal-item>
+        <div class="architecture-layout">
           <div class="layer-stack">
             {c.layers.map(([number, title, detail]) => (
-              <div class="layer-row">
+              <div class="layer-row" data-reveal-item>
                 <span class="layer-number">{number}</span>
                 <div><strong>{title}</strong><small>{detail}</small></div>
                 <span class="layer-state">{c.bound}</span>
@@ -765,33 +714,28 @@ const canonicalUrl = isZh
             ))}
           </div>
 
-          <aside class="principle-card">
+          <aside class="principle-card" data-reveal-item>
             <p class="mini-label">{c.principleLabel}</p>
             <blockquote>{c.principle}</blockquote>
             <div class="principle-tags">
-              <span>POSIX fd</span>
-              <span>NTFS HANDLE</span>
-              <span>atomic publish</span>
-              <span>revision CAS</span>
+              <span>POSIX FD</span><span>NTFS HANDLE</span><span>Atomic publish</span><span>Revision CAS</span>
             </div>
+            <span class="principle-index">N° 02</span>
           </aside>
         </div>
       </section>
 
-      <section class="section shell" id="security" data-reveal>
-        <div class="section-heading split-heading" data-reveal-item>
-          <div>
-            <p class="eyebrow">{c.securityEyebrow}</p>
-            <h2>{c.securityTitle}</h2>
-          </div>
+      <section class="section shell security-section" id="security" data-reveal>
+        <div class="section-heading split-heading">
+          <div><p class="eyebrow">{c.securityEyebrow}</p><h2>{c.securityTitle}</h2></div>
           <p>{c.securityBody}</p>
         </div>
 
-        <div class="security-layout" data-reveal-item>
-          <p class="security-statement">{c.securityStatement}</p>
+        <div class="security-layout">
+          <p class="security-statement" data-reveal-item>{c.securityStatement}</p>
           <div class="security-grid">
             {c.guarantees.map((item, index) => (
-              <div class="security-item">
+              <div class="security-item" data-reveal-item>
                 <span>{String(index + 1).padStart(2, '0')}</span>
                 <p>{item}</p>
                 <i aria-hidden="true">✓</i>
@@ -806,255 +750,102 @@ const canonicalUrl = isZh
           <p class="eyebrow">{c.agentEyebrow}</p>
           <h2>{c.agentTitle}</h2>
           <p>{c.agentBody}</p>
-          <a class="text-link" href={local('docs/agent-bridge/')}>
-            {c.exploreAgent} <span aria-hidden="true">→</span>
-          </a>
-          <a class="text-link" href={local('docs/acp/')}>
-            {c.exploreAcp} <span aria-hidden="true">→</span>
-          </a>
-          <a class="text-link" href={local('docs/jev-advisors/')}>
-            {c.exploreJev} <span aria-hidden="true">→</span>
-          </a>
+          <div class="agent-links">
+            <a class="text-link" href={local('docs/agent-bridge/')}>{c.exploreAgent}<span aria-hidden="true">→</span></a>
+            <a class="text-link" href={local('docs/acp/')}>{c.exploreAcp}<span aria-hidden="true">→</span></a>
+            <a class="text-link" href={local('docs/jev-advisors/')}>{c.exploreJev}<span aria-hidden="true">→</span></a>
+          </div>
         </div>
 
         <div class="agent-diagram" data-reveal-item aria-label="Agent Bridge data path">
+          <div class="agent-figure-head"><span>{isZh ? '可选宿主机能力' : 'OPTIONAL HOST CAPABILITY'}</span><span>FIG. 03</span></div>
           <div class="agent-box muted-box">
-            <small>{c.mcpContainer}</small>
-            <strong>ServerFS</strong>
+            <small>{c.mcpContainer}</small><strong>ServerFS Core</strong>
           </div>
           <div class="agent-link"><span></span><code>{c.userSocket}</code></div>
           <div class="agent-box bridge-box">
             <small>{c.hostService}</small>
             <strong>Agent Bridge</strong>
-            <div class="runtime-list">
-              <span><i></i> Codex</span>
-              <span><i></i> Claude</span>
-              <span><i></i> Qoder</span>
-              <span><i></i> ACP</span>
-            </div>
-            <div class="advisor-row">
-              <span class="advisor-name">Jev</span>
-              <span class="advisor-arrow" aria-hidden="true">→</span>
-              <span>{c.advisoryOnly}</span>
-            </div>
+            <div class="runtime-list"><span>Codex</span><span>Claude</span><span>Qoder</span><span>ACP</span></div>
+            <div class="advisor-row"><span class="advisor-name">Jev</span><span class="advisor-arrow" aria-hidden="true">→</span><span>{c.advisoryOnly}</span></div>
             <div class="policy-line">{c.policyDecides}</div>
           </div>
         </div>
       </section>
 
       <section class="section shell quickstart-section" data-reveal>
-        <div class="terminal" data-reveal-item>
+        <div class="terminal quickstart-terminal" data-reveal-item>
           <div class="terminal-bar">
             <span class="terminal-dots"><i></i><i></i><i></i></span>
-            <span>{c.quickStartBar}</span>
-            <span></span>
+            <span>{c.quickStartBar}</span><span>INSTANCE / BLUE</span>
           </div>
-          <pre><code><span class="prompt">$</span> serverfs instance config-path --instance blue
-<span class="prompt">$</span> serverfs instance validate --instance blue
-<span class="prompt">$</span> serverfs instance restart --instance blue
-<span class="prompt">$</span> serverfs instance status --instance blue
-
-<span class="success">{isZh ? '重启后验证实际 MCP 授权与可用性' : 'Verify live MCP authorization and readiness'}</span></code></pre>
+          <pre><code><span><b>$</b> serverfs instance config-path --instance blue</span><span><b>$</b> serverfs instance validate --instance blue</span><span><b>$</b> serverfs instance restart --instance blue</span><span><b>$</b> serverfs instance status --instance blue</span><span class="success">{isZh ? '重启后验证实际 MCP 授权与可用性' : 'Verify live MCP authorization and readiness'}</span></code></pre>
         </div>
 
         <div class="quickstart-copy" data-reveal-item>
           <p class="eyebrow">{c.selfHosted}</p>
           <h2>{c.quickTitleLine1}<br />{c.quickTitleLine2}</h2>
           <p>{c.quickBody}</p>
-          <a class="button secondary" href={local('docs/getting-started/')}>{c.readDeployment}</a>
+          <a class="button secondary" href={local('docs/getting-started/')}>{c.readDeployment}<span aria-hidden="true">→</span></a>
         </div>
       </section>
 
       <section class="section shell skills-section" data-reveal>
-        <div class="section-heading split-heading" data-reveal-item>
-          <div>
-            <p class="eyebrow">{c.skillsEyebrow}</p>
-            <h2>{c.skillsTitle}</h2>
-          </div>
-          <div>
-            <p>{c.skillsBody}</p>
-            <a class="text-link" href={local('docs/agent-skills/')}>{c.exploreSkills} <span aria-hidden="true">→</span></a>
-          </div>
+        <div class="section-heading split-heading">
+          <div><p class="eyebrow">{c.skillsEyebrow}</p><h2>{c.skillsTitle}</h2></div>
+          <div><p>{c.skillsBody}</p><a class="text-link" href={local('docs/agent-skills/')}>{c.exploreSkills}<span aria-hidden="true">→</span></a></div>
         </div>
       </section>
 
       <section class="final-cta shell" data-reveal>
         <div data-reveal-item>
-          <p class="eyebrow">SERVERFS MCP</p>
+          <p class="eyebrow">{isZh ? '开始使用' : 'START WITH SERVERFS'}</p>
           <h2>{c.finalTitleLine1}<br /><span>{c.finalTitleLine2}</span></h2>
+          <p>{isZh ? '为 AI 智能体提供范围明确、默认安全的文件系统访问能力。' : 'Give AI agents filesystem access with a clear scope and safer defaults.'}</p>
         </div>
         <div class="cta-actions" data-reveal-item>
-          <a class="button primary" href={local('docs/')}>{c.readDocs}</a>
-          <a
-            class="button secondary"
-            href="https://github.com/NTLx/ServerFS_MCP"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub <span aria-hidden="true">↗</span>
-          </a>
+          <a class="button primary" href={local('docs/')}>{c.readDocs}<span aria-hidden="true">→</span></a>
+          <a class="button light-outline" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">GitHub<span aria-hidden="true">↗</span></a>
         </div>
+        <span class="cta-figure" aria-hidden="true">SERVERFS / 028</span>
       </section>
     </main>
 
     <footer class="site-footer shell">
-      <div class="brand footer-brand">
+      <a class="brand footer-brand" href={local()} aria-label="ServerFS MCP home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>ServerFS</span>
-      </div>
+        <span class="brand-name">SERVERFS <small>MCP</small></span>
+      </a>
       <p>{c.footer}</p>
-      <div>
+      <div class="footer-links">
         <a href={local('docs/')}>{c.footerDocs}</a>
-        <a href="https://github.com/NTLx/ServerFS_MCP">{c.footerSource}</a>
-        <a href="https://github.com/NTLx/ServerFS_MCP/releases">{c.footerReleases}</a>
+        <a href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">{c.footerSource}</a>
+        <a href="https://github.com/NTLx/ServerFS_MCP/releases" target="_blank" rel="noreferrer">{c.footerReleases}</a>
+        <a href={languageUrl}>{c.languageSwitch}</a>
       </div>
+      <span class="footer-note">© NTLX · SERVERFS MCP</span>
     </footer>
 
     <script is:inline>
       (() => {
-        const toggle = document.querySelector('.theme-toggle');
-        const colorScheme = window.matchMedia('(prefers-color-scheme: light)');
-        const updateTheme = (theme, persist = false) => {
-          document.documentElement.dataset.theme = theme;
-          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f5f7fb' : '#080a0f');
-          if (toggle) {
-            const label = theme === 'light' ? toggle.dataset.toDark : toggle.dataset.toLight;
-            toggle.setAttribute('aria-label', label);
-            toggle.setAttribute('title', label);
-            toggle.setAttribute('aria-pressed', String(theme === 'light'));
-          }
-          if (persist) {
-            try { localStorage.setItem('serverfs-home-theme', theme); } catch {}
-          }
-        };
-        updateTheme(document.documentElement.dataset.theme || 'dark');
-        colorScheme.addEventListener('change', (event) => {
-          let preference = null;
-          try { preference = localStorage.getItem('serverfs-home-theme'); } catch {}
-          if (!preference) updateTheme(event.matches ? 'light' : 'dark');
-        });
-        toggle?.addEventListener('click', () => {
-          updateTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true);
-        });
-
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const revealSections = document.querySelectorAll('[data-reveal]');
-        const stage = document.querySelector('[data-system-stage]');
-        const platformSection = document.querySelector('[data-platform-section]');
-        const platformViewport = document.querySelector('[data-platform-viewport]');
-        const platformTrack = document.querySelector('[data-platform-track]');
-        const platformTabs = [...document.querySelectorAll('[data-platform-tab]')];
-        const platformPanels = [...document.querySelectorAll('[data-platform-panel]')];
-        const platformProgress = document.querySelector('[data-platform-progress]');
+        const sections = document.querySelectorAll('[data-reveal]');
+        const revealAll = () => sections.forEach((section) => section.classList.add('is-visible'));
 
-        const revealAll = () => {
-          revealSections.forEach((section) => section.classList.add('is-visible'));
-          stage?.classList.add('is-visible');
-        };
-
-        const setActivePlatform = (index) => {
-          platformTabs.forEach((tab, tabIndex) => {
-            const active = tabIndex === index;
-            tab.classList.toggle('active', active);
-            tab.setAttribute('aria-selected', active ? 'true' : 'false');
-            tab.tabIndex = active ? 0 : -1;
-          });
-          platformPanels.forEach((panel, panelIndex) => panel.classList.toggle('active', panelIndex === index));
-        };
-
-        if (reducedMotion.matches) {
+        if (reducedMotion.matches || !('IntersectionObserver' in window)) {
           revealAll();
-          if (stage) stage.dataset.systemStep = '4';
-          setActivePlatform(0);
           return;
         }
 
-        if ('IntersectionObserver' in window) {
-          const observer = new IntersectionObserver(
-            (entries, instance) => {
-              for (const entry of entries) {
-                if (!entry.isIntersecting) continue;
-                entry.target.classList.add('is-visible');
-                instance.unobserve(entry.target);
-              }
-            },
-            { threshold: 0.16, rootMargin: '0px 0px -8% 0px' },
-          );
+        const observer = new IntersectionObserver((entries, instance) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add('is-visible');
+            instance.unobserve(entry.target);
+          }
+        }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
 
-          revealSections.forEach((section) => observer.observe(section));
-        } else {
-          revealSections.forEach((section) => section.classList.add('is-visible'));
-        }
-
-        let stageTicking = false;
-        const updateSystemStage = () => {
-          if (!stage) return;
-          const rect = stage.getBoundingClientRect();
-          const travel = window.innerHeight + rect.height;
-          const progress = Math.min(1, Math.max(0, (window.innerHeight - rect.top) / travel));
-          const step = Math.min(4, Math.floor(progress * 5));
-
-          stage.style.setProperty('--system-progress', progress.toFixed(3));
-          stage.dataset.systemStep = String(step);
-          stageTicking = false;
-        };
-
-        const requestStageUpdate = () => {
-          if (!stage || stageTicking) return;
-          stageTicking = true;
-          requestAnimationFrame(updateSystemStage);
-        };
-
-        let platformTicking = false;
-        const updatePlatformStage = () => {
-          if (!platformSection || !platformViewport || !platformTrack || platformPanels.length < 2) return;
-          const rect = platformSection.getBoundingClientRect();
-          const travel = Math.max(1, platformSection.offsetHeight - window.innerHeight);
-          const progress = Math.min(1, Math.max(0, -rect.top / travel));
-          const maxShift = Math.max(0, platformTrack.scrollWidth - platformViewport.clientWidth);
-          const index = Math.min(platformPanels.length - 1, Math.round(progress * (platformPanels.length - 1)));
-
-          platformTrack.style.transform = `translate3d(${-progress * maxShift}px, 0, 0)`;
-          if (platformProgress) platformProgress.style.transform = `scaleX(${progress})`;
-          setActivePlatform(index);
-          platformTicking = false;
-        };
-
-        const requestPlatformUpdate = () => {
-          if (!platformSection || platformTicking) return;
-          platformTicking = true;
-          requestAnimationFrame(updatePlatformStage);
-        };
-
-        platformTabs.forEach((tab, index) => {
-          tab.addEventListener('click', () => {
-            if (!platformSection || platformPanels.length < 2) return;
-            const sectionTop = window.scrollY + platformSection.getBoundingClientRect().top;
-            const travel = Math.max(1, platformSection.offsetHeight - window.innerHeight);
-            const target = sectionTop + (index / (platformPanels.length - 1)) * travel;
-            window.scrollTo({ top: target, behavior: 'smooth' });
-          });
-
-          tab.addEventListener('keydown', (event) => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-            event.preventDefault();
-            let next = index;
-            if (event.key === 'ArrowLeft') next = Math.max(0, index - 1);
-            if (event.key === 'ArrowRight') next = Math.min(platformTabs.length - 1, index + 1);
-            if (event.key === 'Home') next = 0;
-            if (event.key === 'End') next = platformTabs.length - 1;
-            platformTabs[next]?.click();
-            platformTabs[next]?.focus({ preventScroll: true });
-          });
-        });
-
-        requestAnimationFrame(() => stage?.classList.add('is-visible'));
-        updateSystemStage();
-        updatePlatformStage();
-        window.addEventListener('scroll', requestStageUpdate, { passive: true });
-        window.addEventListener('scroll', requestPlatformUpdate, { passive: true });
-        window.addEventListener('resize', requestStageUpdate, { passive: true });
-        window.addEventListener('resize', requestPlatformUpdate, { passive: true });
+        sections.forEach((section) => observer.observe(section));
       })();
     </script>
   </body>
