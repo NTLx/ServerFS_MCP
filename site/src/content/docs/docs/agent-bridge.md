@@ -15,7 +15,9 @@ Agent Bridge runs on the host and manages provider execution, task state, writer
 
 Named Linux uses a host user systemd service and signed Unix-socket attachments. macOS uses native SMAppService and Unix sockets; Owned v1 retains private manifest/policy checks; managed Owned staging explicitly selects v1 or signed v2. Windows uses native scheduled tasks and Named Pipe authorization. Follow the [Linux v0.28.0](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) guide.
 
+:::caution[Independent owner authority]
 Shared Core grants restrict methods and aliases. A shared Core cannot start, stop or retire its owner. Matching UID/SID is not sufficient authorization; independent owners must not overlap writable roots. Keep owner credentials, state and configuration outside exposed workdirs. For managed instances apply ordinary Core policy through [Configuration](../configuration/); use the separate authorized owner workflow for Shared policy. Initial helper grants are not live-edit inputs. The macOS managed Shared installer has a fixed initial discovery/readiness scope; do not infer general provider execution.
+:::
 
 ## Enable only the required capabilities
 

@@ -53,7 +53,9 @@ Where the attachment supports it, a runtime advertising persistent sessions may 
 
 ## Security boundary and limitations
 
+:::caution[Provider security boundary]
 ServerFS authorizes the workdir and runtime, holds the shared writer lease for workspace-write work, and fixes the executable/argv/environment at operator configuration. ACP/provider sandbox and approval policy remain provider-owned; the ServerFS writer lease is not a sandbox. ACP does not provide ServerFS model discovery/override, elicitation, ACP client filesystem, or terminal capabilities. Live steering is also unsupported. Interactive approval and persistent session support are reported conservatively from successful negotiation and cached profile-matched evidence. Never expose a generic shell, arbitrary argv, or environment passthrough through ACP tasks, and do not automatically install or trust registry entries.
+:::
 
 ## Troubleshooting
 

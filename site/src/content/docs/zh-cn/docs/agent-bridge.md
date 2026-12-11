@@ -15,7 +15,9 @@ Agent Bridge 在宿主机运行，独立于 MCP Core 和 Connector，负责 Agen
 
 Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；Owned v1 保留私有 manifest、策略与 IPC 校验；Managed Owned staging 必须显式选择 v1 或签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux v0.28.0 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
 
+:::caution[独立 Owner 权限]
 共享 Core grant 限制允许的方法与 workdir 别名。共享 Core 无权启动、停止或退役 owner。相同 UID/SID 不代表授权；独立 owner 的可写目录不得重叠。owner 的凭据、状态与配置必须位于对外 workdir 之外。Managed 实例的普通 Core 策略按[配置](../configuration/)流程应用；Shared 策略使用独立授权的 owner 流程。初始助手生成的 grant 不是日常编辑入口。macOS Managed Shared 安装器仅支持固定的初始发现与就绪范围，不代表通用 Provider 执行。
+:::
 
 ## 按需启用能力
 

@@ -7,7 +7,9 @@ ServerFS can use [TypeSafe Jev](https://docs.typesafe.ai/introduction) inside th
 
 ## Decide whether to enable it
 
+:::caution[External data transfer]
 Enabling Jev permits task context to leave the host for the external TypeSafe API. Leave it disabled if that transfer is not authorized. Do not include secrets, private file contents or unnecessary personal information in task prompts. The Bridge does not automatically upload workdir files, but task-submission preflight sends the supplied prompt itself, without the model/approval advisor's additional text sanitizer.
+:::
 
 When disabled, no Jev client is constructed and no advisory request is made. Agent execution and explicit provider approval do not depend on Jev.
 

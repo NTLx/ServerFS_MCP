@@ -7,7 +7,9 @@ ServerFS 可在宿主机 Agent Bridge 中启用 [TypeSafe Jev](https://docs.type
 
 ## 决定是否启用
 
+:::caution[外部数据传输]
 启用 Jev 意味着允许任务上下文离开宿主机并发送至外部 TypeSafe API。未经授权不得启用。不要在任务 prompt 中放入凭据、私有文件内容或不必要的个人信息。Bridge 不会自动上传 workdir 文件，但任务提交时的 Preflight 会发送原始 prompt，不经过模型与审批顾问额外使用的文本清洗器。
+:::
 
 禁用时不构造 Jev client、不发送顾问请求。Agent 执行及 Provider 显式审批不依赖 Jev。
 
