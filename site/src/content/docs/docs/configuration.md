@@ -35,12 +35,10 @@ Aliases are unique, begin with a letter and contain up to 32 letters, digits, un
 
 Choose one policy shape and replace the example alias/path. These are TOML snippets, not runtime profiles or installation commands.
 
-| Template | Workdir policy | Bridge prerequisite |
-| --- | --- | --- |
-| Reader | `read_only = true`; Agent and Repo Ops disabled | None |
-| Editor | `read_only = false`; Agent and Repo Ops disabled | None |
-| Repository | Writable workdir with `repo_ops_enabled = true` | Authorized Bridge; no Agent runtime required |
-| Agent Workspace | Writable workdir, `agent_mode = "workspace-write"`, explicit runtime allowlist | Authorized Bridge and separately installed/authenticated provider |
+- **Reader** — `read_only = true`; Agent and Repo Ops disabled; no Bridge required.
+- **Editor** — `read_only = false`; Agent and Repo Ops disabled; no Bridge required.
+- **Repository** — writable Workdir with `repo_ops_enabled = true`; requires an authorized Bridge but no Agent runtime.
+- **Agent Workspace** — writable Workdir with `agent_mode = "workspace-write"` and an explicit runtime allowlist; requires an authorized Bridge and a separately installed/authenticated provider.
 
 **Reader**
 ```toml title="Reader template"

@@ -35,12 +35,10 @@ read_only = true
 
 选择一种策略形态并替换示例别名与路径。以下只是 TOML 配置片段，不是运行时安全配置档或安装命令。
 
-| 模板 | Workdir 策略 | Bridge 前提 |
-| --- | --- | --- |
-| Reader | `read_only = true`；关闭 Agent 与 Repo Ops | 不需要 |
-| Editor | `read_only = false`；关闭 Agent 与 Repo Ops | 不需要 |
-| Repository | 可写 Workdir，设置 `repo_ops_enabled = true` | 需要授权 Bridge，不需要 Agent runtime |
-| Agent Workspace | 可写 Workdir，设置 `agent_mode = "workspace-write"` 与精确 runtime 白名单 | 需要授权 Bridge，并在宿主机独立安装、认证 Provider |
+- **Reader**：`read_only = true`，关闭 Agent 与 Repo Ops，不需要 Bridge。
+- **Editor**：`read_only = false`，关闭 Agent 与 Repo Ops，不需要 Bridge。
+- **Repository**：可写 Workdir，设置 `repo_ops_enabled = true`；需要授权 Bridge，但不需要 Agent runtime。
+- **Agent Workspace**：可写 Workdir，设置 `agent_mode = "workspace-write"` 和精确 runtime 白名单；需要授权 Bridge，并在宿主机独立安装、认证 Provider。
 
 **Reader**
 ```toml title="Reader 模板"
