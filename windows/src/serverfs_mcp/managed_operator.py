@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import SERVER_VERSION
@@ -259,7 +259,7 @@ def support_bundle_result(
     return {
         "schema_version": 1,
         "server_version": SERVER_VERSION,
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "platform": platform_name,
         "target_kind": "core",
         "target_id": target,

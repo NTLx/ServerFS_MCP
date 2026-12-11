@@ -216,6 +216,7 @@ def test_missing_explicit_instance_or_legacy_default_refused(capsys):
     code, result = invoke(backend, "validate", capsys, target="BAD/ID")
     assert code == 2 and result["reason_code"] == "INVALID_CONFIG"
 
+
 @pytest.mark.parametrize("operation", ["preview", "support-bundle"])
 def test_preview_failure_keeps_contract_and_redacts_invalid_target(capsys, operation):
     def absent(_target):
