@@ -224,6 +224,7 @@ def run_http_server(serve: Coroutine[Any, Any, None]) -> None:
     """
     asyncio.run(serve, loop_factory=asyncio.SelectorEventLoop)
 
+
 def _capabilities_document(registry, settings) -> dict:
     """Return only effective, non-secret capability policy for this Core."""
     workdirs = tuple(registry.all_workdirs())

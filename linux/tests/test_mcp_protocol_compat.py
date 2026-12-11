@@ -8,7 +8,6 @@ from mcp import Client
 
 from serverfs_mcp.config import Settings
 from serverfs_mcp.main import create_server
-
 from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir, WorkdirRegistry
 
 
