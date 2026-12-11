@@ -210,6 +210,7 @@ def register_resource_template(mcp: MCPServer, registry, settings: Settings) -> 
             )
         return result.content
 
+
 def _capabilities_document(registry, settings) -> dict:
     """Return only effective, non-secret capability policy for this Core."""
     workdirs = tuple(registry.all_workdirs())
@@ -242,7 +243,7 @@ def _capabilities_document(registry, settings) -> dict:
         },
         "capabilities": {
             "filesystem": {
-                "read": True,
+                "read": bool(workdirs),
                 "write": any(not workdir.read_only for workdir in workdirs),
                 "binary_transfer": any(
                     workdir.policy.binary_transfer_enabled for workdir in workdirs
@@ -262,8 +263,9 @@ def _capabilities_document(registry, settings) -> dict:
                 "alias": workdir.alias,
                 "access": workdir.access,
                 "binary_transfer": bool(workdir.policy.binary_transfer_enabled),
-                "repo_ops": bool(workdir.policy.repo_ops_enabled),
+                "repo_ops": bool(bridge_configured and workdir.policy.repo_ops_enabled),
                 "agent": {
+                    "enabled": bool(bridge_configured and workdir.agent_mode != "disabled"),
                     "mode": workdir.agent_mode,
                     "runtimes": sorted(workdir.agent_runtimes),
                 },

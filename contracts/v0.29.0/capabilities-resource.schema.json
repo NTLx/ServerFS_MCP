@@ -66,7 +66,7 @@
           ],
           "properties": {
             "read": {
-              "const": true
+              "type": "boolean"
             },
             "write": {
               "type": "boolean"
@@ -117,6 +117,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
+              "enabled",
               "mode",
               "runtimes"
             ],
@@ -133,6 +134,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "enabled": {
+                "type": "boolean"
               }
             }
           }

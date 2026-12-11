@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 from mcp import Client
 
@@ -80,7 +81,7 @@ def test_capabilities_resource_is_available_without_adding_tools() -> None:
     assert document["schema_version"] == 1
     assert document["server"]["name"] == "ServerFS"
     assert document["capabilities"]["filesystem"] == {
-        "read": True,
+        "read": False,
         "write": False,
         "binary_transfer": False,
     }
@@ -96,10 +97,7 @@ def test_capabilities_resource_is_available_without_adding_tools() -> None:
 
 
 def test_capabilities_document_is_redacted_and_tracks_workdir_policy() -> None:
-    from pathlib import Path
-
     from serverfs_mcp.main import _capabilities_document
-    from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir
 
     root = Path("/private/serverfs-capability-fixture")
     workdir = Workdir(
@@ -138,7 +136,7 @@ def test_capabilities_document_is_redacted_and_tracks_workdir_policy() -> None:
             "access": "read-write",
             "binary_transfer": True,
             "repo_ops": True,
-            "agent": {"mode": "workspace-write", "runtimes": ["acp-local", "codex"]},
+            "agent": {"enabled": True, "mode": "workspace-write", "runtimes": ["acp-local", "codex"]},
         }
     ]
     assert document["discovery"]["agent_runtimes_tool"] == "list_agent_runtimes"
