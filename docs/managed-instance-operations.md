@@ -21,7 +21,7 @@ serverfs instance restart --instance blue
 serverfs instance status --instance blue
 ```
 
-`preview` is a read-only impact summary. It reports configured/effective revision agreement, whether a restart is required, and the Linux Core container action when known. It does not persist a second policy snapshot, so it cannot provide a field-level before/after diff; it also does not check active task/lease conflicts or independent Connector health. `validate` is a deeper read-only preflight. `restart` always performs its own validation; running `validate` first is not required.
+`preview` is a read-only impact summary. It reports configured/effective revision agreement, whether a restart is required, the Linux Core container action when known, and a field-level effective-to-configured capability diff when the running Core is reachable. The diff reads only the authenticated loopback `serverfs://capabilities` resource and reuses the native parser for the proposed configuration; it does not persist a second policy snapshot, dispatch MCP tools, call the Bridge/provider, or expose host paths and secrets. If the Core is stopped, unreachable, or the policy changes during observation, the diff is explicitly `not_checked`. Preview still does not check active task/writer-lease conflicts or independent Connector health. `validate` is a deeper read-only preflight. `restart` always performs its own validation; running `validate` first is not required.
 
 For troubleshooting, emit a redacted Core-scoped report:
 
@@ -38,7 +38,7 @@ The instance ID is the managed Core instance identifier. It is not a Connector I
 | Command | Behavior |
 | --- | --- |
 | `config-path` | Prints the private administrator configuration path used by the instance. |
-| `preview` | Reports revision agreement, restart impact and the Linux container action when known; never applies configuration. |
+| `preview` | Reports revision agreement, restart impact, a live effective-to-configured capability diff when available, and the Linux container action when known; never applies configuration. |
 | `support-bundle` | Emits a redacted JSON Core report to stdout; raw logs and independent Connector health are omitted. |
 | `validate` | Parses and validates the current candidate configuration and its local security/deployment constraints without stopping services. |
 | `restart` | Validates, compares configured and effective state, coordinates the required native components, applies derived policy, then verifies readiness. |
