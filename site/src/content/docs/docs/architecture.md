@@ -7,17 +7,9 @@ description: Independent components, instance topologies, native platform bounda
 
 ServerFS grants an MCP client controlled access to selected local directories, called **workdirs**. A persistent HTTP deployment is assembled from an MCP Core, zero or more ingress Connectors, and an optional host Agent Bridge. Local stdio is a separate transport choice; it does not register a persistent HTTP instance.
 
-```text
-MCP client ── direct HTTP ───────────────┐
-           ├─ OpenAI Connector ─────────┤
-           └─ Cloudflare Connector ─────┤
-                                        ▼
-                                   HTTP MCP Core ── scoped workdirs
-                                        │
-                           authenticated local IPC
-                                        │
-                                  optional Bridge ── host Agents / Repo Ops
-```
+[![Direct HTTP and optional Connectors reach Core; Core authorizes workdirs and optionally uses authenticated local IPC to Agent Bridge.](/ServerFS_MCP/figures/docs/architecture-components-en.svg)](/ServerFS_MCP/figures/docs/architecture-components-en.svg)
+
+*Logical relationships. Connectors and Agent Bridge are optional; platform provisioning limits apply.*
 
 These are logical paths, not a requirement to deploy all components or a guarantee that every combination has the same platform-specific command surface.
 
@@ -42,6 +34,10 @@ A persistent Core is identified by `instance_id`. An ingress is selected by its 
 Every signed attachment needs an explicit grant for the Core identity and permitted workdir/method scope. A common UID, SID, socket or directory is not authorization. Revoked or stale grants, replay and unauthorized task/result access must fail closed. Independent Bridge owners must not claim overlapping writable roots; same-user component isolation is not a sandbox between mutually untrusted users.
 
 ## Deployment topologies
+
+[![Four conceptual topologies: multiple ingress, shared Bridge, independent Core/Bridge pairs, and file-only.](/ServerFS_MCP/figures/docs/architecture-topologies-en.svg)](/ServerFS_MCP/figures/docs/architecture-topologies-en.svg)
+
+*Conceptual options; grants and platform support determine the actual configuration.*
 
 | Topology | Why choose it |
 | --- | --- |

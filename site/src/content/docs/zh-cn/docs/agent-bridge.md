@@ -27,6 +27,10 @@ Agent 委派不是 Shell 或任意 argv 接口。Codex、Claude、Qoder 及已�
 
 ## 提交与跟踪任务
 
+[![核实授权范围与 runtime、提交任务、跟踪有界事件与状态、按需回应实际 Provider 请求，最后检查结果与清理。](/ServerFS_MCP/figures/docs/agent-bridge-zh.svg)](/ServerFS_MCP/figures/docs/agent-bridge-zh.svg)
+
+*终态不代表清理完成或租约已释放。*
+
 1. 调用 `list_workdirs` 确认别名、访问权限、Agent 策略与 runtime 白名单；通过 `list_agent_runtimes` 查看当前能力。发现操作不会安装或启动 Provider。
 2. 可选调用 `list_agent_models`。Codex 使用 runtime 模型目录，Qoder 使用当前账户目录；Claude 和 ACP 明确报告不支持发现。发现操作不启动推理。
 3. 使用 `submit_agent_task` 提交一个已授权目标，写清允许变更范围、停止条件与验收证据。可选 `model` 只影响本次任务，不传则沿用原生默认或续接会话行为。无效选择不会被静默替换。

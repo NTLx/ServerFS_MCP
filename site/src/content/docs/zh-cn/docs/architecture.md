@@ -7,17 +7,9 @@ description: ServerFS 的独立组件、实例拓扑、原生平台边界与生�
 
 ServerFS 通过 MCP 为客户端提供对显式配置的本地目录（Workdir）的受控访问。持久 HTTP 部署由 MCP Core、零个或多个入口 Connector，以及可选宿主机 Agent Bridge 组成。本地 stdio 是独立传输选择，不注册持久 HTTP 实例。
 
-```text
-MCP 客户端 ── 直接 HTTP ──────────────┐
-           ├─ OpenAI Connector ──────┤
-           └─ Cloudflare Connector ──┤
-                                     ▼
-                                HTTP MCP Core ── 受控 Workdir
-                                     │
-                                认证的本地 IPC
-                                     │
-                              可选 Agent Bridge ── 宿主机 Agent / Repo Ops
-```
+[![直接 HTTP 与可选 Connector 接入 Core；Core 授权 Workdir，并按需通过认证本地 IPC 接入 Agent Bridge。](/ServerFS_MCP/figures/docs/architecture-components-zh.svg)](/ServerFS_MCP/figures/docs/architecture-components-zh.svg)
+
+*逻辑组件关系。Connector 与 Agent Bridge 均可选；实际部署能力以平台限制为准。*
 
 上图表示逻辑路径，不要求部署全部组件，也不意味着所有组合具有完全相同的平台命令接口。
 
@@ -42,6 +34,10 @@ MCP 客户端 ── 直接 HTTP ──────────────┐
 每个签名接入均需针对 Core 身份和允许的 Workdir/方法范围显式授权。同一 UID、SID、socket 或目录不构成授权。撤销或过期的 grant、重放、未授权任务及结果访问必须失败关闭。独立 Bridge owner 不得占用重叠可写根目录；同用户组件隔离并不是互不信任用户之间的安全沙箱。
 
 ## 部署拓扑
+
+[![四种概念拓扑：多条入口、共享 Bridge、独立 Core/Bridge 及纯文件。](/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg)](/ServerFS_MCP/figures/docs/architecture-topologies-zh.svg)
+
+*概念拓扑；实际配置由授权范围和平台支持决定。*
 
 | 拓扑 | 适用场景 |
 | --- | --- |

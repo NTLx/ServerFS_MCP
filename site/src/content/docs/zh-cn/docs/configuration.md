@@ -67,6 +67,10 @@ Provider 可执行文件与凭据保留在宿主机。各组件的出站代理�
 
 ## 6. 应用并验证 managed 策略
 
+[![定位权威 TOML，本地编辑，可选预检，重启指定实例并核实生效策略。](/ServerFS_MCP/figures/docs/configuration-zh.svg)](/ServerFS_MCP/figures/docs/configuration-zh.svg)
+
+*仅适用于普通 Core 策略；Owner 策略与安装身份独立管理。*
+
 在所属宿主机上确认目标 managed Core，再定位权威配置文件（将 `blue` 替换为实际实例 ID）：
 
 ```sh

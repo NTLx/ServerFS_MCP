@@ -5,6 +5,10 @@ description: Deploy and verify a minimal Core, then attach optional components.
 
 ## 1. Choose a deployment
 
+[![Choose topology, prepare prerequisites, stage and activate, and verify MCP.](/ServerFS_MCP/figures/docs/getting-started-en.svg)](/ServerFS_MCP/figures/docs/getting-started-en.svg)
+
+*Illustrative sequence; use the selected platform runbook.*
+
 Read [Architecture](../architecture/) first. For local MCP clients, native stdio on macOS or Windows does not require a persistent HTTP service. For persistent remote MCP, choose the smallest topology that meets your needs. This page demonstrates file-only HTTP. If host execution is needed, choose Owned or Shared during initial provisioning using the platform runbook; a managed file-only instance does not become Bridge-enabled through a policy edit.
 
 | Platform | Start here |

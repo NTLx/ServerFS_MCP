@@ -67,6 +67,10 @@ Keep provider executables and credentials on the host. Configure each component'
 
 ## 6. Apply and verify managed policy
 
+[![Locate authoritative TOML, edit locally, optionally validate, restart exact instance and inspect effective policy.](/ServerFS_MCP/figures/docs/configuration-en.svg)](/ServerFS_MCP/figures/docs/configuration-en.svg)
+
+*Ordinary Core policy only. Owner-level changes and installation identity are separate.*
+
 On the owning host, identify the exact managed Core, then locate the authoritative configuration (replace `blue` with the actual instance ID):
 
 ```sh

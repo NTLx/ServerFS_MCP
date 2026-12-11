@@ -7,6 +7,10 @@ OAuth is an alternative to [Static API Key](../api-key/). It establishes who may
 
 ## Choose the deployment
 
+[![The authorization service admits caller identity, Core validates a resource-bound token via private introspection, and operation authorization remains separate.](/ServerFS_MCP/figures/docs/oauth-en.svg)](/ServerFS_MCP/figures/docs/oauth-en.svg)
+
+*Conceptual flow. Provider credentials remain with the authorization service.*
+
 The packaged authorization service, `serverfs-auth`, runs with the explicit Linux Docker Compose OAuth overlay. Managed direct-HTTP initial staging uses bearer admission; do not treat an ordinary workdir restart as an auth-mode change. It owns identity-provider credentials, OAuth state and explicit admission. The Core validates ServerFS-issued resource-bound tokens through private introspection.
 
 Native HTTP Cores can use an independently configured auth service; native installers do not deploy that service. Windows initial configuration is bearer-only, so use its manual path for OAuth. The named OpenAI HTTP Connector requires static Core bearer admission and is not the OAuth path.

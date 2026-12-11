@@ -5,6 +5,10 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 
 ## 1. 选择部署形态
 
+[![选择拓扑、准备前置条件、配置并启动实例，再验证 MCP。](/ServerFS_MCP/figures/docs/getting-started-zh.svg)](/ServerFS_MCP/figures/docs/getting-started-zh.svg)
+
+*示意流程；实际步骤遵循所选平台部署手册。*
+
 先阅读[架构](../architecture/)。macOS 或 Windows 上的本地 MCP 客户端可以使用原生 stdio，不需要持久 HTTP 服务。面向持久远程 MCP 时，选择满足需求的最小拓扑。本页演示纯文件 HTTP；如需宿主机执行，请按平台手册在初始配置时选择 Owned 或 Shared，不能仅靠修改 managed 纯文件实例的策略接入 Bridge。
 
 | 平台 | 部署入口 |

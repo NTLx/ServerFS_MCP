@@ -27,6 +27,10 @@ Agent delegation is not a shell or arbitrary argv interface. Codex, Claude, Qode
 
 ## Submit and follow an Agent task
 
+[![Verify scope and runtime, submit, follow state and bounded events, respond to actual provider requests when needed, and verify results and cleanup.](/ServerFS_MCP/figures/docs/agent-bridge-en.svg)](/ServerFS_MCP/figures/docs/agent-bridge-en.svg)
+
+*A terminal task is not proof of cleanup or lease release.*
+
 1. Call `list_workdirs` to check the alias, access, Agent policy and runtime allowlist. Use `list_agent_runtimes` for current capabilities; it does not install or start providers.
 2. Optionally call `list_agent_models`. Codex uses its runtime catalog, Qoder its current-account catalog; Claude and ACP report unsupported discovery. Discovery does not start inference.
 3. Submit one authorized objective via `submit_agent_task`. Include the allowed mutation boundary, stop conditions and required evidence. An optional provider-native `model` applies to this task only; omission preserves native defaults/session behavior. Invalid selections are not silently replaced.
