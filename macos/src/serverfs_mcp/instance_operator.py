@@ -113,7 +113,6 @@ class NativeOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
-
     def preview(self):
         observed = {}
         reason = None

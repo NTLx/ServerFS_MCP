@@ -1312,7 +1312,6 @@ class LinuxOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
-
     def preview(self):
         observed = {}
         container_action = "unknown"

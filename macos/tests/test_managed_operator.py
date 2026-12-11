@@ -268,4 +268,3 @@ def test_preview_never_invents_effective_state_or_task_conflicts():
     assert result["outcome"] == "refused"
     assert result["reason_code"] == "INVALID_CONFIG"
     assert result["restart_required"] is None
-
