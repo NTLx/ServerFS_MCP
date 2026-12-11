@@ -39,6 +39,10 @@ docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 
 ## 3. 目标机无法访问 Registry 时转运镜像
 
+[![联网机器获取精确 ARM64 镜像，保存并创建 checksum；目标机验证 checksum、架构和可信身份，随后不拉取、不构建地启动。](/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg)](/ServerFS_MCP/figures/docs/restricted-network-arm64-zh.svg)
+
+*传输完整性不单独证明镜像发布者身份。*
+
 在联网机器拉取并核对 ARM64 镜像后：
 
 ```bash

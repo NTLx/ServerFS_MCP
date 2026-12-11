@@ -7,6 +7,10 @@ description: 分别诊断 Core 可达、Connector 注册、公网 MCP 与响应�
 
 ## 1. 定位故障边界
 
+[![依次检查 Core 准入、Connector 就绪、Provider 路由、认证后远程 MCP、长连接或响应投递。](/ServerFS_MCP/figures/docs/tunnel-diagnostics-zh.svg)](/ServerFS_MCP/figures/docs/tunnel-diagnostics-zh.svg)
+
+*在首个失败边界定位；不要重启无关组件。*
+
 | 检查 | 成功表示 |
 | --- | --- |
 | Core 监听与认证后的 MCP initialize/tools/list | 本地 Core 和调用方准入正常 |

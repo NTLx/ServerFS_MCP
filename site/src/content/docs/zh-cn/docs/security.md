@@ -7,6 +7,10 @@ ServerFS 提供受限能力，而非直接开放宿主机 Shell。各层独立�
 
 ## 1. 信任边界
 
+[![调用方准入、文件系统范围、Bridge 授权和宿主机执行分别约束；可选外部获取和建议不扩大权限。](/ServerFS_MCP/figures/docs/security-zh.svg)](/ServerFS_MCP/figures/docs/security-zh.svg)
+
+*可选文件入口与 Jev 不扩大 Workdir 权限。*
+
 | 边界 | 执行机制 |
 | --- | --- |
 | 远程调用方 → Core | 公网入口 TLS、精确 Host/Origin 准入、API Key 或 OAuth |

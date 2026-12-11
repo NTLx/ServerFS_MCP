@@ -5,9 +5,9 @@ description: Publish a narrow, read-only Linux host status snapshot without Agen
 
 For low-authority host observability, publish generated status files instead of exposing the host:
 
-```text
-host collector -> approved status directory -> read-only ServerFS workdir -> MCP client
-```
+[![A host collector publishes approved status fields to a dedicated directory; a read-only ServerFS workdir makes the snapshot accessible to authenticated MCP clients.](/ServerFS_MCP/figures/docs/host-observability-en.svg)](/ServerFS_MCP/figures/docs/host-observability-en.svg)
+
+*External Linux example, not an integrated collector.*
 
 This is an optional operator-managed Linux recipe, not a built-in collector or universal component status API. The file-only Core needs no Agent Bridge, Docker socket or shell authority. For component lifecycle diagnosis, follow the actual Compose project and platform runbooks.
 

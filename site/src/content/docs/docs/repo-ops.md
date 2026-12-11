@@ -47,6 +47,10 @@ Inspection works on an authorized read-only repository. Commit, push and every n
 
 ## Named actions
 
+[![Discover an administrator-defined action, check the authorized scope and integrity pins, acquire writer lease, execute fixed semantics and verify cleanup.](/ServerFS_MCP/figures/docs/repo-ops-en.svg)](/ServerFS_MCP/figures/docs/repo-ops-en.svg)
+
+*Illustrative controls; no shell or Agent fallback.*
+
 `run_repo_action` is a generic **policy mechanism**, not a project-specific command API. Each workdir may define its own administrator-owned action profiles. The caller chooses only the configured action name and, when the profile allows it, one workdir-relative path.
 
 A command action profile (`kind: "command"`, the default) contains:

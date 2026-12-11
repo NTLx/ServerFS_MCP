@@ -5,9 +5,9 @@ description: 不授予 Agent Bridge 或 Shell 权限，通过只读 workdir 发�
 
 低权限宿主机可观测性应发布生成后的状态文件，而不是直接暴露宿主机：
 
-```text
-host collector -> approved status directory -> read-only ServerFS workdir -> MCP client
-```
+[![宿主机采集器向专用目录发布获准状态；只读 Workdir 将快照提供给认证后的 MCP 客户端。](/ServerFS_MCP/figures/docs/host-observability-zh.svg)](/ServerFS_MCP/figures/docs/host-observability-zh.svg)
+
+*外部 Linux 示例，不是产品内置采集器。*
 
 这是运维者按需管理的外部 Linux 示例，不是内置采集器或通用组件状态 API。纯文件 Core 不需要 Agent Bridge、Docker Socket 或 Shell 权限。组件生命周期诊断应遵循实际 Compose project 与平台指南。
 

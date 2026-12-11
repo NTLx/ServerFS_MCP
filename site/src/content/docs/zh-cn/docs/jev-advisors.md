@@ -36,6 +36,10 @@ Bridge 固定 `jev-1.13.0` 与 `typesafe-sdk==0.7.1`。模型升级需要单独�
 
 ## 四项顾问能力
 
+[![任务预检评估目标，路由顾问建议执行路径，模型顾问推荐候选模型，审批顾问评估真实审批请求。](/ServerFS_MCP/figures/docs/jev-advisors-zh.svg)](/ServerFS_MCP/figures/docs/jev-advisors-zh.svg)
+
+*四种建议角色，均不授予权限或自动决定执行。*
+
 | 顾问 | 触发时机 | 输出与权限 |
 | --- | --- | --- |
 | Task Preflight | 已授权 Agent 提交 | 评估目标是否单一、范围与停止条件是否明确、是否可验证，以及执行方式是否适合。 |

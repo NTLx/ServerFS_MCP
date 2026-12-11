@@ -7,6 +7,10 @@ Use this guide for an ingress failure. Do not restart the complete deployment. R
 
 ## 1. Isolate the failing boundary
 
+[![Check Core admission, Connector readiness, provider routing, authenticated remote MCP, and long-session or response delivery.](/ServerFS_MCP/figures/docs/tunnel-diagnostics-en.svg)](/ServerFS_MCP/figures/docs/tunnel-diagnostics-en.svg)
+
+*Stop at the first failing boundary; do not restart unrelated components.*
+
 | Check | What success proves |
 | --- | --- |
 | Core listener and authenticated MCP initialize/tools/list | Local Core and caller admission work |

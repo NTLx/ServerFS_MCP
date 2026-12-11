@@ -39,6 +39,10 @@ If the target can access GHCR through a proxy, configure the Docker daemon using
 
 ## 3. Transfer images when the target cannot reach the registry
 
+[![Fetch an exact ARM64 image on a connected machine; save image and checksum; transfer and verify checksum, architecture and trusted identity; activate without pull or build.](/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg)](/ServerFS_MCP/figures/docs/restricted-network-arm64-en.svg)
+
+*Image transfer integrity does not alone establish publisher identity.*
+
 On the connected machine, after the ARM64 pull and inspection:
 
 ```bash

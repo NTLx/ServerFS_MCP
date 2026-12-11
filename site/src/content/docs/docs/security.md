@@ -7,6 +7,10 @@ ServerFS exposes narrow capabilities, not a general host shell. Each layer enfor
 
 ## 1. Trust boundaries
 
+[![Caller admission, filesystem scope, Bridge authorization and bounded host execution are independent; external fetch and advisors are optional and do not widen authority.](/ServerFS_MCP/figures/docs/security-en.svg)](/ServerFS_MCP/figures/docs/security-en.svg)
+
+*Optional file ingress and Jev do not broaden workdir authority.*
+
 | Boundary | Enforcement |
 | --- | --- |
 | Remote caller → Core | TLS at public ingress, exact Host/Origin admission, API Key or OAuth |

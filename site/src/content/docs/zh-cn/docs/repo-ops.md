@@ -47,6 +47,10 @@ repo_ops_enabled = true
 
 ## Named actions
 
+[![发现管理员定义动作，检查授权范围、参数与完整性 pin，获取 writer lease，执行固定语义并核实清理。](/ServerFS_MCP/figures/docs/repo-ops-zh.svg)](/ServerFS_MCP/figures/docs/repo-ops-zh.svg)
+
+*概念控制路径；不提供 Shell 或 Agent 回退。*
+
 `run_repo_action` 是一个通用的**策略机制**，不是项目专用命令 API。每个 Workdir 都可以配置自己的管理员定义 action profile。调用方只能选择已配置的 action 名称，并且仅当 profile 允许时提供一个 Workdir 相对路径。
 
 命令动作（`kind: "command"`，默认值）包含：

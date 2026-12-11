@@ -36,6 +36,10 @@ The Bridge pins `jev-1.13.0` and `typesafe-sdk==0.7.1`. A model upgrade needs se
 
 ## Four advisors
 
+[![Preflight evaluates the task; router recommends a runtime; model advisor recommends a model; approval advisor assesses actual approval requests.](/ServerFS_MCP/figures/docs/jev-advisors-en.svg)](/ServerFS_MCP/figures/docs/jev-advisors-en.svg)
+
+*Four independent advisory roles. None grants permission or automatically makes decisions.*
+
 | Advisor | Trigger | Output and authority |
 | --- | --- | --- |
 | Task Preflight | Authorized Agent submission | Scores whether the task is narrow, scoped, bounded and verifiable, and evaluates execution fit. |
