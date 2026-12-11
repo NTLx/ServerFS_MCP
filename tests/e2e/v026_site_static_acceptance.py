@@ -24,6 +24,7 @@ class Page(HTMLParser):
         self.presentation: Counter[str] = Counter()
         self.presentation_errors: list[str] = []
         self.pre_depth = 0
+        self.figure_stack: list[bool] = []
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
@@ -40,8 +41,12 @@ class Page(HTMLParser):
             self.presentation["figures"] += 1
             if tag != "figure":
                 self.presentation_errors.append("invalid_figure_element")
-        if tag == "figcaption":
+        if tag == "figure":
+            self.figure_stack.append("sf-plate" in classes)
+        if tag == "figcaption" and self.figure_stack and self.figure_stack[-1]:
             self.presentation["figcaptions"] += 1
+        if "expressive-code" in classes:
+            self.presentation["code_examples"] += 1
         if tag == "img" and "/figures/docs/" in (values.get("src") or ""):
             self.presentation["plate_images"] += 1
             if not (values.get("alt") or "").strip():
@@ -69,6 +74,8 @@ class Page(HTMLParser):
 
 
     def handle_endtag(self, tag):
+        if tag == "figure" and self.figure_stack:
+            self.figure_stack.pop()
         if tag == "pre":
             self.pre_depth = max(0, self.pre_depth - 1)
 
