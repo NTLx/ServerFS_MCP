@@ -6,6 +6,8 @@ import asyncio
 import json
 import re
 
+from .workdirs import PUBLIC_AGENT_RUNTIMES
+
 
 def verify_file_core(port: int, token: str, expected: tuple[tuple[str, str], ...]) -> bool:
     """Require a real MCP session, tool list and expected effective workdir scope.
@@ -78,8 +80,7 @@ def _normalize_capabilities_document(document: object) -> dict | None:
             or len(agent["runtimes"]) > 16
             or any(
                 not isinstance(runtime, str)
-                or not 1 <= len(runtime) <= 64
-                or not runtime.isprintable()
+                or runtime not in PUBLIC_AGENT_RUNTIMES
                 for runtime in agent["runtimes"]
             )
             or len(set(agent["runtimes"])) != len(agent["runtimes"])

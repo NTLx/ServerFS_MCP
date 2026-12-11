@@ -106,23 +106,46 @@ class NativeOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
-    def _capability_diff(self):
+    def _capability_diff(self, observed):
+        revision = observed.get("effective_revision")
+        if observed.get("component_state") != "ready" or not revision:
+            return None
         try:
-            from serverfs_mcp.managed_http_probe import read_effective_capabilities
+            from .managed_http_probe import read_effective_capabilities
+            from .windows_v25 import readiness
 
             owned = self.manifest.settings.get("policy_mode") in {
                 "managed-owned",
                 "managed-shared",
             }
-            candidate = _managed_core_candidate(self.manifest, owned_binding=owned)
-            _, auth = _core_configuration(self.manifest, candidate=candidate)
+
+            def capture():
+                if storage.load("core", self.manifest.instance_id) != self.manifest:
+                    raise ValueError("managed Core manifest changed")
+                candidate = _managed_core_candidate(self.manifest, owned_binding=owned)
+                _, auth = _core_configuration(self.manifest, candidate=candidate)
+                return candidate, auth
+
+            def identity():
+                service = self.scheduler.status(self.manifest)
+                record = readiness._current_record(self.manifest)
+                if (
+                    service.get("readiness") != "verified"
+                    or record is None
+                    or record[1]["policy_revision"] != revision
+                    or not readiness.core_ready(self.manifest)
+                ):
+                    return None
+                return record
+
+            candidate, auth = capture()
+            before = identity()
+            if before is None:
+                return None
             effective = read_effective_capabilities(
                 self.manifest.settings["port"], auth.get("SERVERFS_HTTP_API_KEY")
             )
-            if (
-                effective is None
-                or _managed_core_candidate(self.manifest, owned_binding=owned) != candidate
-            ):
+            if effective is None or identity() != before or capture() != (candidate, auth):
                 return None
             return capability_diff_result(candidate, effective)
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
@@ -134,15 +157,15 @@ class NativeOperator:
         reason = None
         try:
             observed = self.validate()
-            capability_diff = self._capability_diff()
+            capability_diff = self._capability_diff(observed)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
-            if reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
-                capability_diff = self._capability_diff()
             try:
                 observed = self.status()
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
                 observed = {}
+            if reason == "OWNER_AUTH_REQUIRED":
+                capability_diff = self._capability_diff(observed)
         return preview_result(
             self.manifest.instance_id,
             observed,

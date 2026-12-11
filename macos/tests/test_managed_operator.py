@@ -361,3 +361,15 @@ def test_preview_defaults_to_unknown_capability_diff_without_live_evidence():
     assert result["before_after_capability_diff"]["status"] == "not_checked"
     assert result["before_after_capability_diff"]["source"] == "none"
     assert result["before_after_capability_diff"]["changes"] == []
+
+
+def test_stale_preview_discards_capability_diff():
+    result = preview_result(
+        "fixture",
+        {"configuration_state": "pending", "component_state": "ready"},
+        container_action="unknown",
+        reason_code="CONFIG_CHANGED",
+        capability_diff={"status": "available"},
+    )
+    assert result["before_after_capability_diff"]["status"] == "not_checked"
+    assert result["affected_components"] == []

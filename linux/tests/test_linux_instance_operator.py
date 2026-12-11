@@ -652,8 +652,11 @@ def test_preview_uses_mount_plan_and_never_mutates(operator, monkeypatch):
     monkeypatch.setattr(operator, "_container", lambda: {"Id": "existing-container"})
     monkeypatch.setattr(operator, "_previous", lambda _record: ())
     plan = SimpleNamespace(revision="b" * 64, recreate_core=True)
-    monkeypatch.setattr(operator, "_plan", lambda _previous: plan)
+    monkeypatch.setattr(
+        operator, "_plan_with_candidate", lambda _previous, candidate: (candidate, plan)
+    )
     monkeypatch.setattr(operator, "_validate_compose", lambda _plan: "validated")
+    monkeypatch.setattr(operator, "_capability_diff", lambda *_: None)
     monkeypatch.setattr(
         operator,
         "status",
@@ -677,3 +680,23 @@ def test_preview_uses_mount_plan_and_never_mutates(operator, monkeypatch):
     assert result["container_recreation_required"] is True
     assert result["restart_required"] is True
     assert result["affected_components"] == ["core"]
+
+
+def test_preview_does_not_contact_unverified_core(operator, monkeypatch):
+    from serverfs_mcp import managed_http_probe
+
+    candidate = operator._capture()
+    monkeypatch.setattr(operator, "_network_check", lambda: None)
+    monkeypatch.setattr(operator, "_container", lambda: None)
+    monkeypatch.setattr(
+        managed_http_probe,
+        "read_effective_capabilities",
+        lambda *_: pytest.fail("unverified origin must not receive credentials"),
+    )
+    assert operator._capability_diff(candidate, {"component_state": "stopped"}) is None
+    assert (
+        operator._capability_diff(
+            candidate, {"component_state": "ready", "effective_revision": "a" * 64}
+        )
+        is None
+    )

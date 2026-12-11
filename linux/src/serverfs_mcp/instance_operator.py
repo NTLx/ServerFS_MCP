@@ -1324,14 +1324,34 @@ class LinuxOperator:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
 
-    def _capability_diff(self, candidate):
+    def _capability_diff(self, candidate, observed):
+        if observed.get("component_state") != "ready":
+            return None
+        revision = observed.get("effective_revision")
+        if not revision:
+            return None
         try:
             from .managed_http_probe import read_effective_capabilities
 
+            def identity():
+                self._network_check()
+                record = self._container()
+                if (
+                    record is None
+                    or not record["State"]["Running"]
+                    or self._receipt(record) != revision
+                    or not self._anonymous_401()
+                ):
+                    return None
+                return record["Id"], record["State"]["StartedAt"]
+
+            before = identity()
+            if before is None or self._capture() != candidate:
+                return None
             effective = read_effective_capabilities(
                 self.port, self.deployment["SERVERFS_HTTP_API_KEY"]
             )
-            if effective is None or self._capture() != candidate:
+            if effective is None or identity() != before or self._capture() != candidate:
                 return None
             return capability_diff_result(candidate, effective)
         except Exception:  # noqa: BLE001 - unavailable evidence remains unknown
@@ -1369,20 +1389,15 @@ class LinuxOperator:
                     container_action = "restart"
                 else:
                     container_action = "none"
-                capability_diff = self._capability_diff(candidate)
+                capability_diff = self._capability_diff(candidate, observed)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
-            if candidate is None and reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
-                try:
-                    candidate = self._capture()
-                except Exception:  # noqa: BLE001 - invalid candidate remains unavailable
-                    candidate = None
-            if candidate is not None and reason in {"OWNER_AUTH_REQUIRED", "NOT_VERIFIED", "CONFIG_CHANGED"}:
-                capability_diff = self._capability_diff(candidate)
             try:
                 observed = self.status()
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
                 observed = {}
+            if candidate is not None and reason == "OWNER_AUTH_REQUIRED":
+                capability_diff = self._capability_diff(candidate, observed)
         return preview_result(
             self.identity.instance_id,
             observed,

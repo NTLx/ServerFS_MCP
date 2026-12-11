@@ -311,11 +311,17 @@ def preview_result(
         else None
     )
     owner_authorization_required = True if reason_code == "OWNER_AUTH_REQUIRED" else None
+    if reason_code in {"CONFIG_CHANGED", "BUSY", "ACTIVATION_FAILED"}:
+        capability_diff = None
     capability_diff = capability_diff or _unavailable_capability_diff()
     bridge_changed = any(
         (
             item["scope"] == "workdir"
             and item["field"] in {"repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"}
+            and (
+                item["before"] not in (None, False, "disabled", [])
+                or item["after"] not in (None, False, "disabled", [])
+            )
         )
         or (
             item["scope"] == "capability"
@@ -337,8 +343,8 @@ def preview_result(
         affected_components.append("bridge")
     limitations = [
         "active task and writer-lease conflicts are not checked by this preview",
-        "Connector lifecycle is independent; this preview reports only "
-        "the selected Core and directly attached Bridge impact",
+        "affected_components describes observed capability impact, not a complete "
+        "native restart plan; independent Connector and other Bridge policy impact is not checked",
     ]
     if capability_diff["status"] != "available":
         limitations.insert(
