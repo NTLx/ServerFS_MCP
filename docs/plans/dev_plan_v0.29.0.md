@@ -65,11 +65,11 @@ Acceptance: a fresh user can complete documented File-only installation on each 
 
 ## UX-04 — Configuration change preview
 
-Reuse lifecycle reconciliation's normalized configured/effective projections, not a second parser or raw text diff. Present redacted before/after capability changes, affected components, whether container recreation is necessary, active-task/lease conflicts, owner authorization requirements and stable reason codes. Missing effective evidence means unknown, not unchanged. Show only approved safe fields and aliases; no raw roots, command arguments, credentials or sensitive policy digests.
+Reuse lifecycle reconciliation's configured/effective revisions and native plan projection; do not add a second parser, raw text diff or persisted policy snapshot. The read-only `preview` reports revision agreement, whether restart is required, the affected Core, and (on Linux) whether the Core must be created, restarted or recreated because its mount plan changed. Shared Owner authorization is surfaced only when native validation returns its stable refusal reason. Unknown effective evidence remains unknown.
 
-Extend the existing local validate/status result additively if needed; keep one JSON object on stdout, current exit statuses, and diagnostics on stderr. validate remains read-only and optional; restart always revalidates and coordinates itself. No preview authorizes a subsequent apply or reserves a lease.
+Do not claim field-level before/after capability differences when the previous effective policy is not retained. Active task/lease conflicts are explicitly `not_checked`; Connector lifecycle is independent and is not included in the Core preview. Keep one JSON object on stdout, current exit statuses, and diagnostics on stderr. Preview never stops services, writes configuration, publishes grants, installs components, authorizes an apply or reserves a lease. Restart always revalidates and coordinates itself.
 
-Acceptance: metadata-only, root/mount changes, RO/RW transition, Runtime change, invalid policy, Shared Owner-required, concurrent edit and unknown effective state scenarios predict actual affected scope. Prove no stop, write, grant publication or installation during preview. Verify actual unchanged Connector/component identity when applicable.
+Acceptance: metadata-only, root/mount changes, RO/RW transition, Runtime change, invalid policy, Shared Owner-required, concurrent edit and unknown effective state scenarios produce conservative and accurate revision/impact results. Linux container action must match the actual mount plan. Prove no stop, write, grant publication or installation during preview. Unknown active tasks, leases and independent Connector state must never be reported as healthy or unchanged.
 
 ## UX-05/06/07 — Bounded interaction and operation improvements
 
