@@ -77,7 +77,9 @@ Replace each placeholder with a reviewed lowercase 64-character SHA-256 digest. 
 
 Integrity pinning is mandatory because a fixed argv that executes mutable repository code would otherwise become an indirect arbitrary-code execution primitive. Before process creation the Bridge independently verifies that every pinned input is confined, regular, within size limits, and digest-identical. A mismatch fails closed.
 
+:::caution[Independent integrity review]
 Do not automatically update integrity pins in the same task that changed the pinned repository code. Treat a pin update as an operator review decision.
+:::
 
 ## Release tags and fixed npm workflow dispatch
 

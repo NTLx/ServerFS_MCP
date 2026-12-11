@@ -25,7 +25,9 @@ Use verified v0.28.0 artifacts and the [native runbook](https://github.com/NTLx/
 3. Use the named CLI (`python -m serverfs_mcp.darwin_instance_cli --instance <id>`). For file-only, use `stage --managed-policy`, then `serverfs instance restart --instance <id>`. For Owned, use `owned-stage --managed-owned --agent-protocol v1` or `v2` and the runbook's initial start procedure. For Shared, use the exact owner-issued binding and pinned runtime; managed staging and activation use `--managed-shared`. The fixed managed Shared Owner installer supports a fixed initial discovery/readiness scope, not general Agent submission; follow the runbook's explicit limits.
 4. Approve the Login Item in System Settings if required. Verify the Core before starting optional Connectors.
 
+:::note[Routine policy changes]
 For later managed Core policy changes, follow [Configuration](../configuration/): locate the installed TOML using `serverfs instance config-path --instance <id>`, edit locally, then use `instance restart` and `instance status`. Owner-level changes are separate. Do not rerun staging, replace/re-sign the installed App or edit generated grants to apply ordinary policy.
+:::
 
 For same-provider additional Connector IDs, predeclare them at file-only/owned staging. OpenAI HTTP uses separate control-plane and static Core bearer files; Tunnel credentials never replace caller authentication.
 

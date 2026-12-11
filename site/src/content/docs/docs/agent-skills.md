@@ -30,7 +30,9 @@ The repository Skills index is for navigation and maintenance; the essential sto
 
 ## Operational boundary
 
+:::caution[Operational limits]
 File-only needs no Bridge. Agent and Repo Ops are independent; a Shared Core cannot operate its owner. Connector credentials are not caller authentication. For managed instances, ordinary workdir policy edits use the local instance restart workflow; installation, forward migration from v0.27.0 and separately authorized Shared Owner operations remain distinct. Cross-version downgrade is unsupported; unknown recovery remains fail-closed. Respect native create-only provisioning boundaries. Never overwrite existing policy with an example, disclose private state, clear recovery guards, or treat registration as proof of live readiness. Skills do not override user authorization or the actual product enforcement.
+:::
 
 ## Portable Agent Plugin
 

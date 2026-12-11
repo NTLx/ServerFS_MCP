@@ -37,4 +37,7 @@ description: 启用有界整文件下载和受保护上传。
 
 默认原始文件大小为 8 MiB。Linux managed TOML 在 `[defaults]` 配置 `max_binary_transfer_bytes`，并可逐 Workdir 覆盖直接传输限制。显式 Compose 使用全局 `SERVERFS_MAX_BINARY_TRANSFER_BYTES` 和逐槽位限制；文件入口另行执行全局上限。原生 TOML 在 `[defaults]` 中使用 `max_binary_transfer_bytes`。HTTP 请求体上限预留最大启用传输的 Base64 扩展空间。
 
+:::note[传输限制]
 整文件传输不支持分块或断点续传。Base64 约增加三分之一字节数，可能显著消耗客户端上下文。Agent 应优先使用客户端支持的二进制资源或文件参数，不在对话提示词中复制大段 Base64。查看文本时使用有界文本读取。传输后核对大小、SHA-256 与目标 revision。
+
+:::

@@ -37,4 +37,7 @@ The upload tool advertises `_meta["openai/fileParams"] = ["file"]` on the enable
 
 Default raw size is 8 MiB. Linux managed TOML uses `max_binary_transfer_bytes` in `[defaults]` and optional per-workdir overrides for direct transfer. Explicit Compose uses the global `SERVERFS_MAX_BINARY_TRANSFER_BYTES` and per-slot limit. File ingress also enforces its global ceiling. Native TOML uses `max_binary_transfer_bytes` in `[defaults]`. The HTTP request-body limit accommodates the largest enabled raw transfer after base64 expansion.
 
+:::note[Transfer limits]
 Whole-file transfer is not chunked or resumable. Base64 adds roughly one third to byte size and may consume substantial client context. Agents should use the binary resource or file parameter when supported; avoid copying large base64 strings into conversational prompts. For text inspection, use bounded text reads instead. Verify size, SHA-256 and destination revision after transfer.
+
+:::

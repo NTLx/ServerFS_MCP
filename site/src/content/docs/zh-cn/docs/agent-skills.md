@@ -30,7 +30,9 @@ Repo Ops 不新增独立 Skill：策略由 `serverfs-configure` 管理，接入�
 
 ## 操作边界
 
+:::caution[操作边界]
 纯文件服务不需要 Bridge；Agent 和 Repo Ops 独立启用，Shared Core 不能管理 owner。Connector 凭据不等于调用方认证。Managed 实例的普通 Workdir 策略修改使用本地实例重启流程；安装、从 v0.27.0 正向迁移及独立授权的 Shared Owner 操作属于不同范围。不支持跨版本降级，未知恢复状态失败关闭。保留原生 create-only 安装限制。不用示例覆盖现有策略，不泄露私有状态、不清除 recovery guard，也不把注册成功当作实时就绪。Skills 不替代用户授权或产品本身的权限约束。
+:::
 
 ## 可移植 Agent Plugin
 
