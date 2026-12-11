@@ -31,6 +31,64 @@ read_only = true
 
 别名唯一，以字母开头，最多 32 个字母、数字、下划线或连字符。路径必须是实际存在且已授权的目录，不允许重定向路径组件或父目录遍历。不要暴露私有服务根目录、凭据目录或整个用户主目录。可写 Workdir 同时需要显式策略和操作系统写权限。Linux 的只读策略还控制 bind mount。
 
+### 四种起步模板
+
+选择一种策略形态并替换示例别名与路径。以下只是 TOML 配置片段，不是运行时安全配置档或安装命令。
+
+| 模板 | Workdir 策略 | Bridge 前提 |
+| --- | --- | --- |
+| Reader | `read_only = true`；关闭 Agent 与 Repo Ops | 不需要 |
+| Editor | `read_only = false`；关闭 Agent 与 Repo Ops | 不需要 |
+| Repository | 可写 Workdir，设置 `repo_ops_enabled = true` | 需要授权 Bridge，不需要 Agent runtime |
+| Agent Workspace | 可写 Workdir，设置 `agent_mode = "workspace-write"` 与精确 runtime 白名单 | 需要授权 Bridge，并在宿主机独立安装、认证 Provider |
+
+**Reader**
+```toml title="Reader 模板"
+[[workdirs]]
+alias = "docs"
+path = "/absolute/existing/path"
+read_only = true
+```
+
+**Editor**
+```toml title="Editor 模板"
+[[workdirs]]
+alias = "workspace"
+path = "/absolute/existing/path"
+read_only = false
+```
+
+**Repository**
+```toml title="Repository 模板"
+[[workdirs]]
+alias = "repo"
+path = "/absolute/existing/repository"
+read_only = false
+repo_ops_enabled = true
+```
+
+**Agent Workspace**（以 Codex 为例；仅在宿主机已安装并完成认证时启用）
+```toml title="Agent Workspace 模板"
+[agent]
+enabled = true
+
+[agent.codex]
+enabled = true
+codex_bin = "codex"
+use_proxy = false
+
+[[workdirs]]
+alias = "workspace"
+path = "/absolute/existing/workspace"
+read_only = false
+agent_mode = "workspace-write"
+agent_runtimes = ["codex"]
+```
+
+Repo Ops 检查不需要启用 Agent runtime。若要使用命名的 `run_repo_action`，还必须显式配置 `repo_actions` 白名单；不要为了让模板显得完整而随意添加命令。只读 Repository Workdir 可以检查，但不能 commit 或 push。Agent 的 `workspace-write` 同时要求 `read_only = false` 和精确 runtime 白名单。
+
+这些片段只表达 Core 策略。Linux 仍需单独配置 Compose/宿主机 Bridge 部署与 attachment；macOS 和 Windows 则使用各自原生 provision 流程。修改 TOML 不会安装 Bridge、创建 attachment grant 或 Provider 凭据，也不能授权 Shared Owner 变更。组合 Shared、Agent 和 Repo Ops 前，先核对平台支持矩阵。
+
 ## 3. 理解策略继承
 
 <div class="sf-table-scroll" role="region" aria-label="设置 / Linux managed TOML / macOS / Windows TOML" tabindex="0">

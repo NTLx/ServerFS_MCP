@@ -31,6 +31,64 @@ read_only = true
 
 Aliases are unique, begin with a letter and contain up to 32 letters, digits, underscores or hyphens. Paths must be existing authorized directories, without redirected components or parent traversal. Do not expose private service roots, credentials or an entire home directory. A writable workdir requires explicit policy and OS write permission. On Linux, read-only also controls the bind mount.
 
+### Four starting templates
+
+Choose one policy shape and replace the example alias/path. These are TOML snippets, not runtime profiles or installation commands.
+
+| Template | Workdir policy | Bridge prerequisite |
+| --- | --- | --- |
+| Reader | `read_only = true`; Agent and Repo Ops disabled | None |
+| Editor | `read_only = false`; Agent and Repo Ops disabled | None |
+| Repository | Writable workdir with `repo_ops_enabled = true` | Authorized Bridge; no Agent runtime required |
+| Agent Workspace | Writable workdir, `agent_mode = "workspace-write"`, explicit runtime allowlist | Authorized Bridge and separately installed/authenticated provider |
+
+**Reader**
+```toml title="Reader template"
+[[workdirs]]
+alias = "docs"
+path = "/absolute/existing/path"
+read_only = true
+```
+
+**Editor**
+```toml title="Editor template"
+[[workdirs]]
+alias = "workspace"
+path = "/absolute/existing/path"
+read_only = false
+```
+
+**Repository**
+```toml title="Repository template"
+[[workdirs]]
+alias = "repo"
+path = "/absolute/existing/repository"
+read_only = false
+repo_ops_enabled = true
+```
+
+**Agent Workspace** (Codex example; use only a runtime installed and authenticated on the host)
+```toml title="Agent Workspace template"
+[agent]
+enabled = true
+
+[agent.codex]
+enabled = true
+codex_bin = "codex"
+use_proxy = false
+
+[[workdirs]]
+alias = "workspace"
+path = "/absolute/existing/workspace"
+read_only = false
+agent_mode = "workspace-write"
+agent_runtimes = ["codex"]
+```
+
+Repo Ops inspection can be enabled without an Agent runtime. Named `run_repo_action` actions require an explicit `repo_actions` allowlist; do not add commands merely to make the profile look complete. A read-only Repository workdir can be inspected but cannot commit or push. Agent `workspace-write` requires both `read_only = false` and an exact runtime allowlist.
+
+The snippets express Core policy only. Linux still requires its separate Compose/host-Bridge deployment and attachment configuration; macOS and Windows require their native provisioning path. A TOML edit never installs a Bridge, grants an attachment, creates provider credentials or authorizes a Shared Owner change. Check the platform support matrix before combining Shared, Agent and Repo Ops.
+
 ## 3. Understand policy inheritance
 
 <div class="sf-table-scroll" role="region" aria-label="Setting / Linux managed TOML / macOS / Windows TOML" tabindex="0">
