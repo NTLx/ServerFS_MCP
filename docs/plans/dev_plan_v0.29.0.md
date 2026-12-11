@@ -1,6 +1,6 @@
 # v0.29.0 development plan — Product Experience & Operability
 
-Status: planned; maintainer-endorsed direction, 2026-12-11. No implementation or acceptance is implied. This plan does not authorize a release, production migration, or changes to operational security policy.
+Status: implementation in progress on `integration/v0.29.0`; original maintainer-endorsed direction, 2026-12-11. No release or native acceptance is implied. This plan does not authorize a release, production migration, or changes to operational security policy.
 
 ## Goal and baseline
 
@@ -51,9 +51,9 @@ Inventory current doctor, agent_doctor, inspect_state, observability, OTel and m
 
 Minimum evidence: version/build, platform, selected component readiness, configured versus effective policy status, reason codes, relevant local IPC/HTTP checks, provider capability/availability, recovery/lease state as safe summaries, and bounded allowlisted log tails. Distinguish not installed, disabled, denied, unhealthy and not verified. Public ingress probes require appropriate authorization; never infer real ingress from dummy Connectors.
 
-Emit one redacted JSON report to stdout; the operator may redirect it to an access-restricted local file. Exclude credentials, raw private paths, provider auth/config, task prompts/results, file bodies, request URL tokens, private grants and raw log messages. Do not create an archive, follow links, inspect arbitrary directories or upload automatically. The initial report includes Core state and the configuration preview; Bridge mode is shown with availability `not_checked`, and independently managed Connector health is explicitly `not_checked`. Raw logs are omitted because no single safe cross-platform log contract exists. A later platform-specific extension may add bounded event identifiers only after source-specific filtering and security tests. Test planted secrets, aliases, malformed state, symlinks/reparse points, oversized inputs, unavailable components and partial failures. Never represent partial diagnostics as all healthy.
+Use an allowlist, bounded file reads, secure output creation and explicit redaction. Exclude credentials, raw private paths, provider auth/config, task prompts/results, file bodies, request URL tokens and private grants; do not archive arbitrary directories or follow links. Prefer one JSON file unless an archive is demonstrably useful. Export only to a local operator-selected path; no automatic upload. Test planted secrets, aliases, malformed logs, symlinks/reparse points, oversized data, unavailable components and partial failures. Never represent partial diagnostics as all healthy.
 
-Acceptance: an operator can share one artifact sufficient to classify Core startup and configuration mismatch, while the report explicitly marks Bridge and independent Connector readiness as unverified rather than guessing. Native fault injection verifies accurate Core classifications and read-only behavior. Raw logs remain outside this bundle and are collected separately with platform-native tools when required. Keep OTel and existing diagnostic sources; no independent metrics stack.
+Acceptance: an operator can share one artifact sufficient to classify common startup, config mismatch, Bridge and Connector failures without revealing sensitive data. Native fault injection verifies accurate classifications and read-only behavior. Keep OTel and existing diagnostic sources; no independent metrics stack.
 
 ## UX-03 — Onboarding and configuration templates
 
@@ -65,11 +65,11 @@ Acceptance: a fresh user can complete documented File-only installation on each 
 
 ## UX-04 — Configuration change preview
 
-Reuse lifecycle reconciliation's configured/effective revisions and native plan projection; do not add a second parser, raw text diff or persisted policy snapshot. The read-only `preview` reports revision agreement, whether restart is required, the affected Core, and (on Linux) whether the Core must be created, restarted or recreated because its mount plan changed. Shared Owner authorization is surfaced only when native validation returns its stable refusal reason. Unknown effective evidence remains unknown.
+Reuse lifecycle reconciliation's normalized configured/effective projections, not a second parser or raw text diff. Present redacted before/after capability changes, affected components, whether container recreation is necessary, active-task/lease conflicts, owner authorization requirements and stable reason codes. Missing effective evidence means unknown, not unchanged. Show only approved safe fields and aliases; no raw roots, command arguments, credentials or sensitive policy digests.
 
-Do not claim field-level before/after capability differences when the previous effective policy is not retained. Active task/lease conflicts are explicitly `not_checked`; Connector lifecycle is independent and is not included in the Core preview. Keep one JSON object on stdout, current exit statuses, and diagnostics on stderr. Preview never stops services, writes configuration, publishes grants, installs components, authorizes an apply or reserves a lease. Restart always revalidates and coordinates itself.
+Extend the existing local validate/status result additively if needed; keep one JSON object on stdout, current exit statuses, and diagnostics on stderr. validate remains read-only and optional; restart always revalidates and coordinates itself. No preview authorizes a subsequent apply or reserves a lease.
 
-Acceptance: metadata-only, root/mount changes, RO/RW transition, Runtime change, invalid policy, Shared Owner-required, concurrent edit and unknown effective state scenarios produce conservative and accurate revision/impact results. Linux container action must match the actual mount plan. Prove no stop, write, grant publication or installation during preview. Unknown active tasks, leases and independent Connector state must never be reported as healthy or unchanged.
+Acceptance: metadata-only, root/mount changes, RO/RW transition, Runtime change, invalid policy, Shared Owner-required, concurrent edit and unknown effective state scenarios predict actual affected scope. Prove no stop, write, grant publication or installation during preview. Verify actual unchanged Connector/component identity when applicable.
 
 ## UX-05/06/07 — Bounded interaction and operation improvements
 
@@ -77,10 +77,19 @@ Acceptance: metadata-only, root/mount changes, RO/RW transition, Runtime change,
 - Stop: improve discoverability of existing native lifecycle and task cancellation/admission operations. Explicitly distinguish closing ingress, stopping Core, stopping an owned Bridge, and stopping provider execution. Shared Core cannot stop its Owner or other Core tasks. Unknown prior execution retains the recovery fence; no forced cleanup or automatic credential rotation. Test effect and non-effect on unrelated components.
 - Tailscale: provide a narrow recipe for existing direct HTTP behind externally operated Serve (private tailnet) or explicitly authorized Funnel (public). Preserve exact Host/Origin, TLS, caller authentication and mapping ownership. No assumption that a cloud Host can reach a private tailnet. Validate actual access and teardown without disturbing other mappings before claiming support; no Tailscale daemon dependency or automatic mapping manager.
 
+## Implementation checkpoint — GitHub-only candidate development
+
+- UX-01: additive resource and JSON Schema implemented; verify both MCP protocol revisions and capability combinations through the public client. Host-specific support and comparative onboarding measurements remain open.
+- UX-02: initial Core-scoped support report implemented, with redacted JSON stdout, explicit unknown Bridge/Connector readiness and omitted raw logs. The original minimum evidence and acceptance above remain open; the initial report is not full UX-02 acceptance. Add bounded, source-specific evidence without weakening authorization or persisting private payloads.
+- UX-03: four bilingual TOML starting templates added; native parser validation is part of the external contract gate. Fresh native onboarding, measurements and version-matched runbooks/Skills remain open.
+- UX-04: initial revision/mount-plan preview implemented, with no second policy store. Missing field-level effective-policy evidence, active-task/lease checks and complete affected-component evidence remain open. Do not assert a field diff or absence of conflicts without evidence. Original acceptance remains the target unless the maintainer approves a narrower outcome.
+- UX-05/06/07: evaluate against the existing native/experimental surfaces; no automatic promotion or new subsystem.
+- GitHub branch is the sole source of implementation commits. Use path-scoped CI during coding; run complete exact-SHA integration when code, tests and documentation are ready. Native hosts pull the same candidate for acceptance only; no release, merge, tag, deployment, or native acceptance is implied by CI.
+
 ## Execution order and release acceptance
 
 1. Baseline inventory and measured v0.28.0 user journeys; define additive contract/diagnostic schema only where necessary. Resolve product decisions before changing public tool schemas or enabling experimental protocol features.
-2. Develop UX-01 through UX-04 in independent Linux/macOS/Windows work, reusing platform-local mechanisms. Keep workstream changes narrow and integration artifacts separate.
+2. Develop UX-01 through UX-04 in a single GitHub candidate branch, reusing independent platform-local mechanisms. Keep logical commits narrow; do not delegate coding to native hosts. Validate the same integrated SHA on each native host only after implementation is complete.
 3. Evaluate UX-05/06/07 against real need and measured feasibility. Explicitly record deferred items; do not expand scope to compensate for failed Host support.
 4. Integrate at one candidate SHA, review documentation and contract deltas, verify existing public capability combinations and native isolation. Update version-matched Skills and release metadata only in implementation/release work.
 
