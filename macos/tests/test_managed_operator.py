@@ -6,13 +6,21 @@ from pathlib import Path
 import pytest
 
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
-from serverfs_mcp.managed_operator import OperatorRefusal, preview_result, run_operator
+from serverfs_mcp.managed_operator import (
+    OperatorRefusal,
+    preview_result,
+    run_operator,
+    support_bundle_result,
+)
 from serverfs_mcp.native_config import NativeConfigError
 
 REVISION = "a" * 64
 
 
 class Backend:
+    bridge_mode = "disabled"
+    bridge_id = None
+
     def __init__(self):
         self.observation = {
             "configured_revision": REVISION,
@@ -98,6 +106,42 @@ def test_preview_reports_known_and_unknown_impact_without_guessing():
     )
     assert owner["owner_authorization_required"] is True
     assert owner["outcome"] == "refused"
+
+
+def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(capsys):
+    backend = Backend()
+    code, result = invoke(backend, "support-bundle", capsys)
+
+    assert code == 0
+    assert result["schema_version"] == 1
+    assert result["target_id"] == "fixture"
+    assert result["bridge"] == {"mode": "disabled", "availability": "disabled"}
+    assert result["connectors"] == {
+        "ownership": "independent",
+        "availability": "not_checked",
+    }
+    assert result["logs"]["status"] == "omitted"
+    assert result["configuration_preview"]["target_id"] == "fixture"
+    assert REVISION not in json.dumps(result)
+    assert backend.calls == ["preview"]
+
+
+def test_support_bundle_result_does_not_claim_unobserved_bridge_or_connector_health():
+    preview = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    result = support_bundle_result(
+        "fixture",
+        preview,
+        bridge_mode="owned",
+        platform_name="linux",
+    )
+
+    assert result["bridge"]["availability"] == "not_checked"
+    assert result["connectors"]["availability"] == "not_checked"
+    assert result["core"]["component_state"] == "unknown"
 
 
 def test_read_only_verbs(capsys):
