@@ -119,7 +119,7 @@ def test_current_website_examples_parse(language: str) -> None:
         pytest.skip("Shell syntax check requires Bash")
     source = Path(__file__).resolve().parents[2] / "site/src/content/docs"
     pattern = re.compile(
-        r"^```([a-z]+)[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL
+        r"^```([a-z]+)(?:[ \t]+[^\n]*)?[ \t]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL
     )
     checked = 0
     for path in sorted(source.rglob("*.md")):
