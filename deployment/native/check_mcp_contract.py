@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import itertools
 import json
 import runpy
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 BASELINE_SHA256 = "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
@@ -125,6 +128,120 @@ async def check_disabled_extensions() -> None:
     print("P2_DISABLED_BOUNDARY_PASS")
 
 
+
+def experience_schemas(repository: Path):
+    """Load the reviewed additive contracts, without a remote schema lookup."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+
+    folder = repository / "contracts/v0.29.0"
+    schemas = {}
+    registry = Registry()
+    for name in ("capabilities-resource", "configuration-preview", "support-bundle"):
+        schema = json.loads((folder / f"{name}.schema.json").read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+        registry = registry.with_resource(schema["$id"], Resource.from_contents(schema))
+        schemas[name] = schema
+    return {
+        name: Draft202012Validator(schema, registry=registry)
+        for name, schema in schemas.items()
+    }
+
+
+async def check_capability_discovery(validator) -> None:
+    """Exercise the public resource over both supported MCP protocol modes."""
+    from mcp import Client
+
+    from serverfs_mcp.config import Settings
+    from serverfs_mcp.main import create_server
+    from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir, WorkdirRegistry
+
+    class NoBridgeCalls:
+        calls = 0
+
+        async def call(self, *args, **kwargs):
+            self.calls += 1
+            raise AssertionError("capability discovery must not call the Bridge")
+
+    uri = "serverfs://capabilities"
+    with tempfile.TemporaryDirectory(prefix="serverfs-v029-contract-") as scratch:
+        root = Path(scratch)
+        for writable, binary, agent, repo in itertools.product((False, True), repeat=4):
+            if agent and not writable:
+                continue
+            policy = EffectiveWorkdirPolicy(
+                binary_transfer_enabled=binary,
+                repo_ops_enabled=repo,
+                agent_mode="workspace-write" if agent else "disabled",
+                agent_runtimes=frozenset({"codex"}) if agent else frozenset(),
+            )
+            wd = Workdir(
+                "fixture", root, "PRIVATE_CAPABILITY_FIXTURE", read_only=not writable, policy=policy
+            )
+            settings = Settings(agent_bridge_enabled=agent or repo)
+            bridge = NoBridgeCalls()
+            for mode in ("legacy", "auto"):
+                server = create_server(
+                    settings, WorkdirRegistry([wd]), bridge if agent or repo else None
+                )
+                async with Client(server, mode=mode, raise_exceptions=True) as client:
+                    resources = await client.list_resources()
+                    assert uri in {str(item.uri) for item in resources.resources}
+                    response = await client.read_resource(uri)
+                    assert len(response.contents) == 1
+                    assert response.contents[0].mime_type == "application/json"
+                    content = response.contents[0].text
+                    document = json.loads(content)
+                    validator.validate(document)
+                    assert "PRIVATE_CAPABILITY_FIXTURE" not in content
+                    assert str(root) not in content
+                    assert document["workdirs"][0]["alias"] == "fixture"
+                    assert document["capabilities"]["filesystem"] == {
+                        "read": True, "write": writable, "binary_transfer": binary
+                    }
+                    assert document["capabilities"]["agent_delegation"]["configured"] is agent
+                    assert document["capabilities"]["repo_ops"]["configured"] is repo
+                    assert document["components"]["agent_bridge"]["availability"] == (
+                        "not_checked" if agent or repo else "disabled"
+                    )
+                    registered = {tool.name for tool in (await client.list_tools()).tools}
+                    assert ("submit_agent_task" in registered) is agent
+                    assert ("inspect_repo" in registered) is repo
+                    assert ("download_binary_file" in registered) is binary
+            assert bridge.calls == 0
+    print("V029_CAPABILITIES_RESOURCE_PASS legacy+modern policy variants")
+
+
+def check_experience_cli(validators) -> None:
+    """Exercise real CLI refusal paths that never select an installed instance."""
+    for operation, schema in (
+        ("preview", "configuration-preview"),
+        ("support-bundle", "support-bundle"),
+    ):
+        for target, code, expected_target, reason in (
+            ("default", 3, "default", "COMPONENT_NOT_INSTALLED"),
+            ("PRIVATE/INVALID", 2, "invalid", "INVALID_CONFIG"),
+        ):
+            completed = subprocess.run(
+                [sys.executable, "-I", "-B", "-m", "serverfs_mcp.cli",
+                 "instance", operation, "--instance", target],
+                capture_output=True, text=True, encoding="utf-8", timeout=30, check=False,
+            )
+            assert completed.returncode == code, (operation, completed.returncode)
+            document = json.loads(completed.stdout)
+            validators[schema].validate(document)
+            preview = (
+                document if operation == "preview" else document["configuration_preview"]
+            )
+            assert document["target_id"] == preview["target_id"] == expected_target
+            assert preview["reason_code"] == reason
+            assert preview["restart_required"] is None
+            assert preview["active_task_conflicts"] == "not_checked"
+            assert "PRIVATE/INVALID" not in completed.stdout
+    print("V029_EXPERIENCE_CLI_REFUSAL_PASS")
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
@@ -143,6 +260,9 @@ def main() -> None:
     compare_contract(actual, expected, platform)
     if args.target == "v0.27.0":
         asyncio.run(check_disabled_extensions())
+        validators = experience_schemas(repository)
+        asyncio.run(check_capability_discovery(validators["capabilities-resource"]))
+        check_experience_cli(validators)
     print(
         f"CONTRACT_PASS {platform} target={args.target} variants={len(actual['variants'])} "
         f"tools={len(actual['definitions'])} sdk={actual['mcp_sdk_version']}"
