@@ -433,7 +433,8 @@ def test_owned_operator_restarts_only_selected_components(operator, monkeypatch,
     new_receipt = {**receipt, "generation": "e" * 32, "invocation": "f" * 32}
     published = False
 
-    def attachment(_):
+    def attachment(_, *, observation_only=False):
+        assert not observation_only
         if not coordinated:
             return receipt
         return (
