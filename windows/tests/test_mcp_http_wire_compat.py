@@ -136,6 +136,18 @@ def _client_roundtrip(url: str, mode: str):
     return asyncio.run(run())
 
 
+def _capability_resource_roundtrip(url: str, mode: str):
+    async def run():
+        async with httpx2.AsyncClient(trust_env=False) as http_client:
+            transport = streamable_http_client(url, http_client=http_client)
+            async with Client(transport, mode=mode, raise_exceptions=True) as client:
+                tools = await client.list_tools()
+                resource = await client.read_resource("serverfs://capabilities")
+                return str(client.protocol_version), {tool.name for tool in tools.tools}, resource
+
+    return asyncio.run(run())
+
+
 def _stateful_app():
     server = create_server(Settings(), WorkdirRegistry([]))
     return server.streamable_http_app()
@@ -270,6 +282,41 @@ def test_stateful_auto_client_discovers_then_uses_modern_protocol() -> None:
     assert any(request["rpc_method"] == "tools/list" for request in requests)
     assert any(request["rpc_method"] == "tools/call" for request in requests)
     assert all(request["rpc_method"] != "initialize" for request in requests)
+
+
+@pytest.mark.parametrize(
+    ("mode", "protocol"),
+    [("legacy", "2025-11-25"), ("2026-07-28", "2026-07-28")],
+)
+def test_capabilities_resource_is_readable_over_both_protocol_revisions(mode, protocol) -> None:
+    with _serve(_stateful_app()) as (url, recorder):
+        actual_protocol, tools, resource = _capability_resource_roundtrip(url, mode)
+
+    assert actual_protocol == protocol
+    assert "list_workdirs" in tools
+    assert "serverfs_capabilities" not in tools
+    assert resource.contents and isinstance(resource.contents[0].text, str)
+    document = json.loads(resource.contents[0].text)
+    assert document["schema_version"] == 1
+    assert document["server"]["name"] == "ServerFS"
+    assert document["workdirs"] == []
+    assert document["capabilities"]["filesystem"] == {
+        "read": False,
+        "write": False,
+        "binary_transfer": False,
+    }
+    assert document["components"]["agent_bridge"] == {
+        "configured": False,
+        "availability": "disabled",
+    }
+    read = next(request for request in recorder.requests if request["rpc_method"] == "resources/read")
+    if protocol == "2025-11-25":
+        session = next(request for request in recorder.requests if request["rpc_method"] == "initialize")
+        session_id = session.get("response_session_id")
+        assert session_id
+        assert read["headers"].get("mcp-session-id") == session_id
+    else:
+        assert read["headers"].get("mcp-protocol-version") == protocol
 
 
 def test_stateless_legacy_client_calls_tool_without_session_lifecycle() -> None:
