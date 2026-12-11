@@ -142,6 +142,7 @@ def test_support_bundle_result_does_not_claim_unobserved_bridge_or_connector_hea
     assert result["bridge"]["availability"] == "not_checked"
     assert result["connectors"]["availability"] == "not_checked"
     assert result["bridge"]["availability"] == "ready"
+    assert result["bridge"]["availability"] == "ready"
     assert result["core"]["component_state"] == "unknown"
 
 
@@ -378,6 +379,8 @@ def test_stale_preview_discards_capability_diff():
 
 def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     backend = Backend()
+    backend.bridge_mode = "owned"
+    backend.bridge_id = "bridge"
     backend.support_observations = lambda: {
         "source": "linux_managed",
         "bridge_process": "owner_alive",
