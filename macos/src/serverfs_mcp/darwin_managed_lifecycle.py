@@ -105,6 +105,7 @@ def managed_owned_configuration_status(
     *,
     home: Path | None,
     default_bridge_config: Path | None = None,
+    observation_only: bool = False,
 ) -> dict:
     """Observe configured policy independently of the running Core generation."""
     import hashlib
@@ -182,7 +183,7 @@ def managed_owned_configuration_status(
                 python,
                 identity,
                 resources.config_path.parent,
-                "--prepare-update",
+                "--preview-update" if observation_only else "--prepare-update",
                 render_request_from_config(candidate.workdirs, candidate.settings),
             )
             if receipt["previous_generation"] != generation or not receipt["aliases"]:

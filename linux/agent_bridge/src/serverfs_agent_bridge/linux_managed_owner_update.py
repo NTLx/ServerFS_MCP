@@ -548,7 +548,12 @@ def _require_idle(config: BridgeConfig, previous: OwnerState, candidate: dict) -
 
 
 def prepare_request(
-    bridge_id: str, core_id: str, request: dict | None, *, next_slots: dict | None = None
+    bridge_id: str,
+    core_id: str,
+    request: dict | None,
+    *,
+    next_slots: dict | None = None,
+    observation_only: bool = False,
 ) -> dict:
     from .linux_managed_attachment import inspect_attachment
 
@@ -558,7 +563,19 @@ def prepare_request(
         raise ValueError("owner changed during preflight")
     if update is not None:
         _, config, previous, candidate = update
-        _require_idle(config, previous, candidate)
+        if observation_only:
+            root = config.state_dir.parent.parent
+            captured = preflight_owner_update(
+                root, previous=previous, candidate_document=candidate
+            )
+            if TaskStore.inspect_managed_transition_blockers(
+                config.state_dir,
+                core_id=previous.credential.core_id,
+                rebound_aliases=captured.plan.rebound_aliases,
+            ):
+                raise ValueError("owner durable task state is unsafe")
+        else:
+            _require_idle(config, previous, candidate)
     if inspect_attachment(bridge_id, core_id, None) != old:
         raise ValueError("owner changed during preflight")
     return {**receipt, "invocation": old["invocation"]}
@@ -702,12 +719,14 @@ def main() -> int:
         "action",
         choices=(
             "prepare",
+            "preview",
             "apply",
             "start",
             "stop",
             "verify",
             "inspect-shared",
             "inspect-staged",
+            "inspect-staged-preview",
             "inspect-staged-shared",
             "start-staged",
         ),
@@ -722,7 +741,7 @@ def main() -> int:
         if not 0 < len(raw) <= 256 * 1024:
             raise ValueError("invalid request size")
         payload = json.loads(raw)
-        if args.action in {"inspect-staged", "inspect-staged-shared"}:
+        if args.action in {"inspect-staged", "inspect-staged-preview", "inspect-staged-shared"}:
             from .linux_managed_attachment import (
                 inspect_staged_owned_attachment,
                 inspect_staged_shared_attachment,
@@ -735,7 +754,12 @@ def main() -> int:
                 if args.action == "inspect-staged-shared"
                 else inspect_staged_owned_attachment
             )
-            result = inspect(args.bridge_id, args.core_id, payload["request"])
+            if args.action == "inspect-staged-preview":
+                result = inspect(
+                    args.bridge_id, args.core_id, payload["request"], observation_only=True
+                )
+            else:
+                result = inspect(args.bridge_id, args.core_id, payload["request"])
             if result["slots"] != payload["slots"]:
                 raise ValueError("staged Core slots differ")
         elif args.action == "inspect-shared":
@@ -751,11 +775,15 @@ def main() -> int:
             )
             if payload["slots"] != result["slots"]:
                 raise ValueError("Shared Core slots require owner authorization")
-        elif args.action == "prepare":
+        elif args.action in {"prepare", "preview"}:
             if not isinstance(payload, dict) or set(payload) != {"request", "slots"}:
                 raise ValueError("invalid owner prepare input")
             result = prepare_request(
-                args.bridge_id, args.core_id, payload["request"], next_slots=payload["slots"]
+                args.bridge_id,
+                args.core_id,
+                payload["request"],
+                next_slots=payload["slots"],
+                observation_only=args.action == "preview",
             )
             if "next_generation" in result:
                 _service_action(args.bridge_id, None)

@@ -7,7 +7,7 @@ import hmac
 import json
 import re
 import sys
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -477,8 +477,11 @@ def _capture_installed_owner_update(
     *,
     stopped: bool = False,
     blocked_transaction: str | None = None,
+    observation_only: bool = False,
 ):
     """Capture the same installed policy in preflight and blocked publication."""
+    if observation_only and blocked_transaction is not None:
+        raise ValueError("preview cannot authorize owner publication")
     document = _read(root, "bridge.json")
     old_generation = document.get("managed_generation")
     generation_revision(old_generation)
@@ -513,7 +516,11 @@ def _capture_installed_owner_update(
         return result
 
     expected = capture()
-    with _hold_existing_leases(root, expected.previous.prepared_scope):
+    with (
+        nullcontext()
+        if observation_only
+        else _hold_existing_leases(root, expected.previous.prepared_scope)
+    ):
         if capture() != expected:
             raise ValueError("owner update preflight changed")
         revision = hmac.new(
@@ -551,10 +558,17 @@ def _capture_installed_owner_update(
 
 
 def prepare_installed_owner_update(
-    root: Path, instance: str, request: dict, *, stopped: bool = False
+    root: Path,
+    instance: str,
+    request: dict,
+    *,
+    stopped: bool = False,
+    observation_only: bool = False,
 ) -> dict:
     """Return only a keyed receipt of verified installed policy and binding."""
-    return _capture_installed_owner_update(root, instance, request, stopped=stopped)[2]
+    return _capture_installed_owner_update(
+        root, instance, request, stopped=stopped, observation_only=observation_only
+    )[2]
 
 
 def publish_installed_owner_update(
@@ -689,6 +703,7 @@ def main() -> int:
                 "--stopped",
                 "--nonexecuting",
                 "--prepare-update",
+                "--preview-update",
                 "--publish-update",
             }
         ):
@@ -705,11 +720,19 @@ def main() -> int:
             if flags != ["--publish-update"]:
                 raise ValueError
             result = publish_manager_update(root, instance, request)
-        elif "--prepare-update" in flags:
-            if "--staged" in flags or "--nonexecuting" in flags:
+        elif "--prepare-update" in flags or "--preview-update" in flags:
+            if (
+                "--staged" in flags
+                or "--nonexecuting" in flags
+                or {"--prepare-update", "--preview-update"} <= set(flags)
+            ):
                 raise ValueError
             result = prepare_installed_owner_update(
-                root, instance, request, stopped="--stopped" in flags
+                root,
+                instance,
+                request,
+                stopped="--stopped" in flags,
+                observation_only="--preview-update" in flags,
             )
         else:
             generation = inspect_attachment(

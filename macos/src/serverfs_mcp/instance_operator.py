@@ -44,13 +44,13 @@ class NativeOperator:
     def config_path(self):
         return self.root / "serverfs.toml"
 
-    def status(self):
+    def status(self, *, observation_only=False):
         if self.identity.bridge_mode == "shared":
             from .darwin_managed_shared_core import managed_shared_status
 
             return managed_shared_status(self.identity)
         if self.identity.bridge_mode == "owned":
-            observed = owned_instance_status(self.identity)
+            observed = owned_instance_status(self.identity, observation_only=observation_only)
             registration = observed["registrations"].get("core")
         else:
             observed = runtime.instance_status(self.identity)
@@ -66,7 +66,7 @@ class NativeOperator:
         )
         return observed
 
-    def validate(self):
+    def validate(self, *, observation_only=False):
         if self.identity.bridge_mode == "shared":
             from .darwin_managed_shared_core import capture_installed_shared_core
 
@@ -76,7 +76,7 @@ class NativeOperator:
                 raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
             if captured.manifest != self.document:
                 raise OperatorRefusal("CONFIG_CHANGED", 5)
-            observed = self.status()
+            observed = self.status(observation_only=observation_only)
             if (
                 observed["configuration_state"] not in {"applied", "pending"}
                 or observed["configured_revision"] != captured.revision
@@ -93,7 +93,7 @@ class NativeOperator:
                 if str(exc) == "managed owned Core policy is invalid":
                     raise OperatorRefusal("INVALID_CONFIG", 2) from None
                 raise
-            observed = self.status()
+            observed = self.status(observation_only=observation_only)
             if (
                 observed.get("configuration_state") not in {"applied", "pending"}
                 or observed.get("configured_revision") is None
@@ -113,7 +113,7 @@ class NativeOperator:
         _, _, _, env, _ = runtime._core_launch_details(self.identity, current, root)
         if not env.get("SERVERFS_HTTP_API_KEY"):
             raise OperatorRefusal("NOT_VERIFIED")
-        observed = self.status()
+        observed = self.status(observation_only=observation_only)
         revision = file_core_revision(candidate)
         if observed.get("configured_revision") != revision:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
@@ -235,12 +235,12 @@ class NativeOperator:
         capability_diff = None
         reason = None
         try:
-            observed = self.validate()
+            observed = self.validate(observation_only=True)
             capability_diff = self._capability_diff(observed)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
-                observed = self.status()
+                observed = self.status(observation_only=True)
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
                 observed = {}
             if reason == "OWNER_AUTH_REQUIRED":

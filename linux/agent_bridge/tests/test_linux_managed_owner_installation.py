@@ -993,3 +993,38 @@ def test_provision_refuses_caller_supplied_generation(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="allocated only"):
         provision(manifest, managed_owned=True)
     assert not root.exists()
+
+
+def test_observation_only_prepare_checks_durable_tasks_without_writer_leases(monkeypatch):
+    from types import SimpleNamespace
+
+    from serverfs_agent_bridge import linux_managed_attachment, linux_managed_owner_update
+
+    module = linux_managed_owner_update
+    config = SimpleNamespace(state_dir=Path("/private/bridge/state"))
+    previous = SimpleNamespace(credential=SimpleNamespace(core_id="core-blue"))
+    candidate = {}
+    receipt = {"generation": "a" * 32, "slots": {}, "revision": "b" * 64}
+    old = {**receipt, "invocation": None}
+    monkeypatch.setattr(linux_managed_attachment, "inspect_attachment", lambda *a, **kw: old)
+    update = (None, config, previous, candidate)
+    monkeypatch.setattr(module, "_request_candidate", lambda *a, **kw: (receipt, update))
+    monkeypatch.setattr(
+        module,
+        "preflight_owner_update",
+        lambda *a, **kw: SimpleNamespace(plan=SimpleNamespace(rebound_aliases=())),
+    )
+    monkeypatch.setattr(
+        module, "_require_idle", lambda *a: pytest.fail("preview acquired a writer lease")
+    )
+    monkeypatch.setattr(
+        module.TaskStore, "inspect_managed_transition_blockers", lambda *a, **kw: frozenset()
+    )
+    assert module.prepare_request("owner", "core-blue", {}, observation_only=True) == old
+    monkeypatch.setattr(
+        module.TaskStore,
+        "inspect_managed_transition_blockers",
+        lambda *a, **kw: frozenset({"nonterminal-task"}),
+    )
+    with pytest.raises(ValueError, match="durable task state"):
+        module.prepare_request("owner", "core-blue", {}, observation_only=True)

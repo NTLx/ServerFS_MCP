@@ -400,6 +400,12 @@ def test_v1_installed_worker_dispatches_without_v2_credentials(tmp_path, monkeyp
         "workdirs": [{**request["workdirs"][0], "agent_runtimes": ["claude"]}],
     }
     receipt = invoke("--prepare-update", narrowed)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "serverfs_agent_bridge.leases.hold_existing_owner_leases",
+            lambda *a: pytest.fail("preview acquired a writer lease"),
+        )
+        assert invoke("--preview-update", narrowed) == receipt
     next_generation = receipt["generation"]
     with _blocked_manager(home / "state", next_generation):
         with _blocked_manager(home.parent.parent, next_generation):

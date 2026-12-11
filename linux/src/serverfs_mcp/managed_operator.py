@@ -578,7 +578,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 code, reason = 4, "GENERATION_MISMATCH"
     except Exception as exc:  # noqa: BLE001 - redact all native diagnostics
         code, reason = _error(exc)
-        if backend is not None and operation != "config-path":
+        if backend is not None and operation not in {"config-path", "preview", "support-bundle"}:
             try:
                 observation = backend.status()
             except Exception:  # noqa: BLE001 - do not manufacture effective authority

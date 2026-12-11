@@ -522,7 +522,7 @@ def capture_managed_shared(
     return candidate, auth, binding, bridge, gate
 
 
-def capture_managed_owned_update(manifest: Manifest):
+def capture_managed_owned_update(manifest: Manifest, *, observation_only=False):
     """Read-only candidate/installed-owner reconciliation across the worker boundary.
 
     Never use the edited TOML as evidence of the previous generation.
@@ -596,7 +596,7 @@ def capture_managed_owned_update(manifest: Manifest):
                 "serverfs_agent_bridge.windows_managed_attachment",
                 str(root),
                 instance,
-                "--prepare-update",
+                "--preview-update" if observation_only else "--prepare-update",
                 *(["--stopped"] if gate.phase == "stopped" else []),
             ],
             input=json.dumps(request),

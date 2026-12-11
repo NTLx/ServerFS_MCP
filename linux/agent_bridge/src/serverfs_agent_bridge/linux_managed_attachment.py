@@ -149,8 +149,12 @@ def _capture_attachment(
     )
 
 
-def inspect_staged_owned_attachment(bridge_id: str, core_id: str, request: dict) -> dict:
-    return _inspect_staged_attachment(bridge_id, core_id, request, shared=False)
+def inspect_staged_owned_attachment(
+    bridge_id: str, core_id: str, request: dict, *, observation_only: bool = False
+) -> dict:
+    return _inspect_staged_attachment(
+        bridge_id, core_id, request, shared=False, observation_only=observation_only
+    )
 
 
 def inspect_staged_shared_attachment(bridge_id: str, core_id: str, request: dict) -> dict:
@@ -159,9 +163,15 @@ def inspect_staged_shared_attachment(bridge_id: str, core_id: str, request: dict
 
 
 def _inspect_staged_attachment(
-    bridge_id: str, core_id: str, request: dict, *, shared: bool
+    bridge_id: str,
+    core_id: str,
+    request: dict,
+    *,
+    shared: bool,
+    observation_only: bool = False,
 ) -> dict:
     """Read-only first-admission proof from the selected installed Bridge."""
+    from contextlib import nullcontext
     from .linux_managed_owner_update import _hold_existing_leases, _service_action
     from .managed_owner_state import require_blocked_owner
     from .managed_reconciliation import capture_scope
@@ -209,7 +219,7 @@ def _inspect_staged_attachment(
         ):
             raise ValueError("staged owner scope or native service differs")
 
-    with _hold_existing_leases(config, state):
+    with nullcontext() if observation_only else _hold_existing_leases(config, state):
         check()
         repeated = _capture_attachment(bridge_id, core_id, request, shared=shared)
         if (

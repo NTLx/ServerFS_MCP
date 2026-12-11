@@ -65,7 +65,7 @@ def _stage_attached(instance_id, config, image, port, bridge_id, *, mode):
         return _stage_core(instance_id, config, image, port, bridge_id=bridge_id, mode=mode)
 
 
-def staged_owned_plan(instance_id, bridge_id, candidate, *, shared=False):
+def staged_owned_plan(instance_id, bridge_id, candidate, *, shared=False, observation_only=False):
     """The installed Bridge worker proves exact scope, generation and inactive unit."""
     owner_root = Path.home() / ".config/serverfs-agent-bridge/instances" / bridge_id
     if os.path.lexists(owner_root / "legacy-v027-migration"):
@@ -88,10 +88,17 @@ def staged_owned_plan(instance_id, bridge_id, candidate, *, shared=False):
     request = render_request_from_config(candidate.workdirs, candidate.settings)
     payload = {"request": request, "slots": slots}
     try:
+        action = (
+            "inspect-staged-shared"
+            if shared
+            else "inspect-staged-preview"
+            if observation_only
+            else "inspect-staged"
+        )
         receipt = _installed_owner_worker(
             bridge_id,
             "serverfs_agent_bridge.linux_managed_owner_update",
-            ["inspect-staged-shared" if shared else "inspect-staged", "--core-id", instance_id],
+            [action, "--core-id", instance_id],
             payload,
         )
         if (
@@ -227,8 +234,10 @@ def _stage_core(instance_id, config, image, port, *, base=None, bridge_id=None, 
     }
 
 
-def inspect_fresh_owned(operator):
-    """Read-only staged observation under existing manager locks."""
+def inspect_fresh_owned(operator, *, observation_only=False):
+    """Read-only staged observation; preview never reserves writer or manager leases."""
+    if observation_only:
+        return fresh_owned_snapshot(operator, observation_only=True)
     app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / operator.bridge_id
     state = operator.bridge_root / "bridge/state"
     with (
@@ -239,7 +248,7 @@ def inspect_fresh_owned(operator):
         return fresh_owned_snapshot(operator)
 
 
-def fresh_owned_snapshot(operator, *, shared=False):
+def fresh_owned_snapshot(operator, *, shared=False, observation_only=False):
     """Verify a fresh staged attachment under the caller's manager locks."""
     if (
         operator.bridge_id is None
@@ -273,7 +282,11 @@ def fresh_owned_snapshot(operator, *, shared=False):
     if candidate.snapshot != checked.snapshot or candidate.root_chains != checked.root_chains:
         raise OperatorRefusal("CONFIG_CHANGED", 5)
     plan, receipt, payload = staged_owned_plan(
-        operator.identity.instance_id, operator.bridge_id, candidate, shared=shared
+        operator.identity.instance_id,
+        operator.bridge_id,
+        candidate,
+        shared=shared,
+        observation_only=observation_only,
     )
     generation = receipt["generation"]
     core_gate = ActivationRecord("blocked", plan.revision, generation)

@@ -579,6 +579,7 @@ def _capture_named_owner_update(
     allow_test_fake: bool = False,
     blocked_transaction: str | None = None,
     leases_held: bool = False,
+    observation_only: bool = False,
 ) -> OwnerUpdateCandidate:
     """Prepare a narrowing-only policy update without writing private state.
 
@@ -660,7 +661,11 @@ def _capture_named_owner_update(
         candidate_policies=tuple(next_config.policies._by_alias.values()),
     )
     prepared = prepare_owner_state(state, plan=plan, generation=generation)
-    with nullcontext() if leases_held else _hold_existing_leases(bridge_home, state):
+    with (
+        nullcontext()
+        if leases_held or observation_only
+        else _hold_existing_leases(bridge_home, state)
+    ):
         if TaskStore.inspect_managed_transition_blockers(
             config.state_dir, core_id=identifier, rebound_aliases=plan.rebound_aliases
         ):
@@ -834,11 +839,14 @@ def _installed_owner_update(
     *,
     allow_test_fake: bool = False,
     blocked_transaction: str | None = None,
+    observation_only: bool = False,
 ) -> tuple[OwnerUpdateCandidate, dict]:
     """Use identical captured inputs for preflight and stopped publication."""
     from .managed_owner_gate import generation_revision
     from .managed_owner_state import _read
 
+    if observation_only and blocked_transaction is not None:
+        raise ValueError("preview cannot authorize owner publication")
     document = _read(bridge_home, "bridge.json", 0o600)
     old_generation = document.get("managed_generation")
     generation_revision(old_generation)
@@ -860,14 +868,19 @@ def _installed_owner_update(
             allow_test_fake=allow_test_fake,
             leases_held=leases_held,
             blocked_transaction=blocked_transaction,
+            observation_only=observation_only,
         )
         if result.old_config != document:
             raise ValueError("installed owner policy changed")
         return result
 
     expected = capture()
-    with _hold_existing_leases(bridge_home, expected.previous):
-        if capture(leases_held=True) != expected:
+    with (
+        nullcontext()
+        if observation_only
+        else _hold_existing_leases(bridge_home, expected.previous)
+    ):
+        if capture(leases_held=not observation_only) != expected:
             raise ValueError("owner update preflight changed")
         credentials = expected.previous.credentials
         if not credentials:
@@ -908,7 +921,12 @@ def _installed_owner_update(
 
 
 def prepare_installed_owner_update(
-    identifier: str, bridge_home: Path, request: dict, *, allow_test_fake: bool = False
+    identifier: str,
+    bridge_home: Path,
+    request: dict,
+    *,
+    allow_test_fake: bool = False,
+    observation_only: bool = False,
 ) -> dict:
     """Read-only receipt; refuse unsupported execution before stopping services."""
     from .managed_owner_state import _read
@@ -922,12 +940,14 @@ def prepare_installed_owner_update(
             bridge_home,
             request,
             allow_test_fake=allow_test_fake,
+            observation_only=observation_only,
         )
     expected, receipt = _installed_owner_update(
         identifier,
         bridge_home,
         request,
         allow_test_fake=allow_test_fake,
+        observation_only=observation_only,
     )
     _require_publishable_owner(expected)
     return receipt
@@ -1077,6 +1097,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--managed-owned", action="store_true")
     parser.add_argument("--managed-owned-v1", action="store_true")
     parser.add_argument("--prepare-update", action="store_true")
+    parser.add_argument("--preview-update", action="store_true")
     parser.add_argument("--publish-update", action="store_true")
     parser.add_argument("--check-staged", action="store_true")
     parser.add_argument("--check-attached", action="store_true")
@@ -1085,6 +1106,7 @@ def main(argv: list[str] | None = None) -> int:
         sum(
             (
                 args.prepare_update,
+                args.preview_update,
                 args.publish_update,
                 args.check,
                 args.check_staged,
@@ -1109,8 +1131,13 @@ def main(argv: list[str] | None = None) -> int:
             raise BridgeError("BRIDGE_CONFIG_INVALID", "named Bridge request must be an object")
         if args.managed_owned and (args.check or set(request) != {"policy", "grant_materials"}):
             raise ValueError("managed staging requires a new v2 owned instance")
-        if args.prepare_update:
-            result = prepare_installed_owner_update(args.instance, args.bridge_home, request)
+        if args.prepare_update or args.preview_update:
+            result = prepare_installed_owner_update(
+                args.instance,
+                args.bridge_home,
+                request,
+                observation_only=args.preview_update,
+            )
         elif args.publish_update:
             result = publish_manager_update(args.instance, args.bridge_home, request)
         elif args.check_staged:

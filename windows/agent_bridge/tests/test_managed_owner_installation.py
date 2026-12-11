@@ -581,6 +581,10 @@ def test_read_only_attachment_validates_native_pins_and_owner_policy(
     with leases.acquire_exclusive(lease_id):
         with pytest.raises(BridgeError, match="busy"):
             prepare_installed_owner_update(home, config.bridge_id, narrowed)
+        observed = prepare_installed_owner_update(
+            home, config.bridge_id, narrowed, observation_only=True
+        )
+        assert observed == receipt
     assert prepared.prepared_scope == ()
     assert prepared.prepared_methods == frozenset()
     assert prepared.credential == prior_state.credential

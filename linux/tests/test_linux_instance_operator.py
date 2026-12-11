@@ -653,14 +653,18 @@ def test_preview_uses_mount_plan_and_never_mutates(operator, monkeypatch):
     monkeypatch.setattr(operator, "_previous", lambda _record: ())
     plan = SimpleNamespace(revision="b" * 64, recreate_core=True)
     monkeypatch.setattr(
-        operator, "_plan_with_candidate", lambda _previous, candidate: (candidate, plan)
+        operator,
+        "_plan_with_candidate",
+        lambda _previous, candidate, *, observation_only: (
+            (candidate, plan) if observation_only else pytest.fail("preview took apply path")
+        ),
     )
     monkeypatch.setattr(operator, "_validate_compose", lambda _plan: "validated")
     monkeypatch.setattr(operator, "_capability_diff", lambda *_: None)
     monkeypatch.setattr(
         operator,
         "status",
-        lambda: {
+        lambda **kwargs: {
             "configured_revision": "b" * 64,
             "effective_revision": "a" * 64,
             "configuration_state": "pending",

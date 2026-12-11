@@ -343,7 +343,7 @@ class LinuxOperator:
             return mode
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
 
-    def _attachment(self, candidate):
+    def _attachment(self, candidate, *, observation_only=False):
         if self.bridge_id is None:
             return None
         if self.bridge_mode == "shared" and (
@@ -368,7 +368,11 @@ class LinuxOperator:
             plan = plan_file_core(candidate, previous)
             request = None
         receipt = self._owner_worker(
-            "inspect-shared" if self.bridge_mode == "shared" else "prepare",
+            "inspect-shared"
+            if self.bridge_mode == "shared"
+            else "preview"
+            if observation_only
+            else "prepare",
             {"request": request, "slots": self._owner_slots(candidate, plan)},
         )
         if self.bridge_mode == "shared" and (
@@ -426,7 +430,7 @@ class LinuxOperator:
                     raise ValueError
                 return receipt
             fields = {"generation", "slots", "revision", "invocation"}
-            if action == "prepare" and "next_generation" in receipt:
+            if action in {"prepare", "preview"} and "next_generation" in receipt:
                 fields.add("next_generation")
                 if "next_slots" in receipt:
                     fields.add("next_slots")
@@ -454,7 +458,7 @@ class LinuxOperator:
             if "next_slots" in receipt:
                 slots = receipt["next_slots"]
                 if (
-                    action != "prepare"
+                    action not in {"prepare", "preview"}
                     or "next_generation" not in receipt
                     or not isinstance(slots, dict)
                     or slots == receipt["slots"]
@@ -940,12 +944,13 @@ class LinuxOperator:
         )
         return candidate
 
-    def _plan_with_candidate(self, previous, candidate=None):
+    def _plan_with_candidate(self, previous, candidate=None, *, observation_only=False):
         try:
             candidate = self._capture() if candidate is None else candidate
             if self._capture() != candidate:
                 raise OperatorRefusal("CONFIG_CHANGED", 5)
-            plan = self._plan_candidate(candidate, previous, self._attachment(candidate))
+            attachment = self._attachment(candidate, observation_only=observation_only)
+            plan = self._plan_candidate(candidate, previous, attachment)
             return candidate, plan
         except MountPlanError:
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
@@ -1239,10 +1244,10 @@ class LinuxOperator:
         except (ActivationError, OSError):
             return False
 
-    def _fresh_owned_status(self):
+    def _fresh_owned_status(self, *, observation_only=False):
         from .linux_managed_install import inspect_fresh_owned
 
-        _, plan, *_ = inspect_fresh_owned(self)
+        _, plan, *_ = inspect_fresh_owned(self, observation_only=observation_only)
         return {
             "configuration_state": "pending",
             "configured_revision": plan.revision,
@@ -1250,10 +1255,10 @@ class LinuxOperator:
             "component_state": "stopped",
         }
 
-    def status(self):
+    def status(self, *, observation_only=False):
         if self._fresh_owned_staged():
             try:
-                return self._fresh_owned_status()
+                return self._fresh_owned_status(observation_only=observation_only)
             except (ActivationError, OperatorRefusal, NativeConfigError, ValueError, OSError):
                 return {
                     "configuration_state": "failed",
@@ -1265,7 +1270,11 @@ class LinuxOperator:
         record = self._container()
         previous = self._previous(record)
         try:
-            configured = self._plan(previous).revision
+            if observation_only:
+                _, plan = self._plan_with_candidate(previous, observation_only=True)
+            else:
+                plan = self._plan(previous)
+            configured = plan.revision
             invalid = False
         except (NativeConfigError, ValueError, OSError):
             configured, invalid = None, True
@@ -1367,9 +1376,7 @@ class LinuxOperator:
         }
         if self.bridge_root is not None:
             try:
-                result["bridge_admission"] = read_record(
-                    self.bridge_root / "bridge/state"
-                ).phase
+                result["bridge_admission"] = read_record(self.bridge_root / "bridge/state").phase
             except (ActivationError, OSError):
                 result["bridge_admission"] = "not_verified"
         try:
@@ -1400,7 +1407,7 @@ class LinuxOperator:
         reason = None
         try:
             if self._fresh_owned_staged():
-                observed = self._fresh_owned_status()
+                observed = self._fresh_owned_status(observation_only=True)
                 container_action = "create"
             else:
                 self._image_check()
@@ -1408,9 +1415,11 @@ class LinuxOperator:
                 record = self._container()
                 previous = self._previous(record)
                 candidate = self._capture()
-                candidate, plan = self._plan_with_candidate(previous, candidate)
+                candidate, plan = self._plan_with_candidate(
+                    previous, candidate, observation_only=True
+                )
                 self._validate_compose(plan)
-                observed = self.status()
+                observed = self.status(observation_only=True)
                 if observed.get("configured_revision") != plan.revision:
                     raise OperatorRefusal("CONFIG_CHANGED", 5)
                 if record is None:
@@ -1428,7 +1437,7 @@ class LinuxOperator:
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
-                observed = self.status()
+                observed = self.status(observation_only=True)
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
                 observed = {}
             if candidate is not None and reason == "OWNER_AUTH_REQUIRED":

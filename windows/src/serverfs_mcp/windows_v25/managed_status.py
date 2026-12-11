@@ -17,7 +17,9 @@ from .runtime import (
 from .spec import Manifest
 
 
-def configuration_status(manifest: Manifest, service_status: dict) -> dict:
+def configuration_status(
+    manifest: Manifest, service_status: dict, *, observation_only=False
+) -> dict:
     """Disk policy is independent of the verified live process stamp."""
     configured = None
     effective = None
@@ -28,7 +30,9 @@ def configuration_status(manifest: Manifest, service_status: dict) -> dict:
                 candidate, _, binding, _, _ = capture_managed_owned(manifest)
                 configured = owned_core_revision(candidate, binding.managed_generation)
             except Exception:  # noqa: BLE001 - the edited policy may need Owner reconciliation
-                candidate, _, receipt, _, _ = capture_managed_owned_update(manifest)
+                candidate, _, receipt, _, _ = capture_managed_owned_update(
+                    manifest, observation_only=observation_only
+                )
                 configured = owned_core_revision(candidate, receipt["generation"])
         elif manifest.settings.get("policy_mode") == "managed-shared":
             candidate, _, binding, _, _ = capture_managed_shared(manifest)

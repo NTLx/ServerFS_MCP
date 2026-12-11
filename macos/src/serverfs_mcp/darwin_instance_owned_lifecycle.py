@@ -224,6 +224,7 @@ def owned_instance_status(
     *,
     home: Path | None = None,
     default_bridge_config: Path | None = None,
+    observation_only: bool = False,
 ) -> dict[str, object]:
     """Read-only owned Core/Bridge lifecycle snapshot, without any repair."""
     _owned(identity)
@@ -276,6 +277,7 @@ def owned_instance_status(
                 result,
                 home=home,
                 default_bridge_config=default_bridge_config,
+                observation_only=observation_only,
             )
         )
     return result

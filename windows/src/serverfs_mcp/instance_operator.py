@@ -47,9 +47,11 @@ class NativeOperator:
     def config_path(self):
         return self.directory / "serverfs.toml"
 
-    def status(self):
+    def status(self, *, observation_only=False):
         service = self.scheduler.status(self.manifest)
-        observed = configuration_status(self.manifest, service)
+        observed = configuration_status(
+            self.manifest, service, observation_only=observation_only
+        )
         observed["component_state"] = (
             "ready"
             if observed.get("effective_revision") is not None
@@ -59,7 +61,7 @@ class NativeOperator:
         )
         return observed
 
-    def validate(self):
+    def validate(self, *, observation_only=False):
         if storage.load("core", self.manifest.instance_id) != self.manifest:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         try:
@@ -69,7 +71,7 @@ class NativeOperator:
                     generation = binding.managed_generation
                 except RuntimeErrorV25:
                     candidate, auth, receipt, bridge, _ = capture_managed_owned_update(
-                        self.manifest
+                        self.manifest, observation_only=observation_only
                     )
                     generation = receipt["generation"]
                 owner_status = self.scheduler.status(bridge)
@@ -101,7 +103,7 @@ class NativeOperator:
         _assert_instance_isolation(self.manifest)
         if self.scheduler.status(self.manifest).get("registered") is not True:
             raise OperatorRefusal("COMPONENT_NOT_INSTALLED")
-        observed = self.status()
+        observed = self.status(observation_only=observation_only)
         if observed.get("configured_revision") != revision:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
@@ -205,12 +207,12 @@ class NativeOperator:
         capability_diff = None
         reason = None
         try:
-            observed = self.validate()
+            observed = self.validate(observation_only=True)
             capability_diff = self._capability_diff(observed)
         except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
             _, reason = _error(exc)
             try:
-                observed = self.status()
+                observed = self.status(observation_only=True)
             except Exception:  # noqa: BLE001 - missing evidence stays unknown
                 observed = {}
             if reason == "OWNER_AUTH_REQUIRED":

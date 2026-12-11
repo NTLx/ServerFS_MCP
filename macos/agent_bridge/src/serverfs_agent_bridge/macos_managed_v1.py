@@ -469,6 +469,7 @@ def _capture_update(
     transaction: str | None = None,
     leases_held: bool = False,
     allow_test_fake: bool = False,
+    observation_only: bool = False,
 ):
     """Prepare a stopped-owner publication from the same private durable state."""
     from contextlib import nullcontext
@@ -550,7 +551,11 @@ def _capture_update(
         "retained_scope": _encode_scope(tuple(retained[k] for k in sorted(retained))),
         "prepared_scope": _encode_scope(scope),
     }
-    with nullcontext() if leases_held else hold_existing_owner_leases(config.lock_dir, previous):
+    with (
+        nullcontext()
+        if leases_held or observation_only
+        else hold_existing_owner_leases(config.lock_dir, previous)
+    ):
         if TaskStore.inspect_owned_v1_transition_blockers(
             config.state_dir, changed_aliases=tuple(sorted(changed))
         ):
@@ -575,8 +580,15 @@ def prepare_v1_update(
     request: dict,
     *,
     allow_test_fake: bool = False,
+    observation_only: bool = False,
 ) -> dict:
-    return _capture_update(identifier, root, request, allow_test_fake=allow_test_fake)[-1]
+    return _capture_update(
+        identifier,
+        root,
+        request,
+        allow_test_fake=allow_test_fake,
+        observation_only=observation_only,
+    )[-1]
 
 
 def publish_v1_update(
