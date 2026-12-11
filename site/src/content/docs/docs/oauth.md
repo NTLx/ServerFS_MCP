@@ -7,9 +7,10 @@ OAuth is an alternative to [Static API Key](../api-key/). It establishes who may
 
 ## Choose the deployment
 
-[![The authorization service admits caller identity, Core validates a resource-bound token via private introspection, and operation authorization remains separate.](/ServerFS_MCP/figures/docs/oauth-en.svg)](/ServerFS_MCP/figures/docs/oauth-en.svg)
-
-*Conceptual flow. Provider credentials remain with the authorization service.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/oauth-en.svg"><img src="/ServerFS_MCP/figures/docs/oauth-en.svg" alt="The authorization service admits caller identity, Core validates a resource-bound token via private introspection, and operation authorization remains separate." /></a>
+  <figcaption>Conceptual flow. Provider credentials remain with the authorization service.</figcaption>
+</figure>
 
 The packaged authorization service, `serverfs-auth`, runs with the explicit Linux Docker Compose OAuth overlay. Managed direct-HTTP initial staging uses bearer admission; do not treat an ordinary workdir restart as an auth-mode change. It owns identity-provider credentials, OAuth state and explicit admission. The Core validates ServerFS-issued resource-bound tokens through private introspection.
 
@@ -24,12 +25,16 @@ Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.2
 3. Select the provider, register its callback and configure the actual credentials and stable-principal allowlist.
 4. Start the auth service, verify readiness, then start/activate the Core. Retain existing authorized component choices; OAuth does not require a Tunnel or Bridge.
 
+<div class="sf-table-scroll" role="region" aria-label="Provider / Allowlisted principal" tabindex="0">
+
 | Provider | Allowlisted principal |
 | --- | --- |
 | GitHub | `github:<numeric-id>` |
 | DingTalk | `dingtalk:<unionId>` |
 | Feishu/Lark | `feishu:<open_id>` |
 | WeChat Open Platform Website Application | `wechat:<unionid>` |
+
+</div>
 
 :::caution[Admission policy]
 Admission is default-deny; use exact stable subjects, not display names or email. Complete real provider login before public use. Prefer CIMD or explicit public-client pre-registration; DCR is compatibility-only. Authorization Code uses PKCE S256.

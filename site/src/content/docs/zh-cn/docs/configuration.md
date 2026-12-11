@@ -7,10 +7,14 @@ description: 配置 Core、Workdir 与可选能力。
 
 ## 1. 选择配置格式
 
+<div class="sf-table-scroll" role="region" aria-label="平台 / Managed Core 策略 / 持久 HTTP 与组件" tabindex="0">
+
 | 平台 | Managed Core 策略 | 持久 HTTP 与组件 |
 | --- | --- | --- |
 | Linux | 私有 TOML，最多 16 个 Workdir | 命名 Compose project、部署专用 env、暴露及 Bridge overlay、可选 Connector profile |
 | macOS / Windows | 原生 TOML，最多 64 个 Workdir | 私有 HTTP 准入输入、命名服务 manifest、独立 Bridge/Connector 配置 |
+
+</div>
 
 使用 v0.28.0 各平台独立模板：[Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/serverfs.toml.example)、[Linux 部署 env](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/.env.example)、[macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/serverfs.toml.example)、[Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/serverfs.toml.example)。替换所有生效的示例路径，私有输入不得位于暴露的 Workdir 内。不要将 Linux 旧版 env 槽位策略与 managed TOML 混用。
 
@@ -18,7 +22,7 @@ description: 配置 Core、Workdir 与可选能力。
 
 Managed TOML（Linux 示例；其他平台请替换为所属主机实际存在的绝对路径）：
 
-```toml
+```toml title="TOML 示例"
 [[workdirs]]
 alias = "docs"
 path = "/srv/serverfs-example/docs"
@@ -29,11 +33,15 @@ read_only = true
 
 ## 3. 理解策略继承
 
+<div class="sf-table-scroll" role="region" aria-label="设置 / Linux managed TOML / macOS / Windows TOML" tabindex="0">
+
 | 设置 | Linux managed TOML | macOS / Windows TOML |
 | --- | --- | --- |
 | 隐藏文件、读写限制、二进制传输 | `[defaults]` 与逐 Workdir 覆盖 | 全部 Workdir 共用 `[defaults]` |
 | 额外 deny glob / 内建 deny 覆盖 | 支持；额外规则取并集 | 保留内建 deny，不接受这些覆盖字段 |
 | 只读、Agent mode/runtimes、Repo Ops | 逐 `[[workdirs]]` 配置 | 逐 `[[workdirs]]` 配置 |
+
+</div>
 
 Linux 未填写的覆盖项继承默认值；额外 deny 规则不能替代全局安全底线。保持内建 deny 开启，仅对目标 Workdir 启用 Agent 或 Repo Ops。原生 TOML 拒绝未知字段，不要照搬 Linux 专属配置项。
 
@@ -54,6 +62,8 @@ Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/
 
 ## 5. 按需启用能力
 
+<div class="sf-table-scroll" role="region" aria-label="能力 / 策略与前提" tabindex="0">
+
 | 能力 | 策略与前提 |
 | --- | --- |
 | [二进制传输](../binary-transfer/) | 显式开启；上传要求可写；文件入口另行配置 |
@@ -61,25 +71,28 @@ Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/
 | [Agent 委托](../agent-bridge/) / [ACP](../acp/) | 需授权 Bridge 与 runtime 白名单；运行要求 workspace-write 和可写 Workdir |
 | [Jev](../jev-advisors/) | Bridge 侧可选建议，不授予权限 |
 
+</div>
+
 Linux 支持 1–16 个显式授权的 Agent 和/或 Repo Ops 槽位。macOS Shared 支持 1–16 个 owner 授权的 Agent Workdir。macOS Shared Core 不支持 Repo Ops；新建 Owned Core 可显式选择签名 v2，逐别名配置 Agent/Repo Ops grant。Windows 初始共享配置需要精确策略子集与独立 grant。按照平台手册配置；开启能力的开关不能替代有效绑定。
 
 Provider 可执行文件与凭据保留在宿主机。各组件的出站代理独立配置。Linux managed Owned 策略由 Core TOML 派生；独立 Shared Owner 拥有独立管理员策略，生成的私有 Bridge JSON 不是日常编辑入口。Agent 代理端点必须无凭据。Windows 命名配置支持通过受保护、无凭据的 `--agent-proxy-env-file` 按 Runtime/ACP 设置 `use_proxy=true`；不能假定修改 Core env 就会改变 owner。
 
 ## 6. 应用并验证 managed 策略
 
-[![定位权威 TOML，本地编辑，可选预检，重启指定实例并核实生效策略。](/ServerFS_MCP/figures/docs/configuration-zh.svg)](/ServerFS_MCP/figures/docs/configuration-zh.svg)
-
-*仅适用于普通 Core 策略；Owner 策略与安装身份独立管理。*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/configuration-zh.svg"><img src="/ServerFS_MCP/figures/docs/configuration-zh.svg" alt="定位权威 TOML，本地编辑，可选预检，重启指定实例并核实生效策略。" /></a>
+  <figcaption>仅适用于普通 Core 策略；Owner 策略与安装身份独立管理。</figcaption>
+</figure>
 
 在所属宿主机上确认目标 managed Core，再定位权威配置文件（将 `blue` 替换为实际实例 ID）：
 
-```sh
+```sh title="Shell 示例"
 serverfs instance config-path --instance blue
 ```
 
 使用本地编辑器修改私有 TOML。可选的 validate 是只读预检，不会预留配置；restart 始终重新校验。
 
-```sh
+```sh title="Shell 示例"
 serverfs instance validate --instance blue
 serverfs instance restart --instance blue
 serverfs instance status --instance blue

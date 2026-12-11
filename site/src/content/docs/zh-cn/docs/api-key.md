@@ -15,13 +15,13 @@ description: 通过独立共享 bearer 凭据保护 HTTP Core。
 
 优先使用 Header：
 
-```http
+```http title="HTTP 示例"
 Authorization: Bearer <key>
 ```
 
 仅接受一行 URL 的客户端可使用兼容方式：
 
-```text
+```text title="Text 示例"
 https://mcp.example.com/mcp?key=<key>
 ```
 

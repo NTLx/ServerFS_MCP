@@ -15,13 +15,13 @@ Public access requires HTTPS and exact Host/Origin admission. Connector credenti
 
 Preferred header:
 
-```http
+```http title="HTTP example"
 Authorization: Bearer <key>
 ```
 
 Compatibility for one-line URL clients:
 
-```text
+```text title="Text example"
 https://mcp.example.com/mcp?key=<key>
 ```
 

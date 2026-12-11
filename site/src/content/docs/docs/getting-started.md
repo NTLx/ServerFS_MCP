@@ -5,11 +5,14 @@ description: Deploy and verify a minimal Core, then attach optional components.
 
 ## 1. Choose a deployment
 
-[![Choose topology, prepare prerequisites, stage and activate, and verify MCP.](/ServerFS_MCP/figures/docs/getting-started-en.svg)](/ServerFS_MCP/figures/docs/getting-started-en.svg)
-
-*Illustrative sequence; use the selected platform runbook.*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/getting-started-en.svg"><img src="/ServerFS_MCP/figures/docs/getting-started-en.svg" alt="Choose topology, prepare prerequisites, stage and activate, and verify MCP." /></a>
+  <figcaption>Illustrative sequence; use the selected platform runbook.</figcaption>
+</figure>
 
 Read [Architecture](../architecture/) first. For local MCP clients, native stdio on macOS or Windows does not require a persistent HTTP service. For persistent remote MCP, choose the smallest topology that meets your needs. This page demonstrates file-only HTTP. If host execution is needed, choose Owned or Shared during initial provisioning using the platform runbook; a managed file-only instance does not become Bridge-enabled through a policy edit.
+
+<div class="sf-table-scroll" role="region" aria-label="Platform / Start here" tabindex="0">
 
 | Platform | Start here |
 | --- | --- |
@@ -17,20 +20,22 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Apple Silicon macOS 27, APFS | [macOS native deployment](../macos-native/) |
 | Windows 11 x64, NTFS | [Windows native deployment](../windows-native/) |
 
+</div>
+
 Use verified v0.28.0 artifacts and matching source. For new instances prefer the supported managed path. Existing v0.27.0 installations require an explicit forward migration; never reinstall to apply ordinary policy.
 
 ## 2. Linux: managed file-only HTTP Core
 
 Install Docker and Compose v2.24+. For a fresh instance, prepare a verified local Core image, a matching host CLI, an unused loopback port, and a private mode-0600 TOML in an owner-private mode-0700 directory. The workdir must exist and must not overlap private service roots. Example policy:
 
-```toml
+```toml title="TOML example"
 [[workdirs]]
 alias = "docs"
 path = "/srv/serverfs-blue/docs"
 read_only = true
 ```
 
-```bash
+```bash title="Bash example"
 # Use the verified local release image; inspect does not pull it.
 IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.28.0
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")

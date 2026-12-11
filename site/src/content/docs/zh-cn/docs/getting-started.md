@@ -5,11 +5,14 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 
 ## 1. 选择部署形态
 
-[![选择拓扑、准备前置条件、配置并启动实例，再验证 MCP。](/ServerFS_MCP/figures/docs/getting-started-zh.svg)](/ServerFS_MCP/figures/docs/getting-started-zh.svg)
-
-*示意流程；实际步骤遵循所选平台部署手册。*
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/getting-started-zh.svg"><img src="/ServerFS_MCP/figures/docs/getting-started-zh.svg" alt="选择拓扑、准备前置条件、配置并启动实例，再验证 MCP。" /></a>
+  <figcaption>示意流程；实际步骤遵循所选平台部署手册。</figcaption>
+</figure>
 
 先阅读[架构](../architecture/)。macOS 或 Windows 上的本地 MCP 客户端可以使用原生 stdio，不需要持久 HTTP 服务。面向持久远程 MCP 时，选择满足需求的最小拓扑。本页演示纯文件 HTTP；如需宿主机执行，请按平台手册在初始配置时选择 Owned 或 Shared，不能仅靠修改 managed 纯文件实例的策略接入 Bridge。
+
+<div class="sf-table-scroll" role="region" aria-label="平台 / 部署入口" tabindex="0">
 
 | 平台 | 部署入口 |
 | --- | --- |
@@ -17,20 +20,22 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 | Apple Silicon macOS 27、APFS | [macOS 原生部署](../macos-native/) |
 | Windows 11 x64、NTFS | [Windows 原生部署](../windows-native/) |
 
+</div>
+
 使用经过验证的 v0.28.0 产物及匹配源码。新建实例优先采用受支持的 managed 路径；已有 v0.27.0 实例须显式正向迁移，普通策略变更不得重新安装。
 
 ## 2. Linux：managed 纯文件 HTTP Core
 
 安装 Docker 与 Compose v2.24+。新建实例时，准备经过验证的本地 Core 镜像、匹配的宿主机 CLI、未占用的 loopback 端口，以及所有者私有 0700 目录内权限为 0600 的 TOML。Workdir 必须真实存在且不与私有服务根目录重叠。策略示例：
 
-```toml
+```toml title="TOML 示例"
 [[workdirs]]
 alias = "docs"
 path = "/srv/serverfs-blue/docs"
 read_only = true
 ```
 
-```bash
+```bash title="Bash 示例"
 # 确认已验证且存在于本机的版本镜像；inspect 不会拉取镜像。
 IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.28.0
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")

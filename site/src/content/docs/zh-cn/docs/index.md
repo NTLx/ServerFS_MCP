@@ -15,6 +15,8 @@ Linux、macOS、Windows 拥有独立的平台实现与安装产物，共享公�
 
 ## 按需选择组件
 
+<div class="sf-table-scroll" role="region" aria-label="需求 / 指南" tabindex="0">
+
 | 需求 | 指南 |
 | --- | --- |
 | 远程或本地直接 HTTP，无 Tunnel | [快速开始](./getting-started/) |
@@ -26,6 +28,8 @@ Linux、macOS、Windows 拥有独立的平台实现与安装产物，共享公�
 | 原生或 ACP Agent 任务 | [Agent Bridge](./agent-bridge/)与 [ACP](./acp/) |
 | 可选建议能力 | [Jev 建议器](./jev-advisors/) |
 
+</div>
+
 :::note[组件所有权]
 Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入需要显式 Core grant；共享 Core 不管理 Bridge owner。Agent 和 Repo Ops 按 Workdir 分别启用。普通策略修改仅在已安装拓扑内生效；增加未安装的 Bridge 或改变入口须通过独立的受支持操作。
 :::
@@ -33,6 +37,8 @@ Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入
 ## 能力组合
 
 工具集合由已启用的能力决定，入口方式不会增加文件或 Agent 权限。
+
+<div class="sf-table-scroll" role="region" aria-label="能力组合 / 工具数" tabindex="0">
 
 | 能力组合 | 工具数 |
 | --- | ---: |
@@ -44,6 +50,8 @@ Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入
 | 文件系统 + 二进制 + Agent | 24 |
 | 文件系统 + Agent + Repo Ops | 26 |
 | 完整可选能力 | 28 |
+
+</div>
 
 Agent 工具包含 `list_agent_tasks`；有效任务发现需要支持该方法的签名 v2 接入和已授权别名。工具已注册不代表每个平台和协议均支持所有操作。
 
