@@ -1367,14 +1367,51 @@ class LinuxOperator:
             return None
 
     def support_observations(self):
+        from .linux_v0250_core_binding import (
+            LinuxCoreBridgeUnavailable,
+            load_linux_core_client,
+            verify_linux_core_client,
+        )
+
         result = {
             "source": "linux_managed",
             "bridge_process": "disabled" if self.bridge_root is None else "not_checked",
             "bridge_admission": "not_checked",
+            "bridge_rpc": "not_applicable",
             "connector_inventory": "not_verified",
             "connectors": [],
         }
         if self.bridge_root is not None:
+            try:
+                candidate = self._capture()
+                enabled = [
+                    workdir
+                    for workdir in candidate.workdirs
+                    if workdir.agent_mode != "disabled" or workdir.policy.repo_ops_enabled
+                ]
+                if enabled:
+                    socket_path = self.bridge_root / "bridge/run/bridge.sock"
+                    binding_file = (
+                        self.bridge_root
+                        / "core-bindings"
+                        / self.identity.instance_id
+                        / "core-bridge-binding.json"
+                    )
+                    client, _ = load_linux_core_client(
+                        str(binding_file),
+                        instance_id=self.identity.instance_id,
+                        bridge_id=self.bridge_id,
+                        socket_path=str(socket_path),
+                        workdirs=list(candidate.workdirs),
+                    )
+                    asyncio.run(
+                        verify_linux_core_client(client, socket_path, timeout_seconds=3.0)
+                    )
+                    result["bridge_rpc"] = "ready"
+            except LinuxCoreBridgeUnavailable:
+                result["bridge_rpc"] = "unavailable"
+            except Exception:  # noqa: BLE001 - retain bounded, redacted evidence
+                result["bridge_rpc"] = "not_verified"
             try:
                 result["bridge_admission"] = read_record(self.bridge_root / "bridge/state").phase
             except (ActivationError, OSError):

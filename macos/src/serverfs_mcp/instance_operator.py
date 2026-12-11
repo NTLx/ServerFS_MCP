@@ -173,6 +173,8 @@ class NativeOperator:
             return None
 
     def support_observations(self):
+        import asyncio
+
         from . import darwin_managed_readiness as readiness
 
         result = {
@@ -181,10 +183,86 @@ class NativeOperator:
                 "disabled" if self.identity.bridge_mode == "disabled" else "not_checked"
             ),
             "bridge_admission": "not_checked",
+            "bridge_rpc": (
+                "not_applicable" if self.identity.bridge_mode == "disabled" else "not_verified"
+            ),
             "connector_inventory": "not_verified",
             "connectors": [],
         }
+
+        def probe_bridge_rpc():
+            if self.identity.bridge_mode == "shared":
+                from .core_bridge_client_v2 import CoreBridgeClientV2
+                from .darwin_managed_shared_core import capture_managed_shared_core
+                from .darwin_shared_bridge_readiness import probe_shared_v2_bridge
+                from .managed_activation import read_shared_commit, read_shared_probe_token
+
+                captured = capture_managed_shared_core(self.identity, self.document, self.root)
+                binding = captured.binding
+                grant = binding.grant
+                probe_token = None
+                marker_path = captured.owner_directory / "shared-commit.json"
+                try:
+                    marker_path.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    marker = read_shared_commit(captured.owner_directory)
+                    if marker.phase == "pending":
+                        _, probe_token = read_shared_probe_token(captured.owner_directory)
+                client = CoreBridgeClientV2(
+                    binding.socket_path,
+                    bridge_id=grant.bridge_id,
+                    core_id=grant.core_id,
+                    key_id=grant.key_id,
+                    secret=grant.secret,
+                    workdir_alias=grant.workdir_alias,
+                    policy_revision=grant.policy_revision,
+                    managed_generation=binding.managed_generation,
+                    timeout_seconds=3,
+                )
+                ready = asyncio.run(
+                    probe_shared_v2_bridge(
+                        client,
+                        binding.socket_path,
+                        timeout_seconds=3,
+                        require_private_parent=True,
+                        probe_token=probe_token,
+                    )
+                )
+                return "ready" if ready else "not_verified"
+            if self.identity.bridge_mode == "owned":
+                from .darwin_owned_v2_bootstrap import (
+                    load_owned_v2_clients,
+                    owned_protocol_marker,
+                )
+                from .darwin_shared_bridge_readiness import probe_shared_v2_bridge
+
+                protocol, _ = owned_protocol_marker(self.identity)
+                if protocol != "v2":
+                    return "not_verified"
+                clients = load_owned_v2_clients(
+                    self.identity, self.config_path(), timeout_seconds=3
+                )
+                if not clients:
+                    return "not_verified"
+                client = clients[sorted(clients)[0]]
+                ready = asyncio.run(
+                    probe_shared_v2_bridge(
+                        client,
+                        client._socket_path,
+                        timeout_seconds=3,
+                        require_private_parent=True,
+                    )
+                )
+                return "ready" if ready else "not_verified"
+            return "not_applicable"
+
         if self.identity.bridge_mode == "shared":
+            try:
+                result["bridge_rpc"] = probe_bridge_rpc()
+            except Exception:  # noqa: BLE001 - private binding and IPC details stay local
+                result["bridge_rpc"] = "not_verified"
             result["connector_inventory"] = "not_supported"
             return result
 
@@ -208,6 +286,15 @@ class NativeOperator:
 
         if self.identity.bridge_mode == "owned":
             result["bridge_process"] = process_state("agent-bridge", "bridge")
+            try:
+                result["bridge_rpc"] = probe_bridge_rpc()
+            except Exception:  # noqa: BLE001 - private binding and IPC details stay local
+                result["bridge_rpc"] = "not_verified"
+            if (
+                result["bridge_process"] in {"offline", "not_registered"}
+                and result["bridge_rpc"] != "ready"
+            ):
+                result["bridge_rpc"] = "unavailable"
         try:
             root, document = runtime._load_connector_owner(self.identity)
             if root != self.root or document != self.document:

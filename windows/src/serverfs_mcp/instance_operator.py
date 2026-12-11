@@ -157,6 +157,7 @@ class NativeOperator:
             "source": "windows_task_scheduler",
             "bridge_process": "disabled" if mode == "managed-file-only" else "not_verified",
             "bridge_admission": "not_checked",
+            "bridge_rpc": "not_applicable" if mode == "managed-file-only" else "not_verified",
             "connector_inventory": "not_verified",
             "connectors": [],
         }
@@ -184,6 +185,22 @@ class NativeOperator:
                 result["bridge_process"] = process_state(storage.load("bridge", owner))
             except (OSError, ValueError):
                 pass
+            try:
+                if mode == "managed-owned":
+                    candidate, _, binding, _, _ = capture_managed_owned(self.manifest)
+                    wiring = binding.build_wiring(log_level=candidate.settings.log_level)
+                    from .windows_v25.runtime import _require_managed_core_peer_ready
+
+                    _require_managed_core_peer_ready(self.manifest, binding, wiring)
+                elif mode == "managed-shared":
+                    capture_managed_shared(self.manifest)
+                result["bridge_rpc"] = "ready"
+            except Exception:  # noqa: BLE001 - private binding and IPC details stay local
+                result["bridge_rpc"] = (
+                    "unavailable"
+                    if result["bridge_process"] in {"offline", "not_registered"}
+                    else "not_verified"
+                )
         try:
             connectors = [
                 peer
