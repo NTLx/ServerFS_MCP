@@ -15,7 +15,7 @@ ServerFS 通过可选的宿主机 Agent Bridge 支持由运维人员配置的通
 
 使用绝对可执行文件路径和固定参数。任务调用者不能改变 command、参数或环境变量。在支持 ACP 的 managed 拓扑中，通过权威 TOML 策略启用 Agent 并定义 profile：
 
-```toml
+```toml title="TOML 示例"
 [agent]
 enabled = true
 
@@ -30,7 +30,7 @@ use_proxy = false
 
 对 `project` workdir 启用写入并明确授权该 profile：
 
-```toml
+```toml title="TOML 示例"
 [[workdirs]]
 alias = "project"
 path = "/absolute/path/to/project"
@@ -53,7 +53,9 @@ Owned 使用对应 Core 的权威策略；Shared 必须由独立 owner 授权所
 
 ## 安全边界与能力限制
 
+:::caution[Provider 安全边界]
 ServerFS 授权 workdir 和 runtime，为 workspace-write 任务持有共享 writer lease，并在运维配置中固定可执行文件、argv 和环境。ACP/Provider 的 sandbox 与 approval policy 仍由 Provider 管理；ServerFS writer lease 不是 sandbox。ACP 不提供 ServerFS 模型发现/覆盖、elicitation、ACP client filesystem 或 terminal 能力。也不支持实时 steering。交互 approval 与持久会话能力基于成功协议协商及匹配 profile 的缓存证据保守报告。不要通过 ACP task 暴露通用 shell、任意 argv 或环境透传，也不要自动安装或信任 Registry 条目。
+:::
 
 ## 常见错误与排障
 

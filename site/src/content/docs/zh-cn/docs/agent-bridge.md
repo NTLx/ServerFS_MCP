@@ -7,15 +7,21 @@ Agent Bridge 在宿主机运行，独立于 MCP Core 和 Connector，负责 Agen
 
 ## 选择接入模式
 
+<div class="sf-table-scroll" role="region" aria-label="模式 / 适用场景" tabindex="0">
+
 | 模式 | 适用场景 |
 | --- | --- |
 | `disabled` | 纯文件服务，无需 Bridge。 |
 | `owned` | 一个 Core 拥有专用 Bridge。 |
 | `shared` | 独立管理的 Bridge 为同一宿主机上显式授权的 Core 提供服务。 |
 
+</div>
+
 Linux 命名实例使用宿主机用户级 systemd 服务及签名 Unix Socket 接入。macOS 使用原生 SMAppService 和 Unix Socket；Owned v1 保留私有 manifest、策略与 IPC 校验；Managed Owned staging 必须显式选择 v1 或签名 v2。Windows 使用原生计划任务和 Named Pipe 授权。部署见 [Linux v0.28.0 指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/)。
 
+:::caution[独立 Owner 权限]
 共享 Core grant 限制允许的方法与 workdir 别名。共享 Core 无权启动、停止或退役 owner。相同 UID/SID 不代表授权；独立 owner 的可写目录不得重叠。owner 的凭据、状态与配置必须位于对外 workdir 之外。Managed 实例的普通 Core 策略按[配置](../configuration/)流程应用；Shared 策略使用独立授权的 owner 流程。初始助手生成的 grant 不是日常编辑入口。macOS Managed Shared 安装器仅支持固定的初始发现与就绪范围，不代表通用 Provider 执行。
+:::
 
 ## 按需启用能力
 
@@ -24,6 +30,11 @@ Core 默认提供 11 个文件工具。二进制传输增加 2 个，Agent 委�
 Agent 委派不是 Shell 或任意 argv 接口。Codex、Claude、Qoder 及已配置的 [ACP profile](../acp/) 需要授权的可写 workdir 和 `workspace-write` 策略。并非各平台的所有接入方式都支持全部能力，例如 macOS 命名 Shared Core 支持 1–16 个 owner 授权的 Agent Workdir，不支持 Repo Ops；Linux 签名接入支持 1–16 个显式授权的 Agent 和/或 Repo Ops 槽位。
 
 ## 提交与跟踪任务
+
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/agent-bridge-zh.svg"><img src="/ServerFS_MCP/figures/docs/agent-bridge-zh.svg" alt="核实授权范围与 runtime、提交任务、跟踪有界事件与状态、按需回应实际 Provider 请求，最后检查结果与清理。" /></a>
+  <figcaption>终态不代表清理完成或租约已释放。</figcaption>
+</figure>
 
 1. 调用 `list_workdirs` 确认别名、访问权限、Agent 策略与 runtime 白名单；通过 `list_agent_runtimes` 查看当前能力。发现操作不会安装或启动 Provider。
 2. 可选调用 `list_agent_models`。Codex 使用 runtime 模型目录，Qoder 使用当前账户目录；Claude 和 ACP 明确报告不支持发现。发现操作不启动推理。
@@ -42,6 +53,8 @@ macOS 上按需通过 `qoder_bin` 选择与锁定 SDK 兼容的已验证 Qoder C
 
 ## 限制与恢复
 
+<div class="sf-table-scroll" role="region" aria-label="配置项 / 默认值" tabindex="0">
+
 | 配置项 | 默认值 |
 | --- | --- |
 | 任务超时 | 2 小时 |
@@ -50,6 +63,8 @@ macOS 上按需通过 `qoder_bin` 选择与锁定 SDK 兼容的已验证 Qoder C
 | 终态保留期 | 7 天 |
 | 内联结果阈值 | 256 KiB |
 | 持久化结果上限 | 8 MiB |
+
+</div>
 
 这些 Bridge 策略不同于 Core RPC 超时与 Provider event-idle 超时。命名 owner 使用各平台独立的私有配置。
 

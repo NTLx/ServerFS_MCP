@@ -7,7 +7,9 @@ ServerFS 可在宿主机 Agent Bridge 中启用 [TypeSafe Jev](https://docs.type
 
 ## 决定是否启用
 
+:::caution[外部数据传输]
 启用 Jev 意味着允许任务上下文离开宿主机并发送至外部 TypeSafe API。未经授权不得启用。不要在任务 prompt 中放入凭据、私有文件内容或不必要的个人信息。Bridge 不会自动上传 workdir 文件，但任务提交时的 Preflight 会发送原始 prompt，不经过模型与审批顾问额外使用的文本清洗器。
+:::
 
 禁用时不构造 Jev client、不发送顾问请求。Agent 执行及 Provider 显式审批不依赖 Jev。
 
@@ -17,7 +19,7 @@ Jev 凭据属于私有 owner 配置，而不是可变 workdir 策略。使用受
 
 在所选 Bridge owner 的私有配置中设置 Jev，配置必须位于对外 workdir 之外。Linux 命名 owner 使用如下私有 Bridge JSON 片段；它不是 Core 环境变量，也不是完整 owner 配置：
 
-```json
+```json title="JSON 示例"
 {
   "jev": {
     "api_key": "<私有 TypeSafe API Key>",
@@ -34,12 +36,21 @@ Bridge 固定 `jev-1.13.0` 与 `typesafe-sdk==0.7.1`。模型升级需要单独�
 
 ## 四项顾问能力
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/jev-advisors-zh.svg"><img src="/ServerFS_MCP/figures/docs/jev-advisors-zh.svg" alt="任务预检评估目标，路由顾问建议执行路径，模型顾问推荐候选模型，审批顾问评估真实审批请求。" /></a>
+  <figcaption>四种建议角色，均不授予权限或自动决定执行。</figcaption>
+</figure>
+
+<div class="sf-table-scroll" role="region" aria-label="顾问 / 触发时机 / 输出与权限" tabindex="0">
+
 | 顾问 | 触发时机 | 输出与权限 |
 | --- | --- | --- |
 | Task Preflight | 已授权 Agent 提交 | 评估目标是否单一、范围与停止条件是否明确、是否可验证，以及执行方式是否适合。 |
 | Runtime Router | 同一次提交请求 | 建议 `direct_serverfs_tool`、`codex`、`claude`、`qoder` 或 `human_review`；没有自动或 ACP 路由选项。 |
 | Model Advisor | 模型发现时显式传入任务上下文 | 推荐符合条件的原生模型，不自动改变提交。 |
 | Approval Advisor | 实际 Provider approval | 评估必要性、范围、不可逆风险、敏感访问和外部副作用，不代替审批。 |
+
+</div>
 
 Task Preflight 与 Runtime Router 在执行前共享一次逻辑评估。Router 的固定候选及判断规则不是当前能力发现，也不覆盖所有结构化操作（含 Repo Ops）。以实际工具、grant、策略及 Provider 能力决定执行路径。
 

@@ -7,6 +7,13 @@ ServerFS exposes narrow capabilities, not a general host shell. Each layer enfor
 
 ## 1. Trust boundaries
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/security-en.svg"><img src="/ServerFS_MCP/figures/docs/security-en.svg" alt="Caller admission, filesystem scope, Bridge authorization and bounded host execution are independent; external fetch and advisors are optional and do not widen authority." /></a>
+  <figcaption>Optional file ingress and Jev do not broaden workdir authority.</figcaption>
+</figure>
+
+<div class="sf-table-scroll" role="region" aria-label="Boundary / Enforcement" tabindex="0">
+
 | Boundary | Enforcement |
 | --- | --- |
 | Remote caller → Core | TLS at public ingress, exact Host/Origin admission, API Key or OAuth |
@@ -15,7 +22,11 @@ ServerFS exposes narrow capabilities, not a general host shell. Each layer enfor
 | Bridge → Git / Agent | Fixed Repo Ops actions or authorized provider runtimes, writer leases, native approvals |
 | Optional external fetch/advice | Isolated file ingress or advisory Jev; neither expands workdir authority |
 
+</div>
+
+:::caution[Identity is not authority]
 A Tunnel key proves Connector identity, not caller identity. Independent instances need distinct credentials/private state. A common UID or SID is not proof of authorization; same-user component isolation is not a security sandbox against hostile same-user processes.
+:::
 
 ## 2. Filesystem and mutation
 

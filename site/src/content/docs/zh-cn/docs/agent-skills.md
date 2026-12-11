@@ -7,6 +7,8 @@ ServerFS 维护七个运维 [Agent Skills](https://github.com/NTLx/ServerFS_MCP/
 
 ## 选择一个 Skill
 
+<div class="sf-table-scroll" role="region" aria-label="用户目标 / Skill" tabindex="0">
+
 | 用户目标 | Skill |
 | --- | --- |
 | 新建本地或命名持久 Core | `serverfs-install` |
@@ -16,6 +18,8 @@ ServerFS 维护七个运维 [Agent Skills](https://github.com/NTLx/ServerFS_MCP/
 | 指定 OpenAI 或 Cloudflare Connector | `serverfs-tunnel` |
 | HTTP 调用方认证 | `serverfs-auth` |
 | Host Bridge、grant、runtime 或任务 | `serverfs-agent-bridge` |
+
+</div>
 
 Repo Ops 不新增独立 Skill：策略由 `serverfs-configure` 管理，接入由 `serverfs-agent-bridge` 管理，实际已授权仓库操作直接使用 [Repo Ops MCP 工具](../repo-ops/)。不要仅为执行确定性的 Git 操作而委派 Agent。
 
@@ -30,7 +34,9 @@ Repo Ops 不新增独立 Skill：策略由 `serverfs-configure` 管理，接入�
 
 ## 操作边界
 
+:::caution[操作边界]
 纯文件服务不需要 Bridge；Agent 和 Repo Ops 独立启用，Shared Core 不能管理 owner。Connector 凭据不等于调用方认证。Managed 实例的普通 Workdir 策略修改使用本地实例重启流程；安装、从 v0.27.0 正向迁移及独立授权的 Shared Owner 操作属于不同范围。不支持跨版本降级，未知恢复状态失败关闭。保留原生 create-only 安装限制。不用示例覆盖现有策略，不泄露私有状态、不清除 recovery guard，也不把注册成功当作实时就绪。Skills 不替代用户授权或产品本身的权限约束。
+:::
 
 ## 可移植 Agent Plugin
 
@@ -40,7 +46,7 @@ ZIP 包含 `serverfs/plugin.json` 和七个 Skill 目录及 Markdown Reference�
 
 维护者可在版本匹配的 checkout 中使用仓库打包脚本验证和构建：
 
-```bash
+```bash title="Bash 示例"
 python deployment/plugin/package_plugin.py validate --tag v0.28.0
 python deployment/plugin/package_plugin.py build --output-dir /absolute/private/output --tag v0.28.0
 ```

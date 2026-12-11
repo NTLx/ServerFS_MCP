@@ -7,12 +7,16 @@ ServerFS runs on Apple Silicon, native arm64, macOS 27.x and local APFS, with th
 
 ## Choose the right mode
 
+<div class="sf-table-scroll" role="region" aria-label="Mode / Use when" tabindex="0">
+
 | Mode | Use when |
 | --- | --- |
 | Local stdio | The MCP client is local and needs no persistent service |
 | File-only Core | You need authenticated HTTP file access, without a Bridge |
 | Owned Bridge | A Core needs its own Agent or Repo Ops execution boundary |
 | Shared Bridge | Multiple Cores need an existing owner-managed v2 Bridge; each Core supports 1–16 owner-bound Agent workdirs, with Repo Ops disabled |
+
+</div>
 
 File-only and owned Cores support optional OpenAI and Cloudflare Connectors. Shared Cores have no Connector staging interface. Owned v1 retains private native socket and policy checks. Managed Owned staging requires an explicit v1 or signed v2 selection; do not switch an existing instance in place. Shared attachment uses individual signed v2 grants.
 
@@ -25,7 +29,9 @@ Use verified v0.28.0 artifacts and the [native runbook](https://github.com/NTLx/
 3. Use the named CLI (`python -m serverfs_mcp.darwin_instance_cli --instance <id>`). For file-only, use `stage --managed-policy`, then `serverfs instance restart --instance <id>`. For Owned, use `owned-stage --managed-owned --agent-protocol v1` or `v2` and the runbook's initial start procedure. For Shared, use the exact owner-issued binding and pinned runtime; managed staging and activation use `--managed-shared`. The fixed managed Shared Owner installer supports a fixed initial discovery/readiness scope, not general Agent submission; follow the runbook's explicit limits.
 4. Approve the Login Item in System Settings if required. Verify the Core before starting optional Connectors.
 
+:::note[Routine policy changes]
 For later managed Core policy changes, follow [Configuration](../configuration/): locate the installed TOML using `serverfs instance config-path --instance <id>`, edit locally, then use `instance restart` and `instance status`. Owner-level changes are separate. Do not rerun staging, replace/re-sign the installed App or edit generated grants to apply ordinary policy.
+:::
 
 For same-provider additional Connector IDs, predeclare them at file-only/owned staging. OpenAI HTTP uses separate control-plane and static Core bearer files; Tunnel credentials never replace caller authentication.
 

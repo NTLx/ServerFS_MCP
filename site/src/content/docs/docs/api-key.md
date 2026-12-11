@@ -15,17 +15,19 @@ Public access requires HTTPS and exact Host/Origin admission. Connector credenti
 
 Preferred header:
 
-```http
+```http title="HTTP example"
 Authorization: Bearer <key>
 ```
 
 Compatibility for one-line URL clients:
 
-```text
+```text title="Text example"
 https://mcp.example.com/mcp?key=<key>
 ```
 
+:::caution[Credential handling]
 Send exactly one credential source. Missing, wrong, empty, duplicate or mixed credentials return HTTP 401, not an OAuth login flow. Prefer headers: a URL key can leak through reverse proxy logs, monitoring or browser history. Do not publish real secrets.
+:::
 
 ## Verify and maintain
 

@@ -15,12 +15,16 @@ The host Bridge owns repository paths, Git credentials and writer leases. Repo O
 
 Repo Ops adds exactly four tools when at least one workdir explicitly enables it:
 
+<div class="sf-table-scroll" role="region" aria-label="Tool / Purpose / Mutation" tabindex="0">
+
 | Tool | Purpose | Mutation |
 | --- | --- | --- |
 | `inspect_repo` | Inspect bounded Git status/diff evidence or list configured named actions | No |
 | `run_repo_action` | Run one administrator-defined fixed repository action | Serialized writer operation |
 | `commit_repo_changes` | Commit only explicitly requested paths with a fixed hardened Git path | Yes |
 | `push_repo` | Push the current branch to its configured upstream with one exact refspec | Yes |
+
+</div>
 
 Start with `inspect_repo(workdir="project", view="status")` and `inspect_repo(workdir="project", view="actions")`, substituting your authorized alias. Neither accepts paths; `diff` and `staged_diff` require 1–64 unique, policy-valid relative paths. If no action is configured, do not invent one or fall back to Agent execution.
 
@@ -32,7 +36,7 @@ Start with `inspect_repo(workdir="project", view="status")` and `inspect_repo(wo
 
 Repo Ops defaults off. Enable it for the selected workdir in the authoritative TOML of a managed instance, for example:
 
-```toml
+```toml title="TOML example"
 [[workdirs]]
 alias = "project"
 path = "/absolute/path/to/project"
@@ -47,6 +51,11 @@ Inspection works on an authorized read-only repository. Commit, push and every n
 
 ## Named actions
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/repo-ops-en.svg"><img src="/ServerFS_MCP/figures/docs/repo-ops-en.svg" alt="Discover an administrator-defined action, check the authorized scope and integrity pins, acquire writer lease, execute fixed semantics and verify cleanup." /></a>
+  <figcaption>Illustrative controls; no shell or Agent fallback.</figcaption>
+</figure>
+
 `run_repo_action` is a generic **policy mechanism**, not a project-specific command API. Each workdir may define its own administrator-owned action profiles. The caller chooses only the configured action name and, when the profile allows it, one workdir-relative path.
 
 A command action profile (`kind: "command"`, the default) contains:
@@ -58,7 +67,7 @@ A command action profile (`kind: "command"`, the default) contains:
 
 Illustrative structure:
 
-```json
+```json title="JSON example"
 {
   "quality_gate": {
     "argv": ["uv", "run", "--frozen", "--no-sync", "python", "-I", "tools/check_repo.py"],
@@ -77,13 +86,15 @@ Replace each placeholder with a reviewed lowercase 64-character SHA-256 digest. 
 
 Integrity pinning is mandatory because a fixed argv that executes mutable repository code would otherwise become an indirect arbitrary-code execution primitive. Before process creation the Bridge independently verifies that every pinned input is confined, regular, within size limits, and digest-identical. A mismatch fails closed.
 
+:::caution[Independent integrity review]
 Do not automatically update integrity pins in the same task that changed the pinned repository code. Treat a pin update as an operator review decision.
+:::
 
 ## Release tags and fixed npm workflow dispatch
 
 For an npm/`package.json` release workdir, the operator may configure two built-in action kinds. Use the private owner policy described above. These use the same tools, integrity checks and writer lease; the repository is fixed by the operator. The caller supplies only an action name and `release_tag` (no argv). The following Linux example is the narrow npm release contract, not a generic release interface or proof of acceptance on other platforms.
 
-```json
+```json title="JSON example"
 {
   "tag_release": {
     "kind": "release_tag",
@@ -115,7 +126,7 @@ This policy does not edit the target repository or its workflow.
 
 Discover profiles with `inspect_repo(workdir="project", view="actions")`. Only when tag creation and workflow dispatch are separately authorized, call the configured actions:
 
-```text
+```text title="Text example"
 run_repo_action(workdir="project", action="tag_release", release_tag="v1.1.0-beta.3")
 run_repo_action(workdir="project", action="publish_npm", release_tag="v1.1.0-beta.3")
 ```
@@ -186,6 +197,8 @@ See [Security Model](../security/) and [Architecture](../architecture/) for the 
 
 Repo Ops adds four independently gated tools:
 
+<div class="sf-table-scroll" role="region" aria-label="Surface / Tools" tabindex="0">
+
 | Surface | Tools |
 | --- | ---: |
 | Filesystem | 11 |
@@ -196,6 +209,8 @@ Repo Ops adds four independently gated tools:
 | Filesystem + binary + Agent | 24 |
 | Filesystem + Agent + Repo Ops | 26 |
 | Filesystem + binary + Agent + Repo Ops | 28 |
+
+</div>
 
 The eleven Agent tools include `list_agent_tasks`, whose successful use requires a supporting signed-v2 attachment.
 

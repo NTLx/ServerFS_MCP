@@ -7,10 +7,14 @@ Binary transfer is optional. Enable it only if the client supports MCP binary re
 
 ## Enable transfer
 
+<div class="sf-table-scroll" role="region" aria-label="Platform / Configuration" tabindex="0">
+
 | Platform | Configuration |
 | --- | --- |
 | Linux managed | `binary_transfer_enabled = true` in `[defaults]` or per `[[workdirs]]` |
 | macOS / Windows | `binary_transfer_enabled = true` in native TOML `[defaults]` (all workdirs in that Core) |
+
+</div>
 
 Apply managed policy through [Configuration](../configuration/). Explicit non-managed Linux Compose uses its env-slot settings instead; do not mix policy sources. No Bridge is needed for binary transfer itself. Ordinary workdir authorization still applies: downloads may use read-only roots, uploads require writable roots. If no workdir enables transfer, neither binary tool is exposed.
 
@@ -37,4 +41,7 @@ The upload tool advertises `_meta["openai/fileParams"] = ["file"]` on the enable
 
 Default raw size is 8 MiB. Linux managed TOML uses `max_binary_transfer_bytes` in `[defaults]` and optional per-workdir overrides for direct transfer. Explicit Compose uses the global `SERVERFS_MAX_BINARY_TRANSFER_BYTES` and per-slot limit. File ingress also enforces its global ceiling. Native TOML uses `max_binary_transfer_bytes` in `[defaults]`. The HTTP request-body limit accommodates the largest enabled raw transfer after base64 expansion.
 
+:::note[Transfer limits]
 Whole-file transfer is not chunked or resumable. Base64 adds roughly one third to byte size and may consume substantial client context. Agents should use the binary resource or file parameter when supported; avoid copying large base64 strings into conversational prompts. For text inspection, use bounded text reads instead. Verify size, SHA-256 and destination revision after transfer.
+
+:::

@@ -7,10 +7,14 @@ Each Core has its own configuration. For managed named instances, edit the priva
 
 ## 1. Choose the configuration format
 
+<div class="sf-table-scroll" role="region" aria-label="Platform / Managed Core policy / Persistent HTTP and components" tabindex="0">
+
 | Platform | Managed Core policy | Persistent HTTP and components |
 | --- | --- | --- |
 | Linux | Private TOML; up to 16 workdirs | Named Compose project, deployment-only env, exposure and Bridge overlays; optional Connector profiles |
 | macOS / Windows | Native TOML; up to 64 workdirs | Private HTTP admission inputs, named service manifests and separate Bridge/Connector configuration |
+
+</div>
 
 Use the v0.28.0 platform-local templates: [Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/serverfs.toml.example), [Linux deployment env](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/.env.example), [macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/serverfs.toml.example) and [Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/serverfs.toml.example). Replace active example paths and keep private inputs outside every exposed workdir. Do not combine legacy Linux env-slot policy with managed TOML.
 
@@ -18,7 +22,7 @@ Use the v0.28.0 platform-local templates: [Linux TOML](https://github.com/NTLx/S
 
 Managed TOML (Linux example; substitute an existing absolute path on the owning platform):
 
-```toml
+```toml title="TOML example"
 [[workdirs]]
 alias = "docs"
 path = "/srv/serverfs-example/docs"
@@ -29,11 +33,15 @@ Aliases are unique, begin with a letter and contain up to 32 letters, digits, un
 
 ## 3. Understand policy inheritance
 
+<div class="sf-table-scroll" role="region" aria-label="Setting / Linux managed TOML / macOS / Windows TOML" tabindex="0">
+
 | Setting | Linux managed TOML | macOS / Windows TOML |
 | --- | --- | --- |
 | Hidden files, read/write limits, binary transfer | `[defaults]` and per-workdir overrides | Shared `[defaults]` for all workdirs |
 | Extra deny globs / built-in deny override | Supported; extra globs are additive | Built-in deny retained; these override keys are not accepted |
 | Read-only, Agent mode/runtimes, Repo Ops | Per `[[workdirs]]` | Per `[[workdirs]]` |
+
+</div>
 
 Omitted Linux overrides inherit defaults. Extra deny rules never replace the global floor. Keep built-in deny enabled, and opt into Agent or Repo Ops only on intended workdirs. Native TOML rejects unknown keys; do not copy Linux-specific fields into it.
 
@@ -54,6 +62,8 @@ Explicit Compose Linux defaults both off; the managed direct-HTTP stage generate
 
 ## 5. Enable capabilities only when needed
 
+<div class="sf-table-scroll" role="region" aria-label="Capability / Policy and prerequisite" tabindex="0">
+
 | Capability | Policy and prerequisite |
 | --- | --- |
 | [Binary transfer](../binary-transfer/) | Explicit enablement; writable workdir for upload; independent file-ingress configuration if needed |
@@ -61,21 +71,28 @@ Explicit Compose Linux defaults both off; the managed direct-HTTP stage generate
 | [Agent delegation](../agent-bridge/) / [ACP](../acp/) | Authorized Bridge and configured runtime allowlist; runtime execution requires workspace-write and a writable workdir |
 | [Jev](../jev-advisors/) | Optional Bridge-side advice, never authorization |
 
+</div>
+
 Linux supports 1–16 explicitly granted Agent and/or Repo Ops slots. macOS Shared supports 1–16 owner-bound Agent workdirs. macOS Shared Core does not support Repo Ops; new Owned Cores may explicitly select signed v2 for per-alias Agent/Repo Ops grants. Windows initial shared provisioning requires exact policy subsets and individual grants. Use the platform runbooks; a capability switch is not a substitute for a valid binding.
 
 Keep provider executables and credentials on the host. Configure each component's outbound proxy independently. Linux managed Owned policy derives from the Core TOML; independent Shared Owner has its own administrator policy. Generated private Bridge JSON is not an editable policy source; Agent proxy endpoints must be credentialless. Windows named provisioning accepts per-runtime/ACP `use_proxy=true` with a protected credentialless `--agent-proxy-env-file`. Do not assume changing a Core env changes the owner.
 
 ## 6. Apply and verify managed policy
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/configuration-en.svg"><img src="/ServerFS_MCP/figures/docs/configuration-en.svg" alt="Locate authoritative TOML, edit locally, optionally validate, restart exact instance and inspect effective policy." /></a>
+  <figcaption>Ordinary Core policy only. Owner-level changes and installation identity are separate.</figcaption>
+</figure>
+
 On the owning host, identify the exact managed Core, then locate the authoritative configuration (replace `blue` with the actual instance ID):
 
-```sh
+```sh title="Shell example"
 serverfs instance config-path --instance blue
 ```
 
 Edit the private TOML with a local editor. An optional read-only validate does not reserve the configuration; restart always validates again.
 
-```sh
+```sh title="Shell example"
 serverfs instance validate --instance blue
 serverfs instance restart --instance blue
 serverfs instance status --instance blue
@@ -83,6 +100,8 @@ serverfs instance status --instance blue
 
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.
 
+:::caution[Shared Owner boundary]
 A Shared Core cannot change its owner's authority. Owner-level policy requires separately authorized coordination of the full attached set with `serverfs owner validate/status/restart --bridge-id <id>` (separate verbs). Do not edit derived grants or bindings or blindly retry pending/failed Shared commits. No general cross-invocation recovery mutation is supported; preserve leases and guards and fail closed. Installation, endpoint, authentication and credential changes remain separate operations.
+:::
 
 See [Managed instance operations](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) for command results and refusal boundaries. Verify authenticated MCP, expected tools, safe reads and denied operations; configuration text or a running task is not proof. See [Security](../security/).

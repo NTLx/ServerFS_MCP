@@ -15,12 +15,16 @@ Repo Ops 按 workdir 启用，并须通过所选 Bridge 接入方式的授权。
 
 只要至少一个 Workdir 显式启用 Repo Ops，就会额外注册 4 个工具：
 
+<div class="sf-table-scroll" role="region" aria-label="工具 / 用途 / 是否修改" tabindex="0">
+
 | 工具 | 用途 | 是否修改 |
 | --- | --- | --- |
 | `inspect_repo` | 查看有界 Git status/diff 证据，或列出已配置的 named actions | 否 |
 | `run_repo_action` | 执行一个管理员定义的固定仓库动作 | 作为 writer 操作串行化 |
 | `commit_repo_changes` | 仅提交调用方显式指定的路径，并走固定的安全 Git 路径 | 是 |
 | `push_repo` | 将当前分支推送到其已配置 upstream，并使用唯一精确 refspec | 是 |
+
+</div>
 
 先调用 `inspect_repo(workdir="project", view="status")` 和 `inspect_repo(workdir="project", view="actions")`（替换为实际授权别名），这两个视图不接收路径；`diff` 和 `staged_diff` 必须指定 1–64 个互不重复、符合策略的相对路径。没有配置 action 时，不得虚构动作或回退到 Agent 执行。
 
@@ -32,7 +36,7 @@ Repo Ops 按 workdir 启用，并须通过所选 Bridge 接入方式的授权。
 
 Repo Ops 默认关闭。在 managed 实例的权威 TOML 中为指定目录启用，例如：
 
-```toml
+```toml title="TOML 示例"
 [[workdirs]]
 alias = "project"
 path = "/absolute/path/to/project"
@@ -47,6 +51,11 @@ repo_ops_enabled = true
 
 ## Named actions
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/repo-ops-zh.svg"><img src="/ServerFS_MCP/figures/docs/repo-ops-zh.svg" alt="发现管理员定义动作，检查授权范围、参数与完整性 pin，获取 writer lease，执行固定语义并核实清理。" /></a>
+  <figcaption>概念控制路径；不提供 Shell 或 Agent 回退。</figcaption>
+</figure>
+
 `run_repo_action` 是一个通用的**策略机制**，不是项目专用命令 API。每个 Workdir 都可以配置自己的管理员定义 action profile。调用方只能选择已配置的 action 名称，并且仅当 profile 允许时提供一个 Workdir 相对路径。
 
 命令动作（`kind: "command"`，默认值）包含：
@@ -58,7 +67,7 @@ repo_ops_enabled = true
 
 示意结构：
 
-```json
+```json title="JSON 示例"
 {
   "quality_gate": {
     "argv": ["uv", "run", "--frozen", "--no-sync", "python", "-I", "tools/check_repo.py"],
@@ -77,13 +86,15 @@ repo_ops_enabled = true
 
 Integrity pinning 是强制要求。原因是：即使 argv 固定，如果它执行的是可被调用方修改的仓库代码，也会退化成间接任意代码执行能力。Bridge 会在创建进程之前独立验证每个 pinned input 是否受 Workdir 约束、是否为普通文件、是否满足大小上限，并重新计算 digest。任何不匹配都会 fail closed。
 
+:::caution[独立完整性审核]
 不要在修改 pinned repository code 的同一个任务里自动更新 integrity pin。Pin 更新应作为独立的运维审核决定。
+:::
 
 ## Release tag 与固定 npm workflow 触发
 
 对于 npm/`package.json` 发布型 workdir，运维者可在上述私有 owner 策略中配置两个内置动作类型，沿用原有工具、完整性校验及 writer lease。仓库由运维者固定；调用方仅提交动作名与 `release_tag`，不能指定 argv。以下 Linux 示例是专用 npm 发布契约，不是通用发布接口或其他平台的验收证明。
 
-```json
+```json title="JSON 示例"
 {
   "tag_release": {
     "kind": "release_tag",
@@ -112,7 +123,7 @@ Integrity pinning 是强制要求。原因是：即使 argv 固定，如果它�
 
 先用 `inspect_repo(workdir="project", view="actions")` 发现能力；仅在创建 tag 和触发 workflow 分别获得授权时，调用已配置动作：
 
-```text
+```text title="Text 示例"
 run_repo_action(workdir="project", action="tag_release", release_tag="v1.1.0-beta.3")
 run_repo_action(workdir="project", action="publish_npm", release_tag="v1.1.0-beta.3")
 ```
@@ -155,6 +166,8 @@ Repo Ops 延续 ServerFS 现有信任模型：
 
 Repo Ops 独立增加 4 个工具；组合如下：
 
+<div class="sf-table-scroll" role="region" aria-label="能力面 / 工具数" tabindex="0">
+
 | 能力面 | 工具数 |
 | --- | ---: |
 | 文件系统 | 11 |
@@ -165,6 +178,8 @@ Repo Ops 独立增加 4 个工具；组合如下：
 | 文件系统 + 二进制 + Agent | 24 |
 | 文件系统 + Agent + Repo Ops | 26 |
 | 文件系统 + 二进制 + Agent + Repo Ops | 28 |
+
+</div>
 
 11 个 Agent 工具包含 `list_agent_tasks`，有效调用需要支持该方法的签名 v2 接入。
 

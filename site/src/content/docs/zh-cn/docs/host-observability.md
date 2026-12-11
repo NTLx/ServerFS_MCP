@@ -5,9 +5,10 @@ description: 不授予 Agent Bridge 或 Shell 权限，通过只读 workdir 发�
 
 低权限宿主机可观测性应发布生成后的状态文件，而不是直接暴露宿主机：
 
-```text
-host collector -> approved status directory -> read-only ServerFS workdir -> MCP client
-```
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/host-observability-zh.svg"><img src="/ServerFS_MCP/figures/docs/host-observability-zh.svg" alt="宿主机采集器向专用目录发布获准状态；只读 Workdir 将快照提供给认证后的 MCP 客户端。" /></a>
+  <figcaption>外部 Linux 示例，不是产品内置采集器。</figcaption>
+</figure>
 
 这是运维者按需管理的外部 Linux 示例，不是内置采集器或通用组件状态 API。纯文件 Core 不需要 Agent Bridge、Docker Socket 或 Shell 权限。组件生命周期诊断应遵循实际 Compose project 与平台指南。
 
@@ -19,7 +20,9 @@ ServerFS 可通过特定 Core 或 Bridge 进程的 `SERVERFS_OTEL_METRICS_ENABLE
 
 ## 确定发布范围
 
+:::caution[发布边界]
 将状态目录视为发布边界，只发布明确获准的字段：uptime/load、内存总量、指定文件系统容量，以及可选的指定服务、容器或 GPU 摘要。不要发布原始环境变量、无限制日志、容器 inspect 输出、命令、凭据或私有业务数据。
+:::
 
 以下最小示例无需 Docker 访问或高权限采集。增加其他采集器前，先审核数据源、字段白名单、所需权限及输出。Docker Socket 权限很高，不要仅为生成摘要而授予。
 
@@ -27,7 +30,7 @@ ServerFS 可通过特定 Core 或 Bridge 进程的 `SERVERFS_OTEL_METRICS_ENABLE
 
 选择实际非 root 采集用户（示例为当前登录用户）、容器真实数字 GID 与全新专用路径，避免与其他暴露根目录重叠。示例中的 GID 10001 仅适用于实际身份映射与其一致的部署；使用前确认所选 Core 的实际宿主机访问身份。
 
-```bash
+```bash title="Bash 示例"
 # 仅用于全新专用目录，不复用无关数据。
 sudo install -d -m 2750 -o "$USER" -g 10001 /srv/serverfs-status
 stat -c '%a %u:%g %n' /srv/serverfs-status
@@ -39,7 +42,7 @@ setgid 目录使新文件继承目录组；最终快照权限为 0640。确认�
 
 在对外 workdir 之外安装由运维者控制的可执行脚本，例如 `/usr/local/bin/serverfs-status-collect`。以采集用户而非 root 执行。此例假定 GNU/Linux 工具环境。
 
-```bash
+```bash title="Bash 示例"
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -72,7 +75,7 @@ trap - EXIT
 
 `/etc/systemd/system/serverfs-status.service`：
 
-```ini
+```ini title="INI 示例"
 [Unit]
 Description=Refresh approved ServerFS host status
 
@@ -84,7 +87,7 @@ ExecStart=/usr/local/bin/serverfs-status-collect
 
 `/etc/systemd/system/serverfs-status.timer`：
 
-```ini
+```ini title="INI 示例"
 [Unit]
 Description=Refresh ServerFS host status
 
@@ -98,7 +101,7 @@ WantedBy=timers.target
 
 替换为实际非 root 用户。获得安装这两个新 unit 的授权后，先验证，再仅启动所选 timer：
 
-```bash
+```bash title="Bash 示例"
 sudo systemd-analyze verify /etc/systemd/system/serverfs-status.{service,timer}
 sudo systemctl daemon-reload
 sudo systemctl start serverfs-status.service
@@ -113,7 +116,7 @@ systemctl status serverfs-status.service --no-pager
 
 对于 v0.28.0 Managed Core，使用 `serverfs instance config-path --instance <id>` 找到已安装的私有 TOML，新增唯一的只读 workdir，并显式关闭可选执行及二进制能力：
 
-```toml
+```toml title="TOML 示例"
 [[workdirs]]
 alias = "host-status"
 path = "/srv/serverfs-status"
@@ -131,7 +134,7 @@ repo_ops_enabled = false
 
 检查实际暴露目录，包括意外条目和符号链接：
 
-```bash
+```bash title="Bash 示例"
 find /srv/serverfs-status -mindepth 1 -maxdepth 1 -printf '%y %M %u:%g %p\n'
 cat /srv/serverfs-status/status.md
 ```

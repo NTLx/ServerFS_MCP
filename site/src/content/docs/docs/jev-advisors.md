@@ -7,7 +7,9 @@ ServerFS can use [TypeSafe Jev](https://docs.typesafe.ai/introduction) inside th
 
 ## Decide whether to enable it
 
+:::caution[External data transfer]
 Enabling Jev permits task context to leave the host for the external TypeSafe API. Leave it disabled if that transfer is not authorized. Do not include secrets, private file contents or unnecessary personal information in task prompts. The Bridge does not automatically upload workdir files, but task-submission preflight sends the supplied prompt itself, without the model/approval advisor's additional text sanitizer.
+:::
 
 When disabled, no Jev client is constructed and no advisory request is made. Agent execution and explicit provider approval do not depend on Jev.
 
@@ -17,7 +19,7 @@ Jev credentials are private owner configuration, not mutable workdir policy. Use
 
 Configure Jev in the selected Bridge owner's private configuration, outside exposed workdirs. For a named Linux owner, the following is a fragment of the private Bridge JSON, not Core environment or a full owner configuration:
 
-```json
+```json title="JSON example"
 {
   "jev": {
     "api_key": "<private TypeSafe API key>",
@@ -34,12 +36,21 @@ The Bridge pins `jev-1.13.0` and `typesafe-sdk==0.7.1`. A model upgrade needs se
 
 ## Four advisors
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/jev-advisors-en.svg"><img src="/ServerFS_MCP/figures/docs/jev-advisors-en.svg" alt="Preflight evaluates the task; router recommends a runtime; model advisor recommends a model; approval advisor assesses actual approval requests." /></a>
+  <figcaption>Four independent advisory roles. None grants permission or automatically makes decisions.</figcaption>
+</figure>
+
+<div class="sf-table-scroll" role="region" aria-label="Advisor / Trigger / Output and authority" tabindex="0">
+
 | Advisor | Trigger | Output and authority |
 | --- | --- | --- |
 | Task Preflight | Authorized Agent submission | Scores whether the task is narrow, scoped, bounded and verifiable, and evaluates execution fit. |
 | Runtime Router | Same submission request | Suggests `direct_serverfs_tool`, `codex`, `claude`, `qoder` or `human_review`; no automatic/ACP routing option. |
 | Model Advisor | Explicit task context in model discovery | Recommends an eligible provider-native model; never changes the submission automatically. |
 | Approval Advisor | Actual provider approval | Assesses necessity, scope, irreversible risk, sensitive access and external effects; does not resolve approval. |
+
+</div>
 
 Task Preflight and Runtime Router share one logical assessment before execution. The router's fixed choices and criteria are not current capability discovery and do not cover every structured operation (including Repo Ops). Use actual tools, grants, policy and provider capabilities to decide.
 

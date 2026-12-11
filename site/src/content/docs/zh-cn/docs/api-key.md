@@ -15,17 +15,19 @@ description: 通过独立共享 bearer 凭据保护 HTTP Core。
 
 优先使用 Header：
 
-```http
+```http title="HTTP 示例"
 Authorization: Bearer <key>
 ```
 
 仅接受一行 URL 的客户端可使用兼容方式：
 
-```text
+```text title="Text 示例"
 https://mcp.example.com/mcp?key=<key>
 ```
 
+:::caution[凭据处理]
 每个请求只发送一种凭据。缺失、错误、空值、重复或混用凭据返回 HTTP 401，不触发 OAuth 登录。优先使用 Header：URL 密钥可能泄漏到反向代理日志、监控或浏览器历史。不得公开真实密钥。
+:::
 
 ## 验证与维护
 

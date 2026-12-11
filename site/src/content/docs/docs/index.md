@@ -15,6 +15,8 @@ Linux, macOS and Windows have independent implementations and installation artif
 
 ## Choose only the components you need
 
+<div class="sf-table-scroll" role="region" aria-label="Your requirement / Guide" tabindex="0">
+
 | Your requirement | Guide |
 | --- | --- |
 | Direct remote or local HTTP, no Tunnel | [Getting Started](./getting-started/) |
@@ -26,11 +28,17 @@ Linux, macOS and Windows have independent implementations and installation artif
 | Native or ACP Agent tasks | [Agent Bridge](./agent-bridge/) and [ACP](./acp/) |
 | Optional advisory assistance | [Jev Advisors](./jev-advisors/) |
 
+</div>
+
+:::note[Component ownership]
 Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins. Policy changes stay within the installed topology; attaching a missing Bridge or changing ingress requires a separate supported operation.
+:::
 
 ## Capability surfaces
 
 The tool set is determined by the enabled capabilities; ingress does not add filesystem or Agent authority.
+
+<div class="sf-table-scroll" role="region" aria-label="Surface / Tools" tabindex="0">
 
 | Surface | Tools |
 | --- | ---: |
@@ -42,6 +50,8 @@ The tool set is determined by the enabled capabilities; ingress does not add fil
 | Filesystem + binary + Agent | 24 |
 | Filesystem + Agent + Repo Ops | 26 |
 | All optional surfaces | 28 |
+
+</div>
 
 The Agent surface includes `list_agent_tasks`; successful discovery requires a supporting signed-v2 attachment and authorized alias. Registered tools do not imply every operation is available on every platform or protocol.
 

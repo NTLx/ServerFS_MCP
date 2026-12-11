@@ -7,6 +7,11 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 
 ## 选择部署方式
 
+<figure class="sf-plate">
+  <a href="/ServerFS_MCP/figures/docs/oauth-zh.svg"><img src="/ServerFS_MCP/figures/docs/oauth-zh.svg" alt="授权服务准入身份，Core 经私有 introspection 校验资源绑定 Token，操作授权保持独立。" /></a>
+  <figcaption>概念流程。Provider 凭据保留在独立授权服务。</figcaption>
+</figure>
+
 配套授权服务 `serverfs-auth` 使用显式 Linux Docker Compose OAuth overlay 部署。Managed 直接 HTTP 初始 staging 使用 bearer 准入，不将普通 Workdir 重启视为认证模式切换。授权服务负责身份 Provider 凭据、OAuth 状态及显式准入。Core 通过私有 introspection 校验 ServerFS 签发的 resource-bound Token。
 
 原生 HTTP Core 可使用独立配置的授权服务，原生安装器不部署该服务。Windows 初始配置仅支持 bearer，因此 OAuth 使用手动路径。命名 OpenAI HTTP Connector 要求静态 Core bearer，不属于 OAuth 部署路径。
@@ -20,6 +25,8 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 3. 选择 Provider，登记回调地址，配置真实凭据和稳定身份白名单。
 4. 先启用授权服务并确认就绪，再启动 Core。保留已授权的组件选择；OAuth 不要求 Tunnel 或 Bridge。
 
+<div class="sf-table-scroll" role="region" aria-label="Provider / 白名单 Principal" tabindex="0">
+
 | Provider | 白名单 Principal |
 | --- | --- |
 | GitHub | `github:<numeric-id>` |
@@ -27,7 +34,11 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 | 飞书/Lark | `feishu:<open_id>` |
 | 微信开放平台网站应用 | `wechat:<unionid>` |
 
+</div>
+
+:::caution[准入策略]
 准入默认拒绝，使用精确稳定 subject，而非显示名称或邮箱。公网使用前完成真实 Provider 登录。优先使用 CIMD 或显式公共客户端预注册，DCR 仅用于兼容。Authorization Code 使用 PKCE S256。
+:::
 
 ## 验证与维护
 

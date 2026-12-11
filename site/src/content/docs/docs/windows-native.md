@@ -7,12 +7,16 @@ ServerFS supports Windows 11 x64, local NTFS and the matching prebuilt Rust/ABI3
 
 ## Choose the right mode
 
+<div class="sf-table-scroll" role="region" aria-label="Mode / Use when" tabindex="0">
+
 | Mode | Use when |
 | --- | --- |
 | Local stdio | The MCP client is local and needs no persistent HTTP service |
 | File-only Core | You need authenticated HTTP file access, without Agent prerequisites |
 | Owned Bridge | A Core needs its own Agent or Repo Ops execution boundary |
 | Shared Bridge | Multiple Cores explicitly share a Bridge; the initial helper accepts up to 16 Cores with separate grants |
+
+</div>
 
 All named HTTP Cores can use optional Cloudflare and OpenAI Connectors. The Core owns caller authentication. Agent and Repo Ops are separate workdir opt-ins; a Shared Core cannot manage its owner.
 
@@ -25,7 +29,9 @@ Use verified v0.28.0 artifacts and the [native runbook](https://github.com/NTLx/
 3. Register and start required tasks with the component CLI (`python -I -B -m serverfs_mcp.windows_v25.cli`). Register all Shared Core tasks disabled before starting their owner. Start the Bridge before dependent Cores, then verify authenticated MCP before adding Connectors.
 4. For public ingress, provision a separate Connector ID, trusted executables and private provider credentials. OpenAI requires static Core bearer admission and the matching bundled cloudflared.
 
+:::note[Routine policy changes]
 For later managed Core policy edits, follow [Configuration](../configuration/): locate the installed TOML using `serverfs instance config-path --instance <id>`, edit locally, then use `instance restart` and `instance status`. Owner-level changes are separate. Do not reinstall runtimes, repeat the initial helper, re-register tasks or edit derived grants to apply ordinary policy.
+:::
 
 The initial helpers support bearer authentication and explicit per-runtime/ACP `use_proxy=true` with an owner-private credentialless `--agent-proxy-env-file`; use the version-matched runbook. OAuth and other specialized configurations retain the advanced manual path. Do not mix the two configuration routes or bypass private ACL/reparse-point checks.
 
