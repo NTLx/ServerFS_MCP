@@ -172,9 +172,11 @@ def preview_result(
         "before_after_capability_diff": "unavailable_without_persisted_effective_policy_snapshot",
         "reason_code": reason_code,
         "limitations": [
-            "field-level before/after policy diff is unavailable without a persisted effective-policy snapshot",
+            "field-level before/after policy diff is unavailable without a "
+            "persisted effective-policy snapshot",
             "active task and writer-lease conflicts are not checked by this preview",
-            "Connector lifecycle is independent; this preview reports only the selected Core impact",
+            "Connector lifecycle is independent; this preview reports only "
+            "the selected Core impact",
         ],
     }
 
@@ -194,7 +196,9 @@ def _preview_exit_code(observation: dict) -> int:
 
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")
-    parser.add_argument("operation", choices=("config-path", "preview", "validate", "restart", "status"))
+    parser.add_argument(
+        "operation", choices=("config-path", "preview", "validate", "restart", "status")
+    )
     parser.add_argument("--instance", required=True)
     parser.add_argument("--json", action="store_true", help="JSON result (default)")
     args = parser.parse_args(argv)
