@@ -148,9 +148,10 @@ Provider 可执行文件与凭据保留在宿主机。各组件的出站代理�
 serverfs instance config-path --instance blue
 ```
 
-使用本地编辑器修改私有 TOML。可选的 validate 是只读预检，不会预留配置；restart 始终重新校验。
+使用本地编辑器修改私有 TOML。先执行只读 `preview` 查看配置与生效状态、是否需要重启，以及 Linux 是否需要创建/重建 Core 容器；它不会修改文件或重启服务。该预览不保存第二份生效策略快照，因此不提供字段级前后差异，也不检查活跃任务/lease 冲突或独立 Connector 状态。可选的 validate 是更深入的只读预检，不会预留配置；restart 始终重新校验。
 
 ```sh title="Shell 示例"
+serverfs instance preview --instance blue
 serverfs instance validate --instance blue
 serverfs instance restart --instance blue
 serverfs instance status --instance blue

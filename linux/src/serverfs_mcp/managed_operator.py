@@ -143,7 +143,7 @@ def preview_result(
         True
         if container_action == "recreate"
         else False
-        if container_action in {"create", "restart", "none", "not_applicable"}
+        if container_action in {"create", "restart", "none"}
         else None
     )
     owner_authorization_required = (

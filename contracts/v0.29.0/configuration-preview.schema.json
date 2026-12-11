@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/configuration-preview.schema.json",
+  "title": "ServerFS managed configuration preview v1",
+  "description": "Redacted, read-only impact summary returned by serverfs instance preview.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "target_kind",
+    "target_id",
+    "operation",
+    "outcome",
+    "configuration_state",
+    "configured_matches_effective",
+    "change_detected",
+    "restart_required",
+    "impact_known",
+    "affected_components",
+    "container_action",
+    "container_recreation_required",
+    "owner_authorization_required",
+    "active_task_conflicts",
+    "before_after_capability_diff",
+    "reason_code",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "target_kind": {
+      "const": "core"
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operation": {
+      "const": "preview"
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "blocked",
+        "stale",
+        "unknown",
+        "failed",
+        "refused"
+      ]
+    },
+    "configuration_state": {
+      "enum": [
+        "applied",
+        "pending",
+        "invalid",
+        "failed",
+        "unknown",
+        "applying"
+      ]
+    },
+    "configured_matches_effective": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "change_detected": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "restart_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "impact_known": {
+      "type": "boolean"
+    },
+    "affected_components": {
+      "type": "array",
+      "items": {
+        "const": "core"
+      },
+      "uniqueItems": true
+    },
+    "container_action": {
+      "enum": [
+        "create",
+        "recreate",
+        "restart",
+        "none",
+        "not_applicable",
+        "unknown"
+      ]
+    },
+    "container_recreation_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "owner_authorization_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "active_task_conflicts": {
+      "enum": [
+        "detected",
+        "not_checked"
+      ]
+    },
+    "before_after_capability_diff": {
+      "const": "unavailable_without_persisted_effective_policy_snapshot"
+    },
+    "reason_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

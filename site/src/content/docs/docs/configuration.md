@@ -148,9 +148,10 @@ On the owning host, identify the exact managed Core, then locate the authoritati
 serverfs instance config-path --instance blue
 ```
 
-Edit the private TOML with a local editor. An optional read-only validate does not reserve the configuration; restart always validates again.
+Edit the private TOML with a local editor. Run the read-only `preview` first to compare configured and effective state, see whether a restart is required, and (on Linux) whether the Core container must be created or recreated. It does not write files or restart services. No second effective-policy snapshot is maintained, so preview does not claim a field-level before/after diff and does not inspect active task/lease conflicts or independently managed Connectors. Optional validate performs a deeper read-only preflight without reserving the configuration; restart always validates again.
 
 ```sh title="Shell example"
+serverfs instance preview --instance blue
 serverfs instance validate --instance blue
 serverfs instance restart --instance blue
 serverfs instance status --instance blue

@@ -7,6 +7,7 @@ The three independent platform implementations share a public contract, not runt
 ## v0.29.0 additive development contracts (unreleased)
 
 - [Capabilities resource schema](v0.29.0/capabilities-resource.schema.json): the redacted, read-only `serverfs://capabilities` resource. Configured availability is explicitly distinct from live Bridge/provider readiness.
+- [Configuration preview schema](v0.29.0/configuration-preview.schema.json): the redacted, read-only impact result for `serverfs instance preview`.
 
 - [Configuration lifecycle](v0.28.0/configuration-lifecycle.md): immutable installation identity, mutable administrator policy, explicit owner authority, local restart, native isolation and fail-closed activation.
 - [Black-box acceptance vectors](v0.28.0/configuration-lifecycle-vectors.json): required scenarios, not evidence of executed tests.
