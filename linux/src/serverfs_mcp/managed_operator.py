@@ -84,9 +84,117 @@ def _error(exc: Exception) -> tuple[int, str]:
     return 4, "NOT_VERIFIED"
 
 
+def preview_result(
+    target: str,
+    observation: dict,
+    *,
+    container_action: str,
+    reason_code: str | None = None,
+) -> dict:
+    """Build a redacted, conservative configuration-impact preview."""
+    state = observation.get("configuration_state", "unknown")
+    if reason_code == "INVALID_CONFIG":
+        state = "invalid"
+    elif reason_code == "ACTIVATION_FAILED":
+        state = "failed"
+
+    configured = observation.get("configured_revision")
+    effective = observation.get("effective_revision")
+    if reason_code in {"CONFIG_CHANGED", "NOT_VERIFIED", "OWNER_AUTH_REQUIRED"}:
+        matches = None
+    elif isinstance(configured, str) and isinstance(effective, str):
+        matches = configured == effective
+    elif state == "applied":
+        matches = True
+    elif state == "pending":
+        matches = False
+    else:
+        matches = None
+
+    change_detected = None if matches is None else not matches
+    component_state = observation.get("component_state", "unknown")
+    if state == "pending" or change_detected is True:
+        restart_required = True
+    elif state == "applied" and change_detected is False and component_state == "ready":
+        restart_required = False
+    elif component_state == "stopped" and state not in {"invalid", "failed"}:
+        restart_required = True
+    else:
+        restart_required = None
+
+    if reason_code is None:
+        outcome = (
+            "ok"
+            if state in {"applied", "pending"} or component_state == "stopped"
+            else "unknown"
+        )
+    elif reason_code == "BUSY":
+        outcome = "blocked"
+    elif reason_code == "CONFIG_CHANGED":
+        outcome = "stale"
+    elif reason_code == "NOT_VERIFIED":
+        outcome = "unknown"
+    elif reason_code == "ACTIVATION_FAILED":
+        outcome = "failed"
+    else:
+        outcome = "refused"
+
+    recreation = (
+        True
+        if container_action == "recreate"
+        else False
+        if container_action in {"create", "restart", "none", "not_applicable"}
+        else None
+    )
+    owner_authorization_required = (
+        True
+        if reason_code == "OWNER_AUTH_REQUIRED"
+        else False
+        if reason_code is None
+        else None
+    )
+    return {
+        "schema_version": 1,
+        "target_kind": "core",
+        "target_id": target,
+        "operation": "preview",
+        "outcome": outcome,
+        "configuration_state": state,
+        "configured_matches_effective": matches,
+        "change_detected": change_detected,
+        "restart_required": restart_required,
+        "impact_known": restart_required is not None,
+        "affected_components": ["core"] if restart_required is True else [],
+        "container_action": container_action,
+        "container_recreation_required": recreation,
+        "owner_authorization_required": owner_authorization_required,
+        "active_task_conflicts": "detected" if reason_code == "BUSY" else "not_checked",
+        "before_after_capability_diff": "unavailable_without_persisted_effective_policy_snapshot",
+        "reason_code": reason_code,
+        "limitations": [
+            "field-level before/after policy diff is unavailable without a persisted effective-policy snapshot",
+            "active task and writer-lease conflicts are not checked by this preview",
+            "Connector lifecycle is independent; this preview reports only the selected Core impact",
+        ],
+    }
+
+
+def _preview_exit_code(observation: dict) -> int:
+    if observation.get("outcome") == "ok":
+        return 0
+    reason = observation.get("reason_code")
+    if reason == "INVALID_CONFIG":
+        return 2
+    if reason in {"BUSY", "CONFIG_CHANGED"}:
+        return 5
+    if reason == "ACTIVATION_FAILED":
+        return 4
+    return 3
+
+
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")
-    parser.add_argument("operation", choices=("config-path", "validate", "restart", "status"))
+    parser.add_argument("operation", choices=("config-path", "preview", "validate", "restart", "status"))
     parser.add_argument("--instance", required=True)
     parser.add_argument("--json", action="store_true", help="JSON result (default)")
     args = parser.parse_args(argv)
@@ -105,6 +213,10 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 raise OperatorRefusal("PRIVATE_INPUT_UNSAFE")
             print(path)
             return 0
+        if operation == "preview":
+            observation = backend.preview()
+            print(json.dumps(observation, sort_keys=True))
+            return _preview_exit_code(observation)
         if operation == "validate":
             observation = backend.validate()
         elif operation == "status":
