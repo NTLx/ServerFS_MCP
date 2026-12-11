@@ -205,7 +205,11 @@ def test_capabilities_document_is_redacted_and_tracks_workdir_policy() -> None:
             "access": "read-write",
             "binary_transfer": True,
             "repo_ops": True,
-            "agent": {"enabled": True, "mode": "workspace-write", "runtimes": ["acp-local", "codex"]},
+            "agent": {
+                "enabled": True,
+                "mode": "workspace-write",
+                "runtimes": ["acp-local", "codex"],
+            },
         }
     ]
     assert document["discovery"]["agent_runtimes_tool"] == "list_agent_runtimes"

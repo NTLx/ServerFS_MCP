@@ -274,9 +274,12 @@ def _capabilities_document(registry, settings) -> dict:
         ],
         "discovery": discovery,
         "limitations": [
-            "not_checked means configuration is present but Bridge/provider readiness was not probed",
-            "runtime names are workdir allowlists, not proof of provider installation, authentication, or health",
-            "private host paths, credentials, grants, task content, and provider configuration are omitted",
+            "not_checked means configuration is present but "
+            "Bridge/provider readiness was not probed",
+            "runtime names are workdir allowlists, not proof of provider "
+            "installation, authentication, or health",
+            "private host paths, credentials, grants, task content, and "
+            "provider configuration are omitted",
         ],
     }
 
