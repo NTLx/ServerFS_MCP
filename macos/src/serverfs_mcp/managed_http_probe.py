@@ -79,8 +79,7 @@ def _normalize_capabilities_document(document: object) -> dict | None:
             or not isinstance(agent.get("runtimes"), list)
             or len(agent["runtimes"]) > 16
             or any(
-                not isinstance(runtime, str)
-                or runtime not in PUBLIC_AGENT_RUNTIMES
+                not isinstance(runtime, str) or runtime not in PUBLIC_AGENT_RUNTIMES
                 for runtime in agent["runtimes"]
             )
             or len(set(agent["runtimes"])) != len(agent["runtimes"])
