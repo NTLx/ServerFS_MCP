@@ -13,6 +13,7 @@ on:
       - feat/v0.27.0-windows
       - feat/v0.28.0-contract
       - feat/v0.28.0-windows
+      - integration/v0.29.0
     paths:
       - "windows/**"
       - "contracts/**"
