@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+      - integration/v0.29.0
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
