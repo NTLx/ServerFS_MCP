@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -642,3 +643,37 @@ def test_owned_operator_restarts_only_selected_components(operator, monkeypatch,
     with pytest.raises(OperatorRefusal, match="ROOT_CONFLICT"):
         operator.restart()
     assert calls == before
+
+
+def test_preview_uses_mount_plan_and_never_mutates(operator, monkeypatch):
+    monkeypatch.setattr(operator, "_fresh_owned_staged", lambda: False)
+    monkeypatch.setattr(operator, "_image_check", lambda: None)
+    monkeypatch.setattr(operator, "_network_check", lambda: None)
+    monkeypatch.setattr(operator, "_container", lambda: {"Id": "existing-container"})
+    monkeypatch.setattr(operator, "_previous", lambda _record: ())
+    plan = SimpleNamespace(revision="b" * 64, recreate_core=True)
+    monkeypatch.setattr(operator, "_plan", lambda _previous: plan)
+    monkeypatch.setattr(operator, "_validate_compose", lambda _plan: "validated")
+    monkeypatch.setattr(
+        operator,
+        "status",
+        lambda: {
+            "configured_revision": "b" * 64,
+            "effective_revision": "a" * 64,
+            "configuration_state": "pending",
+            "component_state": "ready",
+        },
+    )
+    monkeypatch.setattr(
+        operator,
+        "_docker",
+        lambda *_args: pytest.fail("preview must not mutate Docker state"),
+    )
+
+    result = operator.preview()
+
+    assert result["outcome"] == "ok"
+    assert result["container_action"] == "recreate"
+    assert result["container_recreation_required"] is True
+    assert result["restart_required"] is True
+    assert result["affected_components"] == ["core"]

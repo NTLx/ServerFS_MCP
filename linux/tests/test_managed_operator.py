@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
-from serverfs_mcp.managed_operator import OperatorRefusal, run_operator
+from serverfs_mcp.managed_operator import OperatorRefusal, preview_result, run_operator
 from serverfs_mcp.native_config import NativeConfigError
 
 REVISION = "a" * 64
@@ -33,6 +33,10 @@ class Backend:
         self.calls.append("validate")
         return self.observation
 
+    def preview(self):
+        self.calls.append("preview")
+        return preview_result("fixture", self.observation, container_action="none")
+
     def restart(self):
         self.calls.append("restart")
         return {"effective_revision": REVISION, "configuration_changed": False}
@@ -43,6 +47,57 @@ def invoke(backend, operation, capsys, target="fixture"):
     output = capsys.readouterr()
     assert not output.err
     return code, json.loads(output.out)
+
+
+
+def test_preview_is_read_only_and_redacts_revision_values(capsys):
+    backend = Backend()
+    code, result = invoke(backend, "preview", capsys)
+
+    assert code == 0
+    assert result["outcome"] == "ok"
+    assert result["configured_matches_effective"] is True
+    assert result["change_detected"] is False
+    assert result["restart_required"] is False
+    assert result["affected_components"] == []
+    assert backend.calls == ["preview"]
+    assert REVISION not in json.dumps(result)
+
+
+def test_preview_reports_known_and_unknown_impact_without_guessing():
+    pending = preview_result(
+        "fixture",
+        {
+            "configured_revision": "b" * 64,
+            "effective_revision": REVISION,
+            "configuration_state": "pending",
+            "component_state": "ready",
+        },
+        container_action="recreate",
+    )
+    assert pending["change_detected"] is True
+    assert pending["restart_required"] is True
+    assert pending["container_recreation_required"] is True
+    assert pending["affected_components"] == ["core"]
+
+    unknown = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    assert unknown["change_detected"] is None
+    assert unknown["restart_required"] is None
+    assert unknown["impact_known"] is False
+    assert unknown["container_recreation_required"] is None
+
+    owner = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+        reason_code="OWNER_AUTH_REQUIRED",
+    )
+    assert owner["owner_authorization_required"] is True
+    assert owner["outcome"] == "refused"
 
 
 def test_read_only_verbs(capsys):
