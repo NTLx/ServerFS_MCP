@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/support-bundle.schema.json",
+  "title": "ServerFS Core support bundle v1",
+  "description": "Redacted, Core-scoped JSON report. Does not collect raw logs or assert independent Bridge/Connector health.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "platform",
+    "target_kind",
+    "target_id",
+    "core",
+    "bridge",
+    "connectors",
+    "configuration_preview",
+    "logs",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_kind": {
+      "const": "core"
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "core": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_state",
+        "configuration_state",
+        "change_detected",
+        "restart_required",
+        "reason_code"
+      ],
+      "properties": {
+        "component_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configuration_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "change_detected": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "restart_required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "availability"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "disabled",
+            "owned",
+            "shared",
+            "unknown"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "disabled",
+            "not_checked"
+          ]
+        }
+      }
+    },
+    "connectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ownership",
+        "availability"
+      ],
+      "properties": {
+        "ownership": {
+          "const": "independent"
+        },
+        "availability": {
+          "const": "not_checked"
+        }
+      }
+    },
+    "configuration_preview": {
+      "$ref": "configuration-preview.schema.json"
+    },
+    "logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "const": "omitted"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

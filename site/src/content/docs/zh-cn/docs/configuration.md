@@ -155,6 +155,14 @@ serverfs instance restart --instance blue
 serverfs instance status --instance blue
 ```
 
+排障时可以生成脱敏的 Core 诊断报告：
+
+```sh title="Shell 示例"
+serverfs instance support-bundle --instance blue
+```
+
+命令将 JSON 输出到 stdout（如需重定向到文件，请使用仅操作者可访问的本地目录）。报告包含 Core 状态和配置预览，但有意省略原始日志、文件内容、凭据及任务数据。Bridge 可用性和独立管理的 Connector 健康状态均标记为 `not_checked`；需要调查这些组件时，应使用各自平台的状态与日志命令。
+
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。
 
 :::caution[Shared Owner 权限边界]

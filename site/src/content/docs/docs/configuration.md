@@ -155,6 +155,14 @@ serverfs instance restart --instance blue
 serverfs instance status --instance blue
 ```
 
+The redacted Core-scoped report can be shared when troubleshooting:
+
+```sh title="Shell example"
+serverfs instance support-bundle --instance blue
+```
+
+It writes JSON to stdout (redirect it only to an access-restricted local file). It includes Core state and the configuration preview, but intentionally omits raw logs, file contents, credentials and task data. Bridge availability and independently managed Connector health remain `not_checked`; use their platform-specific status/log commands when those components need investigation.
+
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.
 
 :::caution[Shared Owner boundary]

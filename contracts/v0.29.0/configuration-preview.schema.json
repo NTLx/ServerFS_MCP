@@ -12,6 +12,7 @@
     "operation",
     "outcome",
     "configuration_state",
+    "component_state",
     "configured_matches_effective",
     "change_detected",
     "restart_required",
@@ -129,6 +130,10 @@
       "items": {
         "type": "string"
       }
+    },
+    "component_state": {
+      "type": "string",
+      "minLength": 1
     }
   }
 }
