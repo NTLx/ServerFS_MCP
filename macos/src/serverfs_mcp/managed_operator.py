@@ -161,6 +161,7 @@ def preview_result(
         "operation": "preview",
         "outcome": outcome,
         "configuration_state": state,
+        "component_state": component_state,
         "configured_matches_effective": matches,
         "change_detected": change_detected,
         "restart_required": restart_required,
@@ -195,10 +196,78 @@ def _preview_exit_code(observation: dict) -> int:
     return 3
 
 
+def _bridge_mode(backend) -> str:
+    if hasattr(backend, "bridge_id") and backend.bridge_id is None:
+        return "disabled"
+    mode = getattr(backend, "bridge_mode", None)
+    if mode in {"disabled", "owned", "shared"}:
+        return mode
+    identity = getattr(backend, "identity", None)
+    mode = getattr(identity, "bridge_mode", None)
+    if mode in {"disabled", "owned", "shared"}:
+        return mode
+    manifest = getattr(backend, "manifest", None)
+    settings = getattr(manifest, "settings", None)
+    if isinstance(settings, dict):
+        policy_mode = settings.get("policy_mode")
+        if policy_mode == "managed-owned":
+            return "owned"
+        if policy_mode == "managed-shared":
+            return "shared"
+        if policy_mode == "managed-file-only":
+            return "disabled"
+    return "unknown"
+
+
+def support_bundle_result(
+    target: str,
+    preview: dict,
+    *,
+    bridge_mode: str,
+    platform_name: str,
+) -> dict:
+    """Create a shareable report without raw logs, paths, credentials, or task data."""
+    return {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "platform": platform_name,
+        "target_kind": "core",
+        "target_id": target,
+        "core": {
+            "component_state": preview.get("component_state", "unknown"),
+            "configuration_state": preview.get("configuration_state", "unknown"),
+            "change_detected": preview.get("change_detected"),
+            "restart_required": preview.get("restart_required"),
+            "reason_code": preview.get("reason_code"),
+        },
+        "bridge": {
+            "mode": bridge_mode,
+            "availability": "disabled" if bridge_mode == "disabled" else "not_checked",
+        },
+        "connectors": {
+            "ownership": "independent",
+            "availability": "not_checked",
+        },
+        "configuration_preview": preview,
+        "logs": {
+            "status": "omitted",
+            "reason": (
+                "Raw logs may contain secrets, private paths, request tokens, and task content; "
+                "this report contains only redacted state and stable reason codes."
+            ),
+        },
+        "limitations": [
+            "Bridge readiness is not asserted by this Core-scoped report",
+            "Connector processes are independently managed and are not probed here",
+            "Raw log records, file contents, credentials, grants, and task prompts/results are omitted",
+        ],
+    }
+
+
 def run_operator(factory, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serverfs-managed-instance")
     parser.add_argument(
-        "operation", choices=("config-path", "preview", "validate", "restart", "status")
+        "operation", choices=("config-path", "preview", "support-bundle", "validate", "restart", "status")
     )
     parser.add_argument("--instance", required=True)
     parser.add_argument("--json", action="store_true", help="JSON result (default)")
@@ -218,10 +287,20 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 raise OperatorRefusal("PRIVATE_INPUT_UNSAFE")
             print(path)
             return 0
-        if operation == "preview":
-            observation = backend.preview()
+        if operation in {"preview", "support-bundle"}:
+            preview = backend.preview()
+            observation = (
+                preview
+                if operation == "preview"
+                else support_bundle_result(
+                    target,
+                    preview,
+                    bridge_mode=_bridge_mode(backend),
+                    platform_name=sys.platform,
+                )
+            )
             print(json.dumps(observation, sort_keys=True))
-            return _preview_exit_code(observation)
+            return _preview_exit_code(preview)
         if operation == "validate":
             observation = backend.validate()
         elif operation == "status":

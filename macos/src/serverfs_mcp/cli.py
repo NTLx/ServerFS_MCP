@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     instance = sub.add_parser("instance", help="Manage a named managed Core instance")
     instance_sub = instance.add_subparsers(dest="instance_command", required=True)
-    for operation in ("config-path", "preview", "validate", "restart", "status"):
+    for operation in ("config-path", "preview", "support-bundle", "validate", "restart", "status"):
         command = instance_sub.add_parser(operation)
         command.add_argument("--instance", required=True)
         if operation != "config-path":
