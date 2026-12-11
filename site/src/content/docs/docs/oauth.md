@@ -27,7 +27,9 @@ Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.2
 | Feishu/Lark | `feishu:<open_id>` |
 | WeChat Open Platform Website Application | `wechat:<unionid>` |
 
+:::caution[Admission policy]
 Admission is default-deny; use exact stable subjects, not display names or email. Complete real provider login before public use. Prefer CIMD or explicit public-client pre-registration; DCR is compatibility-only. Authorization Code uses PKCE S256.
+:::
 
 ## Verify and maintain
 

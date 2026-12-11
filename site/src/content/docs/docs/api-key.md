@@ -25,7 +25,9 @@ Compatibility for one-line URL clients:
 https://mcp.example.com/mcp?key=<key>
 ```
 
+:::caution[Credential handling]
 Send exactly one credential source. Missing, wrong, empty, duplicate or mixed credentials return HTTP 401, not an OAuth login flow. Prefer headers: a URL key can leak through reverse proxy logs, monitoring or browser history. Do not publish real secrets.
+:::
 
 ## Verify and maintain
 

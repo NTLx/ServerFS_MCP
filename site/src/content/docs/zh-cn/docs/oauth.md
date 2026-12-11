@@ -27,7 +27,9 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 | 飞书/Lark | `feishu:<open_id>` |
 | 微信开放平台网站应用 | `wechat:<unionid>` |
 
+:::caution[准入策略]
 准入默认拒绝，使用精确稳定 subject，而非显示名称或邮箱。公网使用前完成真实 Provider 登录。优先使用 CIMD 或显式公共客户端预注册，DCR 仅用于兼容。Authorization Code 使用 PKCE S256。
+:::
 
 ## 验证与维护
 

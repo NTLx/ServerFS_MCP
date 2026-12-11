@@ -25,7 +25,9 @@ Authorization: Bearer <key>
 https://mcp.example.com/mcp?key=<key>
 ```
 
+:::caution[凭据处理]
 每个请求只发送一种凭据。缺失、错误、空值、重复或混用凭据返回 HTTP 401，不触发 OAuth 登录。优先使用 Header：URL 密钥可能泄漏到反向代理日志、监控或浏览器历史。不得公开真实密钥。
+:::
 
 ## 验证与维护
 

@@ -83,6 +83,8 @@ serverfs instance status --instance blue
 
 A successful restart means the captured policy was applied and affected readiness verified. Inspect configured versus effective state; pending, invalid, failed or unknown is not applied. Linux changes to mount sources or flags may recreate only the selected Core using the existing image. Native ordinary policy changes do not reinstall the runtime or re-register the service.
 
+:::caution[Shared Owner boundary]
 A Shared Core cannot change its owner's authority. Owner-level policy requires separately authorized coordination of the full attached set with `serverfs owner validate/status/restart --bridge-id <id>` (separate verbs). Do not edit derived grants or bindings or blindly retry pending/failed Shared commits. No general cross-invocation recovery mutation is supported; preserve leases and guards and fail closed. Installation, endpoint, authentication and credential changes remain separate operations.
+:::
 
 See [Managed instance operations](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) for command results and refusal boundaries. Verify authenticated MCP, expected tools, safe reads and denied operations; configuration text or a running task is not proof. See [Security](../security/).

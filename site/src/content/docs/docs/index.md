@@ -26,7 +26,9 @@ Linux, macOS and Windows have independent implementations and installation artif
 | Native or ACP Agent tasks | [Agent Bridge](./agent-bridge/) and [ACP](./acp/) |
 | Optional advisory assistance | [Jev Advisors](./jev-advisors/) |
 
+:::note[Component ownership]
 Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins. Policy changes stay within the installed topology; attaching a missing Bridge or changing ingress requires a separate supported operation.
+:::
 
 ## Capability surfaces
 

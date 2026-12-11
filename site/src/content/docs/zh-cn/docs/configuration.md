@@ -83,6 +83,8 @@ serverfs instance status --instance blue
 
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。
 
+:::caution[Shared Owner 权限边界]
 Shared Core 不能改变 owner 权限。Owner 级策略须获得独立授权，通过 `serverfs owner validate/status/restart --bridge-id <id>`（分别执行对应子命令）协调全部附属 Core。不要手工修改派生 grant/binding，不要盲目重试 pending/failed Shared commit。不提供通用跨调用恢复修改接口；保留 lease/guard 并失败关闭。安装、端点、认证、凭据变更仍属独立操作。
+:::
 
 参见 [Managed 实例运维指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) 中的命令结果与拒绝边界。验证认证后的 MCP、预期工具、安全读取及拒绝行为；配置文件正确或 task 正在运行不等于权限已经验证。见[安全模型](../security/)。

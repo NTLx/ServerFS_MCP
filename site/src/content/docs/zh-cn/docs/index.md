@@ -26,7 +26,9 @@ Linux、macOS、Windows 拥有独立的平台实现与安装产物，共享公�
 | 原生或 ACP Agent 任务 | [Agent Bridge](./agent-bridge/)与 [ACP](./acp/) |
 | 可选建议能力 | [Jev 建议器](./jev-advisors/) |
 
+:::note[组件所有权]
 Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入需要显式 Core grant；共享 Core 不管理 Bridge owner。Agent 和 Repo Ops 按 Workdir 分别启用。普通策略修改仅在已安装拓扑内生效；增加未安装的 Bridge 或改变入口须通过独立的受支持操作。
+:::
 
 ## 能力组合
 

@@ -44,7 +44,9 @@ For specialized overlay-based deployments (internal-only, OAuth, additional ingr
 
 Configure your MCP client for Streamable HTTP at `http://127.0.0.1:18080/mcp`, with the configured bearer credential in the client's private authorization-header field. Client and Core must be on the same host for this loopback URL unless you explicitly configure another access path.
 
+:::note[Acceptance criteria]
 A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled the tool surface has 11 tools.
+:::
 
 ## 4. Choose optional capabilities and ingress
 
