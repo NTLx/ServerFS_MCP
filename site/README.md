@@ -7,7 +7,7 @@ The v0.28.0 product website is a fully static Astro + Starlight site intended fo
 - Astro 7
 - Starlight
 - self-hosted Noto Sans SC Variable for deterministic Simplified Chinese glyphs
-- plain CSS plus a tiny dependency-free browser script for viewport reveal and scroll-state motion
+- plain CSS plus a tiny dependency-free browser script for viewport reveals
 - GitHub Pages via \`.github/workflows/pages.yml\`
 
 No SSR, database, serverless runtime or third-party hosting service is required.
