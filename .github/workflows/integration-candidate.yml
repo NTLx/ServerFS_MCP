@@ -1,13 +1,14 @@
 name: Integration candidate gates
 
-# Validate the exact integration push SHA, not a synthetic PR merge commit.
+# Validate the exact integration SHA, not a synthetic PR merge commit.
+# v0.29.0 development uses path-scoped platform pushes; dispatch this full cross-platform gate
+# once the integrated candidate is ready, rather than running every platform on every commit.
 # Reuse the release gates without creating tags, publishing images or deploying Pages.
 on:
   push:
     branches:
       - integration/v0.27.0
       - integration/v0.28.0
-      - integration/v0.29.0
   workflow_dispatch:
 
 permissions:
