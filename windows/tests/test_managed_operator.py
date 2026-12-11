@@ -433,6 +433,7 @@ def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsy
     assert result["native_observations"]["connector_inventory"] == "not_checked"
     assert "private native path" not in json.dumps(result)
 
+
 def test_support_bundle_rejects_unrecognized_bridge_rpc_status() -> None:
     backend = Backend()
     backend.bridge_mode = "owned"
