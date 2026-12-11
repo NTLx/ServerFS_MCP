@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .managed_operator import OperatorRefusal, run_operator
+from .managed_operator import OperatorRefusal, _error, preview_result, run_operator
 from .managed_policy_input import file_core_revision, owned_core_revision
 from .windows_v25 import storage
 from .windows_v25.cli import _assert_instance_isolation
@@ -99,6 +99,25 @@ class NativeOperator:
         if observed.get("configured_revision") != revision:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
+
+
+    def preview(self):
+        observed = {}
+        reason = None
+        try:
+            observed = self.validate()
+        except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
+            _, reason = _error(exc)
+            try:
+                observed = self.status()
+            except Exception:  # noqa: BLE001 - missing evidence stays unknown
+                observed = {}
+        return preview_result(
+            self.manifest.instance_id,
+            observed,
+            container_action="not_applicable",
+            reason_code=reason,
+        )
 
     def restart(self):
         self.validate()

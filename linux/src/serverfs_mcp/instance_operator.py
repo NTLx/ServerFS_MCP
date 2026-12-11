@@ -47,7 +47,7 @@ from .managed_activation import (
     require_shared_topology,
 )
 from .managed_http_probe import verify_file_core
-from .managed_operator import OperatorRefusal, run_operator
+from .managed_operator import OperatorRefusal, _error, preview_result, run_operator
 from .managed_policy_input import _directory, _stamp, capture_candidate
 from .native_config import NativeConfigError
 
@@ -1311,6 +1311,49 @@ class LinuxOperator:
         if observed["configured_revision"] != plan.revision:
             raise OperatorRefusal("CONFIG_CHANGED", 5)
         return observed
+
+
+    def preview(self):
+        observed = {}
+        container_action = "unknown"
+        reason = None
+        try:
+            if self._fresh_owned_staged():
+                observed = self._fresh_owned_status()
+                container_action = "create"
+            else:
+                self._image_check()
+                self._network_check()
+                record = self._container()
+                previous = self._previous(record)
+                plan = self._plan(previous)
+                self._validate_compose(plan)
+                observed = self.status()
+                if observed.get("configured_revision") != plan.revision:
+                    raise OperatorRefusal("CONFIG_CHANGED", 5)
+                if record is None:
+                    container_action = "create"
+                elif plan.recreate_core:
+                    container_action = "recreate"
+                elif (
+                    observed.get("configuration_state") != "applied"
+                    or observed.get("component_state") != "ready"
+                ):
+                    container_action = "restart"
+                else:
+                    container_action = "none"
+        except Exception as exc:  # noqa: BLE001 - expose only stable reason codes
+            _, reason = _error(exc)
+            try:
+                observed = self.status()
+            except Exception:  # noqa: BLE001 - missing evidence stays unknown
+                observed = {}
+        return preview_result(
+            self.identity.instance_id,
+            observed,
+            container_action=container_action,
+            reason_code=reason,
+        )
 
     def restart(self):
         # A published legacy Owned pair is still blocked. This is not the
