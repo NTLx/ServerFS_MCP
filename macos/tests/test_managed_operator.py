@@ -57,7 +57,6 @@ def invoke(backend, operation, capsys, target="fixture"):
     return code, json.loads(output.out)
 
 
-
 def test_preview_is_read_only_and_redacts_revision_values(capsys):
     backend = Backend()
     code, result = invoke(backend, "preview", capsys)
@@ -216,3 +215,56 @@ def test_missing_explicit_instance_or_legacy_default_refused(capsys):
     assert backend.calls == []
     code, result = invoke(backend, "validate", capsys, target="BAD/ID")
     assert code == 2 and result["reason_code"] == "INVALID_CONFIG"
+
+@pytest.mark.parametrize("operation", ["preview", "support-bundle"])
+def test_preview_failure_keeps_contract_and_redacts_invalid_target(capsys, operation):
+    def absent(_target):
+        raise OperatorRefusal("COMPONENT_NOT_INSTALLED")
+
+    for target, expected_code, expected_target, reason in (
+        ("fixture", 3, "fixture", "COMPONENT_NOT_INSTALLED"),
+        ("/private/secret", 2, "invalid", "INVALID_CONFIG"),
+    ):
+        code = run_operator(absent, [operation, "--instance", target])
+        output = capsys.readouterr()
+        result = json.loads(output.out)
+        preview = result if operation == "preview" else result["configuration_preview"]
+        assert code == expected_code
+        assert preview["target_id"] == expected_target
+        assert preview["reason_code"] == reason
+        assert preview["restart_required"] is None
+        assert preview["active_task_conflicts"] == "not_checked"
+        assert "/private/secret" not in output.out
+
+
+def test_preview_never_invents_effective_state_or_task_conflicts():
+    result = preview_result(
+        "fixture",
+        {"configuration_state": "applied", "component_state": "ready"},
+        container_action="none",
+    )
+    assert result["outcome"] == "unknown"
+    assert result["configured_matches_effective"] is None
+    assert result["restart_required"] is None
+    assert result["container_action"] == "unknown"
+
+    result = preview_result(
+        "fixture",
+        {"configuration_state": "pending", "component_state": "stopped"},
+        container_action="recreate",
+        reason_code="BUSY",
+    )
+    assert result["outcome"] == "blocked"
+    assert result["active_task_conflicts"] == "not_checked"
+    assert result["restart_required"] is None
+    assert result["container_recreation_required"] is None
+
+    result = preview_result(
+        "fixture",
+        {"configuration_state": "invalid", "component_state": "stopped"},
+        container_action="create",
+    )
+    assert result["outcome"] == "refused"
+    assert result["reason_code"] == "INVALID_CONFIG"
+    assert result["restart_required"] is None
+

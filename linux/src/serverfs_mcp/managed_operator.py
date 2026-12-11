@@ -95,9 +95,31 @@ def preview_result(
     reason_code: str | None = None,
 ) -> dict:
     """Build a redacted, conservative configuration-impact preview."""
+    try:
+        valid_id(target)
+    except InstanceIdentityError:
+        target = "invalid"
+    allowed_reasons = {
+        None,
+        "INVALID_CONFIG",
+        "ACTIVATION_FAILED",
+        "CONFIG_CHANGED",
+        "NOT_VERIFIED",
+        "OWNER_AUTH_REQUIRED",
+        "COMPONENT_NOT_INSTALLED",
+        "PRIVATE_INPUT_UNSAFE",
+        "ROOT_CONFLICT",
+        "BUSY",
+    }
+    if reason_code not in allowed_reasons:
+        reason_code = "NOT_VERIFIED"
+
     state = observation.get("configuration_state", "unknown")
     if state not in {"applied", "pending", "invalid", "failed", "unknown", "applying"}:
         state = "unknown"
+    component_state = observation.get("component_state", "unknown")
+    if component_state not in {"ready", "stopped", "unknown"}:
+        component_state = "unknown"
     if reason_code == "INVALID_CONFIG":
         state = "invalid"
     elif reason_code == "ACTIVATION_FAILED":
@@ -105,33 +127,38 @@ def preview_result(
 
     configured = observation.get("configured_revision")
     effective = observation.get("effective_revision")
-    if reason_code in {"CONFIG_CHANGED", "NOT_VERIFIED", "OWNER_AUTH_REQUIRED"}:
-        matches = None
-    elif isinstance(configured, str) and isinstance(effective, str):
+    matches = None
+    if (
+        reason_code is None
+        and state in {"applied", "pending"}
+        and component_state == "ready"
+        and isinstance(configured, str)
+        and isinstance(effective, str)
+    ):
         matches = configured == effective
+        if (state == "applied") != matches:
+            state, matches = "unknown", None
     elif state == "applied":
-        matches = True
-    elif state == "pending":
-        matches = False
-    else:
-        matches = None
+        state = "unknown"
 
     change_detected = None if matches is None else not matches
-    component_state = observation.get("component_state", "unknown")
-    if state == "pending" or change_detected is True:
-        restart_required = True
-    elif state == "applied" and change_detected is False and component_state == "ready":
-        restart_required = False
-    elif component_state == "stopped" and state not in {"invalid", "failed"}:
-        restart_required = True
-    else:
-        restart_required = None
-
+    restart_required = None
     if reason_code is None:
-        outcome = (
-            "ok" if state in {"applied", "pending"} or component_state == "stopped" else "unknown"
-        )
-    elif reason_code == "BUSY":
+        if state == "applied" and matches is True:
+            restart_required = False
+        elif state == "pending" and (
+            matches is False or (component_state == "stopped" and isinstance(configured, str))
+        ):
+            restart_required = True
+
+    if reason_code is None and state == "invalid":
+        reason_code = "INVALID_CONFIG"
+    elif reason_code is None and state == "failed":
+        reason_code = "ACTIVATION_FAILED"
+    elif reason_code is None and state == "applying":
+        reason_code = "BUSY"
+
+    if reason_code == "BUSY":
         outcome = "blocked"
     elif reason_code == "CONFIG_CHANGED":
         outcome = "stale"
@@ -139,9 +166,15 @@ def preview_result(
         outcome = "unknown"
     elif reason_code == "ACTIVATION_FAILED":
         outcome = "failed"
-    else:
+    elif reason_code is not None:
         outcome = "refused"
+    else:
+        outcome = "ok" if restart_required is not None else "unknown"
 
+    if container_action not in {"create", "recreate", "restart", "none", "not_applicable"}:
+        container_action = "unknown"
+    if outcome != "ok" and container_action != "not_applicable":
+        container_action = "unknown"
     recreation = (
         True
         if container_action == "recreate"
@@ -149,9 +182,7 @@ def preview_result(
         if container_action in {"create", "restart", "none"}
         else None
     )
-    owner_authorization_required = (
-        True if reason_code == "OWNER_AUTH_REQUIRED" else False if reason_code is None else None
-    )
+    owner_authorization_required = True if reason_code == "OWNER_AUTH_REQUIRED" else None
     return {
         "schema_version": 1,
         "target_kind": "core",
@@ -168,7 +199,7 @@ def preview_result(
         "container_action": container_action,
         "container_recreation_required": recreation,
         "owner_authorization_required": owner_authorization_required,
-        "active_task_conflicts": "detected" if reason_code == "BUSY" else "not_checked",
+        "active_task_conflicts": "not_checked",
         "before_after_capability_diff": "unavailable_without_persisted_effective_policy_snapshot",
         "reason_code": reason_code,
         "limitations": [
@@ -330,6 +361,22 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 observation = {}
     if operation == "config-path":
         print(reason, file=sys.stderr)
+        return code
+    if operation in {"preview", "support-bundle"}:
+        preview = preview_result(
+            target, observation, container_action="unknown", reason_code=reason
+        )
+        result = (
+            preview
+            if operation == "preview"
+            else support_bundle_result(
+                preview["target_id"],
+                preview,
+                bridge_mode=_bridge_mode(backend),
+                platform_name=sys.platform,
+            )
+        )
+        print(json.dumps(result, sort_keys=True))
         return code
     print(json.dumps(_envelope(target, operation, observation, code, reason), sort_keys=True))
     return code
