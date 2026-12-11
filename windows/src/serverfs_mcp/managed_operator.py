@@ -520,7 +520,10 @@ def support_bundle_result(
                 "workdir(s); it does not establish provider/runtime readiness or public ingress."
             ),
             "Connector process observations do not establish public ingress readiness",
-            "Raw log records, file contents, credentials, grants, and task prompts/results are omitted",
+            (
+                "Raw log records, file contents, credentials, grants, and task "
+                "prompts/results are omitted"
+            ),
         ],
     }
 
