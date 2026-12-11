@@ -8,12 +8,11 @@ import socket
 import struct
 import threading
 import time
-
-import pytest
 from contextlib import contextmanager
 from typing import Any
 
 import httpx2
+import pytest
 import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
