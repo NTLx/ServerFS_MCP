@@ -432,3 +432,23 @@ def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsy
     assert result["native_observations"]["source"] == "none"
     assert result["native_observations"]["connector_inventory"] == "not_checked"
     assert "private native path" not in json.dumps(result)
+
+def test_support_bundle_rejects_unrecognized_bridge_rpc_status() -> None:
+    backend = Backend()
+    backend.bridge_mode = "owned"
+    backend.bridge_id = "bridge"
+    backend.support_observations = lambda: {
+        "source": "linux_managed",
+        "bridge_process": "owner_alive",
+        "bridge_admission": "applied",
+        "bridge_rpc": "private-path:/secret",
+        "connector_inventory": "known",
+        "connectors": [],
+    }
+
+    code, result = invoke(backend, "support-bundle")
+
+    assert code == 0
+    assert result["bridge"]["availability"] == "not_checked"
+    assert result["native_observations"]["bridge_rpc"] == "not_checked"
+    assert "private-path" not in str(result)
