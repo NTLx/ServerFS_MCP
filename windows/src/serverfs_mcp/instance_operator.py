@@ -49,9 +49,7 @@ class NativeOperator:
 
     def status(self, *, observation_only=False):
         service = self.scheduler.status(self.manifest)
-        observed = configuration_status(
-            self.manifest, service, observation_only=observation_only
-        )
+        observed = configuration_status(self.manifest, service, observation_only=observation_only)
         observed["component_state"] = (
             "ready"
             if observed.get("effective_revision") is not None
