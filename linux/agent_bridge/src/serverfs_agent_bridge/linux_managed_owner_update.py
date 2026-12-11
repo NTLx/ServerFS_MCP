@@ -565,9 +565,7 @@ def prepare_request(
         _, config, previous, candidate = update
         if observation_only:
             root = config.state_dir.parent.parent
-            captured = preflight_owner_update(
-                root, previous=previous, candidate_document=candidate
-            )
+            captured = preflight_owner_update(root, previous=previous, candidate_document=candidate)
             if TaskStore.inspect_managed_transition_blockers(
                 config.state_dir,
                 core_id=previous.credential.core_id,
