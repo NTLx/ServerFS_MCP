@@ -10,6 +10,7 @@ on:
       - feat/v0.27.0-linux
       - feat/v0.28.0-contract
       - feat/v0.28.0-linux
+      - integration/v0.29.0
     paths:
       - "linux/**"
       - "contracts/**"
