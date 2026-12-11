@@ -29,6 +29,7 @@ on:
       - feat/v0.27.0-macos
       - feat/v0.28.0-contract
       - feat/v0.28.0-macos
+      - integration/v0.29.0
     paths:
       - "macos/**"
       - "contracts/**"
