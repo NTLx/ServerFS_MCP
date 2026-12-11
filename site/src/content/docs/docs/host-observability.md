@@ -19,7 +19,9 @@ The following Linux file-snapshot recipe is independent of OpenTelemetry metrics
 
 ## Choose what to publish
 
+:::caution[Publication boundary]
 Treat the status directory as a publication boundary. Publish only explicitly approved fields: uptime/load, memory totals, capacity of selected filesystems, and optionally specifically selected service/container/GPU summaries. Do not include raw environments, unrestricted logs, container inspection output, commands, credentials or private application payloads.
+:::
 
 The minimal example below has no Docker access or elevated collection privileges. If adding other collectors, review the exact source, field allowlist, privileges and output first. Docker socket access is highly privileged; do not grant it merely to produce a summary.
 

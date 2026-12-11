@@ -15,7 +15,9 @@ ServerFS 提供受限能力，而非直接开放宿主机 Shell。各层独立�
 | Bridge → Git / Agent | 固定 Repo Ops action 或已授权 Provider runtime、writer lease、原生审批 |
 | 可选外部下载/建议 | 独立文件入口或 Jev 建议，不扩大 Workdir 权限 |
 
+:::caution[身份不等于授权]
 Tunnel 密钥证明 Connector 身份，不代表调用方身份。不同实例应使用独立凭据和私有状态。同一 UID/SID 不构成授权；同用户组件隔离不是针对恶意同用户进程的安全沙箱。
+:::
 
 ## 2. 文件系统与变更
 

@@ -19,7 +19,9 @@ ServerFS 可通过特定 Core 或 Bridge 进程的 `SERVERFS_OTEL_METRICS_ENABLE
 
 ## 确定发布范围
 
+:::caution[发布边界]
 将状态目录视为发布边界，只发布明确获准的字段：uptime/load、内存总量、指定文件系统容量，以及可选的指定服务、容器或 GPU 摘要。不要发布原始环境变量、无限制日志、容器 inspect 输出、命令、凭据或私有业务数据。
+:::
 
 以下最小示例无需 Docker 访问或高权限采集。增加其他采集器前，先审核数据源、字段白名单、所需权限及输出。Docker Socket 权限很高，不要仅为生成摘要而授予。
 

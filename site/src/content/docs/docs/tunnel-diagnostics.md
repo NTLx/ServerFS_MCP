@@ -64,6 +64,8 @@ If MCP access fails, check the named HTTP upstream URL, exact Host and matching 
 
 ## 5. Recover and verify
 
+:::note[Scoped recovery]
 Preserve evidence before any authorized scoped repair. Restart only the component at fault, using the platform's lifecycle procedure; confirm unrelated Core, Bridge and Connector identities remain unchanged. Verify fresh remote MCP, and SSE separately when required. Do not assume old-session replay.
+:::
 
 For Agent diagnostics, consume small relevant status snapshots and recent redacted logs, not complete env files, unrestricted logs or raw response payloads. Never publish health/admin ports or credentials. Report observed state, timestamp, failing boundary and remaining uncertainty.

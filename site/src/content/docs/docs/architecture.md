@@ -50,7 +50,9 @@ Every signed attachment needs an explicit grant for the Core identity and permit
 | C — independent Core/Bridge pairs | Separate task state, runtime and lifecycle; use disjoint writable roots. |
 | D — one or more file-only Cores | No Agent Bridge, Agent runtime or provider credentials required. |
 
+:::note[Supported configurations]
 A topology describes the product model. Follow the platform runbook for its supported provisioning path, limits and acceptance evidence; do not infer support for the Cartesian product of every feature.
+:::
 
 ## Platform implementations
 

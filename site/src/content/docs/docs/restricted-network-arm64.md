@@ -16,7 +16,9 @@ This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows
 | File ingress sidecar → allowed HTTPS source | Enabling file-parameter ingress |
 | Host Agent → provider | Running a configured native Agent |
 
+:::note[Independent network paths]
 A file-only Core with direct HTTP needs neither Tunnel nor Agent credentials. A disconnected registry does not imply disconnected runtime traffic, and a proxy configured for one component does not configure the others.
+:::
 
 Check the target using `uname -m`; a native ARM64 deployment expects `aarch64` or `arm64`. The downloading host may be a different architecture.
 

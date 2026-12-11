@@ -15,7 +15,9 @@ ServerFS exposes narrow capabilities, not a general host shell. Each layer enfor
 | Bridge → Git / Agent | Fixed Repo Ops actions or authorized provider runtimes, writer leases, native approvals |
 | Optional external fetch/advice | Isolated file ingress or advisory Jev; neither expands workdir authority |
 
+:::caution[Identity is not authority]
 A Tunnel key proves Connector identity, not caller identity. Independent instances need distinct credentials/private state. A common UID or SID is not proof of authorization; same-user component isolation is not a security sandbox against hostile same-user processes.
+:::
 
 ## 2. Filesystem and mutation
 

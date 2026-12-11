@@ -16,7 +16,9 @@ description: 为网络受限或离线的 Linux ARM64 主机准备版本匹配的
 | 文件入口 sidecar → 允许的 HTTPS 来源 | 启用文件入口 |
 | 宿主机 Agent → Provider | 运行已配置的原生 Agent |
 
+:::note[独立网络路径]
 直接 HTTP 的纯文件 Core 不需要 Tunnel 或 Agent 凭据。Registry 不可达不等于运行时完全离线；一个组件的代理配置也不会配置其他组件。
+:::
 
 在目标主机运行 `uname -m`；原生 ARM64 部署应为 `aarch64` 或 `arm64`。负责下载镜像的机器可以是不同架构。
 
