@@ -8,6 +8,7 @@
   "required": [
     "schema_version",
     "generated_at",
+    "server_version",
     "platform",
     "target_kind",
     "target_id",
@@ -140,6 +141,10 @@
       "items": {
         "type": "string"
       }
+    },
+    "server_version": {
+      "type": "string",
+      "minLength": 1
     }
   }
 }

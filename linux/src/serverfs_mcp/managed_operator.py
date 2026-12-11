@@ -12,6 +12,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import SERVER_VERSION
+
 from .instance_identity import DEFAULT_INSTANCE_ID, InstanceIdentityError, valid_id
 from .managed_activation import ActivationBusy, ActivationChanged, ActivationError, ActivationFailed
 from .managed_policy_input import PolicyInputError
@@ -95,6 +97,8 @@ def preview_result(
 ) -> dict:
     """Build a redacted, conservative configuration-impact preview."""
     state = observation.get("configuration_state", "unknown")
+    if state not in {"applied", "pending", "invalid", "failed", "unknown", "applying"}:
+        state = "unknown"
     if reason_code == "INVALID_CONFIG":
         state = "invalid"
     elif reason_code == "ACTIVATION_FAILED":
@@ -230,6 +234,7 @@ def support_bundle_result(
     """Create a shareable report without raw logs, paths, credentials, or task data."""
     return {
         "schema_version": 1,
+        "server_version": SERVER_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "platform": platform_name,
         "target_kind": "core",
