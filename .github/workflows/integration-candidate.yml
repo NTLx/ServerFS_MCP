@@ -7,6 +7,7 @@ on:
     branches:
       - integration/v0.27.0
       - integration/v0.28.0
+      - integration/v0.29.0
   workflow_dispatch:
 
 permissions:
