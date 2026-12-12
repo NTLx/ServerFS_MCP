@@ -360,7 +360,7 @@
           "else": {"properties": {"checked": {"type": "null"}, "present": {"type": "null"}}}
         },
         "owner_guard_inventory": {
-          "description": "Owner-wide recognized guard artifact counts from stable metadata-only enumeration; not a lease or recovery proof.",
+          "description": "Owner-wide counts from a bounded, stable metadata-only snapshot. Only alias-hash artifacts matching configured Owner aliases are matched; legacy slot artifacts and stale alias hashes are unmatched. No names, paths or payloads are exposed. Not a lease-liveness or recovery proof.",
           "type": "object",
           "additionalProperties": false,
           "required": [
