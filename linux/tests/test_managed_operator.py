@@ -431,18 +431,18 @@ def test_active_task_observation_aggregates_only_allowlisted_counts():
             if params["workdir"] == "docs":
                 return {
                     "tasks": [
-                        {"task_id": "private-id", "status": "running",
-                         "pending_interaction": None},
-                        {"task_id": "another-private-id",
-                         "status": "waiting_for_approval",
-                         "pending_interaction": "approval"},
+                        {"task_id": "private-id", "status": "running", "pending_interaction": None},
+                        {
+                            "task_id": "another-private-id",
+                            "status": "waiting_for_approval",
+                            "pending_interaction": "approval",
+                        },
                     ],
                     "next_cursor": None,
                 }
             return {
                 "tasks": [
-                    {"task_id": "secret", "status": "queued",
-                     "pending_interaction": "question"}
+                    {"task_id": "secret", "status": "queued", "pending_interaction": "question"}
                 ],
                 "next_cursor": None,
             }
@@ -468,8 +468,9 @@ def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
     class Client:
         async def call(self, method, params):
             return {
-                "tasks": [{"task_id": "secret", "status": "running",
-                           "pending_interaction": None}],
+                "tasks": [
+                    {"task_id": "secret", "status": "running", "pending_interaction": None}
+                ],
                 "next_cursor": "opaque-private-cursor",
             }
 

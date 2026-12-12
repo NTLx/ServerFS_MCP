@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from serverfs_mcp import managed_activation
 from serverfs_mcp import instance_operator as module
+from serverfs_mcp import managed_activation
 from serverfs_mcp.windows_v25 import runtime
 
 

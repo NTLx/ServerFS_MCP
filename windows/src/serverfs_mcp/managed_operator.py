@@ -464,8 +464,7 @@ def observe_active_tasks(clients, aliases) -> dict:
                     or not isinstance(page["tasks"], list)
                     or len(page["tasks"]) > 100
                     or (
-                        page["next_cursor"] is not None
-                        and not isinstance(page["next_cursor"], str)
+                        page["next_cursor"] is not None and not isinstance(page["next_cursor"], str)
                     )
                 ):
                     raise ValueError("signed task-list response is invalid")
