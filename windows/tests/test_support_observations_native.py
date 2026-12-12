@@ -246,6 +246,25 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
         "present": 1,
     }
     assert guard.read_text() == "private payload"
+
+    unsafe = active / guard_artifact_name(alias_lease_id("unsafe"))
+    unsafe.mkdir()
+    protect_new_file(unsafe, sid)
+    assert agent_leases.observe_guard_presence(locks, ["unsafe"], sid=sid) == {
+        "availability": "not_verified"
+    }
+    unsafe.rmdir()
+
+    target = active / "target"
+    target.write_text("not a guard")
+    protect_new_file(target, sid)
+    unsafe.symlink_to(target)
+    assert agent_leases.observe_guard_presence(locks, ["unsafe"], sid=sid) == {
+        "availability": "not_verified"
+    }
+    unsafe.unlink()
+    target.unlink()
+
     alias = active / guard_artifact_name(alias_lease_id("missing"))
     os.link(guard, alias)
     assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {

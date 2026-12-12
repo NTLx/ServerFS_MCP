@@ -62,7 +62,7 @@ def observe_guard_presence(lock_dir: Path, aliases, *, sid: str) -> dict:
         import re
         from contextlib import ExitStack
 
-        from .managed_policy_input import _NativeHandles
+        from .managed_policy_input import _DIRECTORY, _REPARSE_POINT, _NativeHandles
         from .windows_v25 import storage
 
         selected = tuple(aliases)
@@ -88,11 +88,19 @@ def observe_guard_presence(lock_dir: Path, aliases, *, sid: str) -> dict:
                 if info is None:
                     observed.append(None)
                     continue
+                if (
+                    info.attributes & (_DIRECTORY | _REPARSE_POINT)
+                    or info.links != 1
+                    or info.size > 1024 * 1024
+                ):
+                    raise ValueError("guard artifact metadata is unsafe")
+                storage.check_private(directory / name, directory=False, sid=sid)
                 observed.append(
                     (
                         info.identity,
                         info.attributes,
                         info.size,
+                        info.links,
                         info.write.dwHighDateTime,
                         info.write.dwLowDateTime,
                     )
