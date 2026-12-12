@@ -1,5 +1,6 @@
 """Verify native diagnostic decisions without changing Scheduler state."""
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -46,6 +47,14 @@ def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tm
     )
     captured = (candidate, {}, binding, bridge, gate)
 
+    from serverfs_mcp import agent_leases
+
+    def guards(actual_binding, *, sid):
+        assert actual_binding is binding
+        assert sid == manifest.sid
+        return {"availability": "known", "checked": 1, "present": 1}
+
+    monkeypatch.setattr(agent_leases, "observe_bound_guard_presence", guards)
     monkeypatch.setattr(module, "capture_managed_owned", lambda _: captured)
     monkeypatch.setattr(module.storage, "load", lambda *args: bridge)
     monkeypatch.setattr(module.storage, "home", lambda *args: tmp_path)
@@ -71,6 +80,7 @@ def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tm
         "pending_interactions": 1,
     }
     assert "private-task-id" not in str(result)
+    assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
 
 
 @pytest.mark.parametrize(
@@ -147,3 +157,63 @@ def test_support_requires_signed_applied_attachment(
     assert result["bridge_process"] == "owner_alive"
     assert result["connector_inventory"] == "known"
     assert calls == expected_calls
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
+def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from serverfs_mcp import agent_leases, windows_lease
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+
+    sid = current_user_sid()
+    root = tmp_path.resolve() / "owner"
+    locks = root / "locks"
+    active = locks / "active"
+    for directory in (root, locks, active):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    config = root / "bridge.json"
+    owner = {
+        "bridge_id": "owner",
+        "managed_generation": "a" * 32,
+        "lease_key": "alias",
+        "lock_dir": str(locks),
+    }
+    config.write_text(json.dumps(owner))
+    protect_new_file(config, sid)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    guard.write_text("private payload")
+    unrelated = active / guard_artifact_name(alias_lease_id("unrelated"))
+    unrelated.write_text("other private payload")
+    binding = SimpleNamespace(
+        bridge_id="owner",
+        managed_generation="a" * 32,
+        lock_dir=locks,
+        policy_revisions=(("docs", "unused"), ("missing", "unused")),
+    )
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("diagnostics must not acquire a writer lease")
+
+    monkeypatch.setattr(windows_lease, "hold", forbidden)
+    assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {
+        "availability": "known",
+        "checked": 2,
+        "present": 1,
+    }
+    assert guard.read_text() == "private payload"
+    alias = active / guard_artifact_name(alias_lease_id("missing"))
+    os.link(guard, alias)
+    assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {
+        "availability": "not_verified"
+    }
+    alias.unlink()
+    owner["lease_key"] = "slot"
+    config.write_text(json.dumps(owner))
+    assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {
+        "availability": "not_verified"
+    }

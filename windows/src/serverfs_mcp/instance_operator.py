@@ -152,6 +152,7 @@ class NativeOperator:
             return None
 
     def support_observations(self):
+        from .agent_leases import observe_bound_guard_presence
         from .managed_operator import observe_active_tasks
 
         mode = self.manifest.settings["policy_mode"]
@@ -163,6 +164,9 @@ class NativeOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable" if mode == "managed-file-only" else "not_verified"
+            },
+            "guard_presence": {
                 "availability": "not_applicable" if mode == "managed-file-only" else "not_verified"
             },
         }
@@ -219,6 +223,9 @@ class NativeOperator:
                 result["agent_tasks"] = observe_active_tasks(
                     {alias: client for alias in aliases}, aliases
                 )
+                result["guard_presence"] = observe_bound_guard_presence(
+                    binding, sid=self.manifest.sid
+                )
                 if mode == "managed-owned":
                     current = capture_managed_owned(self.manifest)
                 else:
@@ -236,6 +243,7 @@ class NativeOperator:
                     else "not_verified"
                 )
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["guard_presence"] = {"availability": "not_verified"}
         try:
             connectors = [
                 peer

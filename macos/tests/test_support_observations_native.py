@@ -32,8 +32,29 @@ def test_owned_support_checks_all_aliases(
     identity = InstanceIdentity("fixture", "owned", "fixture")
     document = {"core": {"port": 18781}, "services": {}}
     generation = "a" * 32
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    artifact = active / guard_artifact_name(alias_lease_id("one"))
+    artifact.write_text("private guard")
+    artifact.chmod(0o600)
     resources = SimpleNamespace(
-        state_dir=tmp_path / "owner-state", socket_path=tmp_path / "bridge.sock"
+        state_dir=tmp_path / "owner-state",
+        socket_path=tmp_path / "bridge.sock",
+        lock_dir=locks,
+        config_path=tmp_path / "bridge.json",
+    )
+    monkeypatch.setattr(
+        darwin_owned_v2_bootstrap,
+        "_read_private_json",
+        lambda *args, **kwargs: {
+            "lease_key": "alias",
+            "lock_dir": str(locks),
+            "managed_generation": generation,
+        },
     )
     gate = managed_activation.ActivationRecord(
         "blocked" if scenario == "blocked" else "applied",
@@ -103,6 +124,10 @@ def test_owned_support_checks_all_aliases(
     if scenario == "ready":
         assert result["agent_tasks"]["availability"] == "known"
         assert result["agent_tasks"]["active"] == 0
+        assert result["guard_presence"] == {"availability": "known", "checked": 2, "present": 1}
+    else:
+        assert result["guard_presence"] == {"availability": "not_verified"}
+    assert "private guard" not in str(result)
     assert calls == expected_aliases
 
 
@@ -111,6 +136,7 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, val
     identity = InstanceIdentity("fixture", "shared", "owner")
     document = {}
     captured = SimpleNamespace(
+        owner_directory=tmp_path / "state",
         manifest=document,
         owner_gate=SimpleNamespace(phase="applied" if valid else "authorized"),
         candidate=SimpleNamespace(workdirs=()),
@@ -142,3 +168,31 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, val
     if valid:
         assert result["agent_tasks"]["availability"] == "not_applicable"
     assert calls == ["capture"]
+
+
+def test_guard_presence_rejects_unsafe_metadata_without_leases(tmp_path, monkeypatch):
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    foreign = active / guard_artifact_name(alias_lease_id("unrelated"))
+    foreign.symlink_to(tmp_path / "missing")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("diagnostics must not acquire a writer lease")
+
+    monkeypatch.setattr(agent_leases.fcntl, "flock", forbidden)
+    assert agent_leases.observe_guard_presence(locks, ["docs"]) == {
+        "availability": "known",
+        "checked": 1,
+        "present": 0,
+    }
+    guard.symlink_to(tmp_path / "missing")
+    assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
+    guard.unlink()
+    active.chmod(0o755)
+    assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}

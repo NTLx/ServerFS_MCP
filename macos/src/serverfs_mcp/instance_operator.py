@@ -181,6 +181,7 @@ class NativeOperator:
         import asyncio
 
         from . import darwin_managed_readiness as readiness
+        from .agent_leases import observe_guard_presence, observe_owned_guard_presence
         from .managed_operator import observe_active_tasks
 
         result = {
@@ -195,6 +196,11 @@ class NativeOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable"
+                if self.identity.bridge_mode == "disabled"
+                else "not_verified"
+            },
+            "guard_presence": {
                 "availability": "not_applicable"
                 if self.identity.bridge_mode == "disabled"
                 else "not_verified"
@@ -221,6 +227,9 @@ class NativeOperator:
                     if workdir.agent_mode != "disabled"
                 ]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["guard_presence"] = observe_guard_presence(
+                    captured.owner_directory.parent / "locks", clients
+                )
                 if (
                     capture_managed_shared_core(self.identity, captured.manifest, self.root)
                     != captured
@@ -271,6 +280,7 @@ class NativeOperator:
                     return "not_verified"
                 aliases = [alias for alias, client in clients.items() if client.agent_enabled]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["guard_presence"] = observe_owned_guard_presence(resources, clients)
                 if (
                     read_record(resources.state_dir) != gate
                     or read_record(self.root) != core_gate
@@ -286,6 +296,7 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["guard_presence"] = {"availability": "not_verified"}
             result["connector_inventory"] = "not_supported"
             return result
 
@@ -314,6 +325,7 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["guard_presence"] = {"availability": "not_verified"}
             if (
                 result["bridge_process"] in {"offline", "not_registered"}
                 and result["bridge_rpc"] != "ready"

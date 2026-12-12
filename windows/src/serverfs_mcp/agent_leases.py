@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .errors import AgentLeaseError, WorkdirRecoveryRequiredError
-from .lease_identity import guard_artifact_name, validate_lease_id
+from .lease_identity import alias_lease_id, guard_artifact_name, validate_lease_id
 
 
 @contextlib.contextmanager
@@ -54,3 +54,108 @@ def _refuse_unrecovered_workdir(lock_dir: Path, lease_id: str) -> None:
     if not state:
         raise AgentLeaseError("shared Agent recovery guard is unsafe")
     raise WorkdirRecoveryRequiredError
+
+
+def observe_guard_presence(lock_dir: Path, aliases, *, sid: str) -> dict:
+    """Sample NTFS guard metadata under pinned private directories, without locking files."""
+    try:
+        import re
+        import stat
+        from contextlib import ExitStack
+
+        from .managed_policy_input import _NativeHandles
+        from .windows_v25 import storage
+
+        selected = tuple(aliases)
+        if not selected:
+            return {"availability": "not_applicable"}
+        if len(selected) > 16 or len(set(selected)) != len(selected):
+            raise ValueError("invalid guard scope")
+        names = [guard_artifact_name(alias_lease_id(alias)) for alias in selected]
+        if len(set(names)) != len(names):
+            raise ValueError("ambiguous guard scope")
+        directory = lock_dir / "active"
+        if (
+            not directory.is_absolute()
+            or not re.fullmatch(r"[A-Za-z]:", directory.drive)
+            or any(part in (".", "..") or ":" in part for part in directory.parts[1:])
+        ):
+            raise ValueError("invalid private directory")
+
+        def sample():
+            observed = []
+            for name in names:
+                try:
+                    info = (directory / name).lstat()
+                except FileNotFoundError:
+                    observed.append(None)
+                    continue
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    or info.st_nlink != 1
+                ):
+                    raise ValueError("unsafe guard metadata")
+                observed.append(
+                    (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                )
+            return observed
+
+        native = _NativeHandles()
+        with ExitStack() as stack:
+            current = Path(directory.anchor)
+            parent = native.acquire(stack, current, directory=True)
+            for part in directory.parts[1:]:
+                current = current / part
+                parent = native.acquire(stack, current, directory=True)
+            storage.check_private(lock_dir, directory=True, sid=sid)
+            storage.check_private(directory, directory=True, sid=sid)
+            before = native.details(parent)
+            first = sample()
+            second = sample()
+            after = native.details(parent)
+            storage.check_private(directory, directory=True, sid=sid)
+            if (
+                first != second
+                or before.identity != after.identity
+                or before.write.dwHighDateTime != after.write.dwHighDateTime
+                or before.write.dwLowDateTime != after.write.dwLowDateTime
+            ):
+                raise ValueError("guard directory changed")
+        return {
+            "availability": "known",
+            "checked": len(names),
+            "present": sum(item is not None for item in first),
+        }
+    except Exception:  # noqa: BLE001 - guard metadata and paths stay private
+        return {"availability": "not_verified"}
+
+
+def observe_bound_guard_presence(binding, *, sid: str) -> dict:
+    """Use only the verified managed binding and an unchanged alias-keyed owner config."""
+    try:
+        import json
+        import ntpath
+
+        from .managed_policy_input import _capture_private_file
+
+        root = binding.lock_dir.parent
+        snapshot = _capture_private_file(root, "bridge.json", sid=sid)
+        owner = json.loads(snapshot.raw)
+        lock_dir = owner.get("lock_dir")
+        if (
+            owner.get("lease_key") != "alias"
+            or owner.get("bridge_id") != binding.bridge_id
+            or owner.get("managed_generation") != binding.managed_generation
+            or not isinstance(lock_dir, str)
+            or ntpath.normcase(ntpath.normpath(lock_dir))
+            != ntpath.normcase(ntpath.normpath(str(binding.lock_dir)))
+        ):
+            return {"availability": "not_verified"}
+        aliases = [alias for alias, _ in binding.policy_revisions]
+        result = observe_guard_presence(binding.lock_dir, aliases, sid=sid)
+        if _capture_private_file(root, "bridge.json", sid=sid) != snapshot:
+            return {"availability": "not_verified"}
+        return result
+    except Exception:  # noqa: BLE001 - independent guard evidence stays unknown
+        return {"availability": "not_verified"}
