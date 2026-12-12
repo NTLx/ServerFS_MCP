@@ -10,11 +10,9 @@ from serverfs_mcp import (
     darwin_managed_shared_core,
     darwin_owned_v2_bootstrap,
     darwin_shared_bridge_readiness,
-)
-from serverfs_mcp import (
-    instance_operator as module,
     managed_activation,
 )
+from serverfs_mcp import instance_operator as module
 from serverfs_mcp.instance_identity import InstanceIdentity
 
 
