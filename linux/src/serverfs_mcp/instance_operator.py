@@ -1503,12 +1503,17 @@ class LinuxOperator:
                             result["guard_presence"] = {"availability": "not_applicable"}
                         try:
                             if self.bridge_mode == "shared":
-                                from .linux_shared_owner_operator import LinuxSharedOwnerOperator
+                                from .linux_shared_owner_operator import (
+                                    LinuxSharedOwnerOperator,
+                                )
 
-                                owner_operator = LinuxSharedOwnerOperator(self.bridge_root.name)
+                                owner_operator = LinuxSharedOwnerOperator(
+                                    self.bridge_root.name
+                                )
                                 owner_snapshot = owner_operator.guard_inventory()
                                 inventory = observe_owner_guard_inventory(
-                                    self.bridge_root / "bridge/locks", owner_snapshot["aliases"]
+                                    self.bridge_root / "bridge/locks",
+                                    owner_snapshot["aliases"],
                                 )
                                 if owner_operator.guard_inventory() != owner_snapshot:
                                     inventory = {"availability": "not_verified"}
