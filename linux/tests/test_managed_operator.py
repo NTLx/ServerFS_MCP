@@ -403,11 +403,89 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
             {"provider": "cloudflare", "state": "running"},
             {"provider": "openai", "state": "not_verified"},
         ],
+        "agent_tasks": {
+            "availability": "not_checked",
+            "active": None,
+            "queued": None,
+            "starting": None,
+            "running": None,
+            "waiting_for_approval": None,
+            "waiting_for_question": None,
+            "pending_interactions": None,
+        },
     }
     assert "SECRET_TOKEN" not in json.dumps(result)
     assert "/private/secret" not in json.dumps(result)
     assert result["connectors"]["availability"] == "not_checked"
     assert result["bridge"]["availability"] == "ready"
+    assert result["agent_tasks"]["availability"] == "not_checked"
+
+
+def test_active_task_observation_aggregates_only_allowlisted_counts():
+    from serverfs_mcp.managed_operator import observe_active_tasks
+
+    class Client:
+        async def call(self, method, params):
+            assert method == "task.list"
+            assert params["status"] == "active" and params["limit"] == 100
+            if params["workdir"] == "docs":
+                return {
+                    "tasks": [
+                        {"task_id": "private-id", "status": "running",
+                         "pending_interaction": None},
+                        {"task_id": "another-private-id",
+                         "status": "waiting_for_approval",
+                         "pending_interaction": "approval"},
+                    ],
+                    "next_cursor": None,
+                }
+            return {
+                "tasks": [
+                    {"task_id": "secret", "status": "queued",
+                     "pending_interaction": "question"}
+                ],
+                "next_cursor": None,
+            }
+
+    result = observe_active_tasks({"docs": Client(), "repo": Client()}, ["docs", "repo"])
+    assert result == {
+        "availability": "known",
+        "active": 3,
+        "queued": 1,
+        "starting": 0,
+        "running": 1,
+        "waiting_for_approval": 1,
+        "waiting_for_question": 0,
+        "pending_interactions": 2,
+    }
+    assert "private-id" not in json.dumps(result)
+    assert observe_active_tasks({}, [])["availability"] == "not_applicable"
+
+
+def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
+    from serverfs_mcp.managed_operator import observe_active_tasks
+
+    class Client:
+        async def call(self, method, params):
+            return {
+                "tasks": [{"task_id": "secret", "status": "running",
+                           "pending_interaction": None}],
+                "next_cursor": "opaque-private-cursor",
+            }
+
+    result = observe_active_tasks({"docs": Client()}, ["docs"])
+    assert result["availability"] == "truncated"
+    assert result["active"] == 1
+    assert "opaque-private-cursor" not in json.dumps(result)
+
+    class InvalidClient:
+        async def call(self, method, params):
+            return {"tasks": [{"status": "unknown"}], "next_cursor": None}
+
+    assert (
+        observe_active_tasks({"docs": InvalidClient()}, ["docs"])["availability"]
+        == "not_verified"
+    )
 
 
 def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsys):

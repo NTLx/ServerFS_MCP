@@ -7,6 +7,7 @@ Platform backends own native validation and lifecycle authority.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from datetime import UTC, datetime
@@ -410,6 +411,114 @@ def _bridge_mode(backend) -> str:
     return "unknown"
 
 
+def _empty_active_task_summary(availability: str) -> dict:
+    return {
+        "availability": availability,
+        "active": None,
+        "queued": None,
+        "starting": None,
+        "running": None,
+        "waiting_for_approval": None,
+        "waiting_for_question": None,
+        "pending_interactions": None,
+    }
+
+
+def observe_active_tasks(clients, aliases) -> dict:
+    """Count active tasks through existing signed, per-workdir read-only RPC."""
+    selected = tuple(aliases)
+    if not selected:
+        return _empty_active_task_summary("not_applicable")
+    if (
+        not isinstance(clients, dict)
+        or len(selected) > 16
+        or len(set(selected)) != len(selected)
+        or any(not isinstance(alias, str) or not alias for alias in selected)
+    ):
+        return _empty_active_task_summary("not_verified")
+
+    statuses = (
+        "queued",
+        "starting",
+        "running",
+        "waiting_for_approval",
+        "waiting_for_question",
+    )
+
+    async def inspect():
+        counts = {status: 0 for status in statuses}
+        pending = 0
+        truncated = False
+        async with asyncio.timeout(10):
+            for alias in sorted(selected):
+                client = clients.get(alias)
+                if client is None:
+                    raise ValueError("signed task-list client is unavailable")
+                page = await client.call(
+                    "task.list",
+                    {"workdir": alias, "status": "active", "limit": 100},
+                )
+                if (
+                    not isinstance(page, dict)
+                    or set(page) != {"tasks", "next_cursor"}
+                    or not isinstance(page["tasks"], list)
+                    or len(page["tasks"]) > 100
+                    or (
+                        page["next_cursor"] is not None
+                        and not isinstance(page["next_cursor"], str)
+                    )
+                ):
+                    raise ValueError("signed task-list response is invalid")
+                truncated = truncated or page["next_cursor"] is not None
+                for task in page["tasks"]:
+                    if not isinstance(task, dict) or task.get("status") not in counts:
+                        raise ValueError("signed task-list status is invalid")
+                    interaction = task.get("pending_interaction")
+                    if interaction not in (None, "approval", "question"):
+                        raise ValueError("signed task-list interaction is invalid")
+                    counts[task["status"]] += 1
+                    pending += interaction is not None
+        return {
+            "availability": "truncated" if truncated else "known",
+            "active": sum(counts.values()),
+            **counts,
+            "pending_interactions": pending,
+        }
+
+    try:
+        return asyncio.run(inspect())
+    except Exception:  # noqa: BLE001 - task identifiers and Bridge details stay local
+        return _empty_active_task_summary("not_verified")
+
+
+def _safe_active_task_summary(raw) -> dict:
+    if not isinstance(raw, dict):
+        return _empty_active_task_summary("not_checked")
+    availability = raw.get("availability")
+    if availability in {"not_checked", "not_verified", "not_applicable"}:
+        return _empty_active_task_summary(availability)
+    if availability not in {"known", "truncated"}:
+        return _empty_active_task_summary("not_verified")
+    fields = (
+        "active",
+        "queued",
+        "starting",
+        "running",
+        "waiting_for_approval",
+        "waiting_for_question",
+        "pending_interactions",
+    )
+    counts = {name: raw.get(name) for name in fields}
+    if any(type(value) is not int or not 0 <= value <= 10_000 for value in counts.values()):
+        return _empty_active_task_summary("not_verified")
+    if (
+        counts["active"] != sum(counts[name] for name in fields[1:6])
+        or counts["pending_interactions"] > counts["active"]
+    ):
+        return _empty_active_task_summary("not_verified")
+    return {"availability": availability, **counts}
+
+
 def _native_observations(raw) -> dict:
     """Allowlist local process, admission, and signed Bridge RPC evidence only."""
     states = {
@@ -429,6 +538,7 @@ def _native_observations(raw) -> dict:
         "bridge_rpc": "not_checked",
         "connector_inventory": "not_checked",
         "connectors": [],
+        "agent_tasks": _empty_active_task_summary("not_checked"),
     }
     if not isinstance(raw, dict):
         return result
@@ -436,6 +546,7 @@ def _native_observations(raw) -> dict:
     if source not in ("linux_managed", "macos_service_manager", "windows_task_scheduler"):
         return result
     result["source"] = source
+    result["agent_tasks"] = _safe_active_task_summary(raw.get("agent_tasks"))
     state = raw.get("bridge_process")
     if isinstance(state, str) and state in states:
         result["bridge_process"] = state
@@ -508,6 +619,7 @@ def support_bundle_result(
         },
         "configuration_preview": preview,
         "native_observations": native,
+        "agent_tasks": native["agent_tasks"],
         "logs": {
             "status": "omitted",
             "reason": (
@@ -521,10 +633,9 @@ def support_bundle_result(
                 "workdir(s); it does not establish provider/runtime readiness or public ingress."
             ),
             "Connector process observations do not establish public ingress readiness",
-            (
-                "Raw log records, file contents, credentials, grants, and task "
-                "prompts/results are omitted"
-            ),
+            "Task counts are a point-in-time snapshot; task IDs, prompts and results are omitted",
+            "Writer-lease liveness and recovery-guard inventory are not checked by this report",
+            "Raw log records, file contents, credentials and grants are omitted",
         ],
     }
 
