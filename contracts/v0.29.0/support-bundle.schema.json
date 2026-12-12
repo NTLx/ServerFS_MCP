@@ -2,7 +2,79 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/support-bundle.schema.json",
   "title": "ServerFS Core support bundle v1",
-  "description": "Redacted, Core-scoped report. Signed Bridge RPC evidence is a bounded local ping only; connector process state does not establish public ingress readiness.",
+  "description": "Redacted, Core-scoped report. Signed Bridge RPC evidence is a bounded local ping only; agent task counts contain no task content. Connector process state does not establish public ingress readiness.",
+  "$defs": {
+    "agent_task_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "availability",
+        "active",
+        "queued",
+        "starting",
+        "running",
+        "waiting_for_approval",
+        "waiting_for_question",
+        "pending_interactions"
+      ],
+      "properties": {
+        "availability": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_applicable",
+            "known",
+            "truncated"
+          ]
+        },
+        "active": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "queued": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "starting": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "running": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "waiting_for_approval": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        },
+        "waiting_for_question": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        },
+        "pending_interactions": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "availability": {"enum": ["known", "truncated"]}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "properties": {
+              "active": {"type": "integer"},
+              "queued": {"type": "integer"},
+              "starting": {"type": "integer"},
+              "running": {"type": "integer"},
+              "waiting_for_approval": {"type": "integer"},
+              "waiting_for_question": {"type": "integer"},
+              "pending_interactions": {"type": "integer"}
+            }
+          },
+          "else": {
+            "properties": {
+              "active": {"type": "null"},
+              "queued": {"type": "null"},
+              "starting": {"type": "null"},
+              "running": {"type": "null"},
+              "waiting_for_approval": {"type": "null"},
+              "waiting_for_question": {"type": "null"},
+              "pending_interactions": {"type": "null"}
+            }
+          }
+        }
+      ]
+    }
+  },
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,7 +90,8 @@
     "configuration_preview",
     "logs",
     "limitations",
-    "native_observations"
+    "native_observations",
+    "agent_tasks"
   ],
   "properties": {
     "schema_version": {
@@ -151,6 +224,9 @@
       "type": "string",
       "minLength": 1
     },
+    "agent_tasks": {
+      "$ref": "#/$defs/agent_task_summary"
+    },
     "native_observations": {
       "type": "object",
       "additionalProperties": false,
@@ -160,7 +236,8 @@
         "bridge_admission",
         "bridge_rpc",
         "connector_inventory",
-        "connectors"
+        "connectors",
+        "agent_tasks"
       ],
       "properties": {
         "source": {
@@ -201,6 +278,9 @@
             "truncated",
             "not_supported"
           ]
+        },
+        "agent_tasks": {
+          "$ref": "#/$defs/agent_task_summary"
         },
         "connectors": {
           "type": "array",
