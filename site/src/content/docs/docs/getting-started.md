@@ -17,8 +17,8 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Platform | Start here |
 | --- | --- |
 | Linux amd64 / arm64 | Docker Compose; the direct HTTP example below |
-| Apple Silicon macOS 27, APFS | [macOS native deployment](../macos-native/) |
-| Windows 11 x64, NTFS | [Windows native deployment](../windows-native/) |
+| Apple Silicon macOS 27, APFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [native overview](../macos-native/) · local stdio |
+| Windows 11 x64, NTFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [native overview](../windows-native/) · local stdio |
 
 </div>
 
@@ -59,7 +59,19 @@ A running container or TCP healthcheck is not enough. Confirm initialize and too
 
 Where the MCP host supports resources, read `serverfs://capabilities` for a compact, redacted summary of effective configured workdir and optional capabilities. `availability: not_checked` is deliberately not a health assertion: this resource does not contact the Bridge or providers. Use `list_agent_runtimes` for live runtime discovery when Agent tools are registered; `list_workdirs` remains the canonical workdir inventory.
 
-## 4. Choose optional capabilities and ingress
+## 4. macOS and Windows: native stdio or managed HTTP
+
+For a local MCP client, macOS and Windows can run the Core directly over stdio. Start from the [Reader template](./configuration/), replace its example with a native absolute path, and configure the client to launch the matching installed ServerFS Python environment with:
+
+```text
+serverfs serve --config <absolute-private-config-path>
+```
+
+This path does not register a persistent service and does not need an HTTP endpoint or bearer header. Keep the TOML private and begin with one existing workdir whose `read_only` setting is `true`.
+
+For a persistent HTTP service, use the platform's managed File-only procedure linked in the table. It provisions a named Core and its private authentication input; follow the runbook to supply or retrieve the bearer credential locally. Verify anonymous denial, authenticated `initialize`, `tools/list`, `list_workdirs`, a safe read and rejected writes. Do not translate the Linux Docker commands to macOS or Windows.
+
+## 5. Choose optional capabilities and ingress
 
 - Direct remote HTTP: configure the exact Host/Origin admission and an independently administered HTTPS reverse proxy; public access needs caller authentication. The [API Key](../api-key/) and [OAuth](../oauth/) guides explain the available modes.
 - Tunnel-only or internal-only: use the corresponding explicit Compose topology in the Linux runbook. Add [Cloudflare](../cloudflare-tunnel/) or OpenAI using the provider-specific overlay/profile and separate credentials; neither provider is required for direct HTTP.

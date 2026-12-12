@@ -85,3 +85,25 @@ def test_bilingual_starting_templates_are_valid_and_policy_equivalent() -> None:
             assert workdirs[0]["agent_runtimes"] == ["codex"]
             assert document["agent"]["enabled"] is True
             assert document["agent"]["codex"]["enabled"] is True
+
+
+def test_getting_started_pages_document_the_minimal_authenticated_path() -> None:
+    english = (ROOT / "site/src/content/docs/docs/getting-started.md").read_text(
+        encoding="utf-8"
+    )
+    chinese = (ROOT / "site/src/content/docs/zh-cn/docs/getting-started.md").read_text(
+        encoding="utf-8"
+    )
+
+    for content in (english, chinese):
+        assert len(content) > 1000
+        assert "read_only = true" in content
+        assert "initialize" in content
+        assert "tools/list" in content
+        assert "list_workdirs" in content
+        assert "serverfs serve --config" in content
+        assert "macos/deployment/macos/README.md" in content
+        assert "windows/deployment/windows/native-operations.md" in content
+        assert "11" in content
+        for platform in ("Linux", "macOS", "Windows"):
+            assert platform in content

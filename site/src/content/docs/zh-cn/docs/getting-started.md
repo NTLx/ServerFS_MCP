@@ -17,8 +17,8 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 | 平台 | 部署入口 |
 | --- | --- |
 | Linux amd64 / arm64 | Docker Compose；使用下方直接 HTTP 示例 |
-| Apple Silicon macOS 27、APFS | [macOS 原生部署](../macos-native/) |
-| Windows 11 x64、NTFS | [Windows 原生部署](../windows-native/) |
+| Apple Silicon macOS 27、APFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [原生部署概览](../macos-native/) · 本地 stdio |
+| Windows 11 x64、NTFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [原生部署概览](../windows-native/) · 本地 stdio |
 
 </div>
 
@@ -59,7 +59,19 @@ Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状
 
 如果 MCP Host 支持 Resources，可读取 `serverfs://capabilities`，获取当前 Core 有效配置的 Workdir 与可选能力摘要；内容经过脱敏，不包含宿主机路径和凭据。`availability: not_checked` 明确表示尚未探测，不代表健康状态；该资源不会连接 Bridge 或 Provider。Agent 工具已注册时，可使用 `list_agent_runtimes` 查询实时 Runtime；`list_workdirs` 仍是 Workdir 清单的权威来源。
 
-## 4. 按需选择能力与入口
+## 4. macOS 和 Windows：原生 stdio 或托管 HTTP
+
+本地 MCP 客户端可以在 macOS 和 Windows 上直接通过 stdio 运行 Core。先使用[Reader 模板](./configuration/)，将示例路径替换为平台原生绝对路径，再配置客户端，使用匹配版本的 ServerFS Python 环境执行：
+
+```text
+serverfs serve --config <absolute-private-config-path>
+```
+
+此方式不会注册持久服务，也不需要 HTTP 地址或 Bearer 请求头。TOML 必须保持私有，并从一个真实存在、且 `read_only` 为 `true` 的工作目录开始。
+
+需要持久 HTTP 服务时，使用表格中对应平台的托管式 File-only 步骤。该流程会创建命名 Core 及其私有认证输入；按运维手册在本机提供或读取 Bearer 凭据。验证匿名访问被拒绝、认证后的 `initialize`、`tools/list`、`list_workdirs`、安全读取和写入拒绝。不要将 Linux Docker 命令直接翻译到 macOS 或 Windows。
+
+## 5. 按需选择能力与入口
 
 - 直接远程 HTTP：配置精确 Host/Origin 准入及独立管理的 HTTPS 反向代理，公网访问需要调用方认证。认证模式见 [API Key](../api-key/)和 [OAuth](../oauth/)。
 - 仅 Tunnel 或内部网络：使用 Linux 手册中对应的显式 Compose 拓扑。按对应 Provider 增加 [Cloudflare](../cloudflare-tunnel/) 或 OpenAI overlay/profile 与独立凭据；直接 HTTP 不要求任何 Tunnel。
