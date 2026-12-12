@@ -244,6 +244,7 @@ def test_guard_presence_rejects_redirected_artifacts(tmp_path):
     active.rmdir()
     assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
 
+
 def test_owner_guard_inventory_counts_recognized_artifacts_without_reading_payload(
     tmp_path, monkeypatch
 ):
@@ -289,4 +290,3 @@ def test_owner_guard_inventory_fails_closed_on_unsafe_recognized_artifact(tmp_pa
     guard = active / guard_artifact_name(alias_lease_id("docs"))
     guard.symlink_to(tmp_path / "missing")
     assert observe_owner_guard_inventory(locks, ["docs"]) == {"availability": "not_verified"}
-

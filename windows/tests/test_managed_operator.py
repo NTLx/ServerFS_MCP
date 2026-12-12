@@ -890,4 +890,3 @@ def test_support_bundle_owner_guard_inventory_is_bounded_and_redacted(raw, expec
     result = _safe_owner_guard_inventory(raw)
     assert result == expected
     assert "SECRET" not in json.dumps(result)
-
