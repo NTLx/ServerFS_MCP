@@ -539,9 +539,7 @@ def observe_runtime_readiness(clients, aliases, *, explicit_workdir: bool = Fals
                 return await client.call("runtime.list", params)
 
         async with asyncio.timeout(10):
-            results = await asyncio.gather(
-                *(fetch(alias, client) for alias, client in requests)
-            )
+            results = await asyncio.gather(*(fetch(alias, client) for alias, client in requests))
 
         catalog = {}
         for response in results:
@@ -570,9 +568,7 @@ def observe_runtime_readiness(clients, aliases, *, explicit_workdir: bool = Fals
                     raise ValueError("runtime inventory exceeds limit")
         return {
             "availability": "known",
-            "runtimes": [
-                {"name": name, "available": catalog[name]} for name in sorted(catalog)
-            ],
+            "runtimes": [{"name": name, "available": catalog[name]} for name in sorted(catalog)],
         }
 
     try:

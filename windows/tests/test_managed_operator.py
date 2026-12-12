@@ -685,6 +685,7 @@ def test_preview_task_state_refusal_is_distinct_from_authorization_and_quiescenc
     assert preview_task_state_refusal(2, "") is None
     assert preview_task_state_refusal(6, "untrusted") is None
 
+
 def test_runtime_readiness_reports_only_allowlisted_local_status():
     from serverfs_mcp.managed_operator import observe_runtime_readiness
 
@@ -799,9 +800,7 @@ def test_support_bundle_sanitizes_runtime_readiness():
             "source": "linux_managed",
             "runtime_readiness": {
                 "availability": "known",
-                "runtimes": [
-                    {"name": "codex", "available": True, "version": "private-version"}
-                ],
+                "runtimes": [{"name": "codex", "available": True, "version": "private-version"}],
             },
         },
     )
