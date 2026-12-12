@@ -357,3 +357,63 @@ def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(
     assert agent_leases.observe_bound_guard_inventory(binding, sid=sid) == {
         "availability": "not_verified"
     }
+
+
+def test_owner_guard_inventory_rejects_changing_directory_snapshot(tmp_path, monkeypatch):
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+
+    sid = current_user_sid()
+    root = tmp_path.resolve() / "owner"
+    locks = root / "locks"
+    active = locks / "active"
+    for directory in (root, locks, active):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    calls = 0
+
+    def changing_entries(_directory):
+        nonlocal calls
+        calls += 1
+        return ("first-entry",) if calls == 1 else ("second-entry",)
+
+    monkeypatch.setattr(agent_leases, "_owner_guard_directory_entries", changing_entries)
+
+    assert agent_leases.observe_owner_guard_inventory(locks, [], sid=sid) == {
+        "availability": "not_verified"
+    }
+    assert calls == 2
+
+
+def test_owner_guard_inventory_fails_closed_when_artifact_acl_is_unverifiable(
+    tmp_path, monkeypatch
+):
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+    from serverfs_mcp.windows_v25 import storage
+
+    sid = current_user_sid()
+    root = tmp_path.resolve() / "owner"
+    locks = root / "locks"
+    active = locks / "active"
+    for directory in (root, locks, active):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    guard.write_text("private guard")
+    protect_new_file(guard, sid)
+    original = storage.check_private
+
+    def deny_guard_acl(path, *args, **kwargs):
+        if Path(path) == guard:
+            raise PermissionError("injected ACL inspection failure")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(storage, "check_private", deny_guard_acl)
+
+    assert agent_leases.observe_owner_guard_inventory(locks, ["docs"], sid=sid) == {
+        "availability": "not_verified"
+    }
