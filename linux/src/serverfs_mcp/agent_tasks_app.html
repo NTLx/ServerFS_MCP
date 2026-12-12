@@ -37,13 +37,19 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
 <div class="actions"><button id="allow" disabled>Approve once</button><button id="deny" disabled>Deny</button></div>
 </div>
 </section>
+<section id="cancelTask" hidden>
+<h2>Cancel task</h2>
+<p id="cancelNotice">Cancellation is recorded first. Provider/process stop and lease cleanup are not proven.</p>
+<label><input id="cancelConfirm" type="checkbox"> I reviewed this task and understand cancellation may not immediately stop the provider.</label>
+<div class="actions"><button id="cancel" disabled>Request cancellation</button></div>
+</section>
 </section>
 <script>
 "use strict";
 (() => {
   const parent = window.parent;
   const $ = id => document.getElementById(id);
-  const allowlist = new Set(["list_agent_tasks","get_agent_task","read_agent_task_events","read_agent_task_result","respond_agent_approval"]);
+  const allowlist = new Set(["list_agent_tasks","get_agent_task","read_agent_task_events","read_agent_task_result","respond_agent_approval","cancel_agent_task"]);
   let ready = false, closed = false, hostOrigin = null, canCall = false, seq = 1;
   let scope = null, cursor = null, rows = new Map(), selected = null, task = null, page = null;
   let busy = false, generation = 0;
@@ -51,6 +57,8 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
   const notice = message => { $("notice").textContent = message; };
   const obj = value => value !== null && typeof value === "object" && !Array.isArray(value);
   const ident = value => typeof value === "string" && value.length > 0 && value.length <= 256;
+  const ACTIVE_TASK_STATUSES = new Set(["queued","starting","running","waiting_for_approval","waiting_for_question"]);
+  const TERMINAL_TASK_STATUSES = new Set(["succeeded","failed","cancelled","interrupted"]);
   function send(message) {
     parent.postMessage({jsonrpc:"2.0", ...message}, hostOrigin && hostOrigin !== "null" ? hostOrigin : "*");
   }
@@ -130,6 +138,8 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
     $("confirm").checked = false;
     $("request").textContent = "";
     $("fallback").textContent = "";
+    $("cancelTask").hidden = true;
+    $("cancelConfirm").checked = false;
   }
   function plainApproval(value) {
     const request = value?.pending_request, payload = request?.payload;
@@ -155,6 +165,9 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
       $(id).disabled = !enabled || !$("confirm").checked || !req?.payload.available_decisions.includes(decision);
     }
     $("confirm").disabled = !enabled;
+    const cancellable = !!task && ACTIVE_TASK_STATUSES.has(task.status);
+    $("cancelConfirm").disabled = !enabled || !cancellable;
+    $("cancel").disabled = !enabled || !cancellable || !$("cancelConfirm").checked;
   }
   function showTask(value) {
     if (!scope || !selected || !rows.has(selected) || value.task_id !== selected ||
@@ -177,6 +190,11 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
       } else {
         $("fallback").textContent = "Use the original approval or question tool for this interaction.";
       }
+    }
+    const cancellable = ACTIVE_TASK_STATUSES.has(value.status);
+    $("cancelTask").hidden = !cancellable;
+    if (cancellable) {
+      $("cancelNotice").textContent = "Cancellation is recorded first. Provider/process stop and lease cleanup are not proven; verify cleanup before starting another write task.";
     }
     controls();
   }
@@ -250,14 +268,37 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
     clearDetail();
     notice("Decision resolved. Refresh to see current task state.");
   }
+  async function cancelTask() {
+    if (!task || !selected || !ACTIVE_TASK_STATUSES.has(task.status) || !$("cancelConfirm").checked) return;
+    const start = generation, id = task.task_id;
+    const observed = dataOf(await call("get_agent_task",{task_id:id}));
+    if (start !== generation || selected !== id || observed.task_id !== id ||
+        observed.workdir_alias !== scope?.workdir) throw new Error("Changed task");
+    if (!ACTIVE_TASK_STATUSES.has(observed.status)) {
+      showTask(observed);
+      notice("Task is no longer active; no cancellation was sent.");
+      return;
+    }
+    $("cancelConfirm").checked = false;
+    const value = dataOf(await call("cancel_agent_task",{task_id:id}));
+    if (start !== generation || selected !== id) return;
+    if (value.task_id !== id || !TERMINAL_TASK_STATUSES.has(value.status)) throw new Error("Unconfirmed cancellation");
+    clearDetail();
+    if (value.status === "cancelled") {
+      notice("Cancellation recorded. Provider stop and lease cleanup are not proven; refresh and verify before starting another write task.");
+    } else {
+      notice("Task became terminal before cancellation took effect (" + value.status + "). Refresh and verify cleanup before starting another write task.");
+    }
+  }
   for (const [id,fn] of [["refresh",()=>refresh(false)],["next",()=>refresh(true)],["reload",loadTask],
        ["events",events],["result",()=>result(false)],["more",()=>result(true)],
-       ["allow",()=>decide("approve_once")],["deny",()=>decide("deny")]]) {
+       ["allow",()=>decide("approve_once")],["deny",()=>decide("deny")],["cancel",cancelTask]]) {
     $(id).addEventListener("click", event => {
       if (event.isTrusted && !$(id).disabled) perform(fn);
     });
   }
   $("confirm").addEventListener("change", controls);
+  $("cancelConfirm").addEventListener("change", controls);
   window.addEventListener("message", event => {
     if (closed || event.source !== parent || !obj(event.data) || event.data.jsonrpc !== "2.0") return;
     const msg = event.data;
@@ -292,7 +333,7 @@ small,#notice{color:GrayText}label{display:block;margin:8px 0}
     }
   });
   if (parent !== window) send({id:1,method:"ui/initialize",params:{
-    appInfo:{name:"ServerFS Agent tasks",version:"0.28.0"},appCapabilities:{},protocolVersion:"2026-01-26"
+    appInfo:{name:"ServerFS Agent tasks",version:"0.29.0"},appCapabilities:{},protocolVersion:"2026-01-26"
   }});
   else notice("Open this resource through an MCP Apps host.");
 })();

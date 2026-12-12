@@ -42,6 +42,8 @@ Agent delegation is not a shell or arbitrary argv interface. Codex, Claude, Qode
 4. On a supporting signed-v2 attachment, call `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` to recover retained task IDs for one explicitly authorized Agent alias. Use `active`, `terminal` or `all`, limit 1–100, and the opaque next cursor. Never assume global visibility or continuation. Poll `get_agent_task` and read bounded cursor-paginated `read_agent_task_events`. Respond to actual provider requests using `respond_agent_approval` or `answer_agent_question`. ServerFS does not auto-approve; recognized outside-workdir write approvals are blocked. Public redacted labels are not private resource identities. Use `send_agent_message` only when live steering is advertised.
 5. Retrieve the result, verify the requested outcome independently, or use `cancel_agent_task` when cancellation is authorized.
 
+On Hosts that support MCP Apps and server tool calls, the optional Agent Tasks view can request cancellation after re-reading the selected task and requiring explicit confirmation. The returned terminal status does not prove provider-process exit or lease cleanup; verify cleanup before starting another write task.
+
 ### Idempotent retry and session continuation
 
 - On v1-compatible attachments, where supported, reuse the same `idempotency_key` and submission to recover the retained task; changed content fails with `AGENT_IDEMPOTENCY_CONFLICT`. Session continuation depends on the runtime and current policy.

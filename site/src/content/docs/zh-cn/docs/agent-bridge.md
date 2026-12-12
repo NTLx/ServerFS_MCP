@@ -42,6 +42,8 @@ Agent 委派不是 Shell 或任意 argv 接口。Codex、Claude、Qoder 及已�
 4. 在支持该方法的签名 v2 接入中，调用 `list_agent_tasks(workdir, status="active", limit=20, cursor=None)` 找回单个已授权 Agent 别名的保留任务 ID；状态为 `active`、`terminal` 或 `all`，每页 1–100 条，使用不透明游标续页。不代表全局查询或原生会话续接。通过 `get_agent_task` 查询状态，通过 `read_agent_task_events` 按游标读取有界事件。遇到实际 Provider 请求时使用 `respond_agent_approval` 或 `answer_agent_question`；ServerFS 不自动批准；识别出的 Workdir 外写入审批会被阻止，公开脱敏标签不是私有资源身份。只有明确支持实时 steering 的 runtime 才使用 `send_agent_message`。
 5. 读取结果并独立验证目标是否完成；确需取消时使用 `cancel_agent_task`。
 
+在支持 MCP Apps 与 server tool calls 的 Host 上，启用可选 Agent Tasks 视图后，可以在重新读取所选任务并显式确认后请求取消。返回终态不证明 Provider 进程已退出或 lease 已释放；启动下一个写任务前必须确认清理完成。
+
 ### 幂等重试与会话续接
 
 - v1 接入：在实际支持时使用相同的 `idempotency_key` 和相同提交内容找回保留任务；同 key 对应不同内容返回 `AGENT_IDEMPOTENCY_CONFLICT`。会话续接取决于 runtime 和当前策略。

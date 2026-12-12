@@ -27,7 +27,7 @@ function makeView(options = {}) {
       pending_request:{task_id:"agt_test",request_id:"req1",kind:"approval",status:"pending",
         payload:{available_decisions:["approve_once","deny"],command_display:"<img src=x onerror=alert(1)>"}}
     },
-    nextTask:null, stalePage:false
+    nextTask:null, stalePage:false, cancelStatus:"cancelled"
   };
   const origin = "https://host.example";
   let listener;
@@ -48,6 +48,8 @@ function makeView(options = {}) {
                next_offset_bytes:args.offset_bytes+6};
     } else if(name==="respond_agent_approval") {
       value = {task_id:args.task_id,request_id:args.request_id,resolved:true};
+    } else if(name==="cancel_agent_task") {
+      value = {task_id:args.task_id,status:state.cancelStatus};
     } else throw Error("Unexpected tool");
     queueMicrotask(()=>deliver({id:message.id,result:{structuredContent:clone(value)}}));
   }};
@@ -139,5 +141,54 @@ function makeView(options = {}) {
   v.el.result.click();await tick();
   assert.equal(v.el.detail.hidden,true);
   assert.equal(v.el.more.disabled,true);
+}
+{
+  const v=makeView();
+  v.el.tasks.children[0].click();await tick();
+  assert.equal(v.el.cancelTask.hidden,false);
+  assert.equal(v.el.cancel.disabled,true);
+  v.el.cancel.click();await tick();
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,0);
+  v.el.cancelConfirm.checked=true;v.el.cancelConfirm.change();
+  v.el.cancel.click(false);await tick();
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,0);
+  v.el.cancel.click();await tick();await tick();
+  assert.deepEqual(v.calls.slice(-2),[["get_agent_task",{task_id:"agt_test"}],
+    ["cancel_agent_task",{task_id:"agt_test"}]]);
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,1);
+  assert.equal(v.el.cancelTask.hidden,true);
+  assert.ok(v.el.notice.textContent.includes("not proven"));
+}
+{
+  const v=makeView();
+  v.el.tasks.children[0].click();await tick();
+  v.el.cancelConfirm.checked=true;v.el.cancelConfirm.change();
+  v.state.nextTask=clone(v.state.task);
+  v.state.nextTask.status="succeeded";
+  v.state.nextTask.pending_request=null;
+  v.el.cancel.click();await tick();await tick();
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,0);
+  assert.equal(v.el.cancelTask.hidden,true);
+  assert.ok(v.el.notice.textContent.includes("no cancellation was sent"));
+}
+{
+  const v=makeView();
+  v.el.tasks.children[0].click();await tick();
+  v.state.cancelStatus="succeeded";
+  v.el.cancelConfirm.checked=true;v.el.cancelConfirm.change();
+  v.el.cancel.click();await tick();await tick();
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,1);
+  assert.ok(v.el.notice.textContent.includes("became terminal before cancellation took effect"));
+  assert.ok(!v.el.notice.textContent.includes("Cancellation recorded."));
+}
+{
+  const v=makeView();
+  v.el.tasks.children[0].click();await tick();
+  v.el.cancelConfirm.checked=true;v.el.cancelConfirm.change();
+  v.state.nextTask=clone(v.state.task);
+  v.state.nextTask.workdir_alias="other";
+  v.el.cancel.click();await tick();await tick();
+  assert.equal(v.calls.filter(x=>x[0]==="cancel_agent_task").length,0);
+  assert.equal(v.el.detail.hidden,true);
 }
 console.log("APP_VIEW_SEAM_PASS");
