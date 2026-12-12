@@ -40,21 +40,21 @@ def test_dacl_staging_does_not_touch_sibling_file(tmp_path: Path) -> None:
     _validate_private_sddl(_read_windows_file_sddl(artifact), sid)
     assert sibling.read_bytes() == b"unchanged"
 
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows kernel only")
 def test_private_sddl_accepts_elevated_token_owner_without_widening_trustees():
     from serverfs_mcp.windows_cloudflare_security import (
         WindowsPrivateFileError,
         _validate_private_sddl,
+        current_token_owner_sid,
     )
 
     user_sid = current_user_sid()
-    owner_sid = "S-1-5-32-544"
-    if user_sid.endswith("-500"):
-        sddl = f"O:{owner_sid}D:PAI(A;;FA;;;LA)(A;;FA;;;SY)(A;;FA;;;BA)"
-        _validate_private_sddl(sddl, user_sid, owner_sid=owner_sid)
-    else:
-        sddl = f"O:{owner_sid}D:PAI(A;;FA;;;{user_sid})(A;;FA;;;SY)(A;;FA;;;BA)"
-        _validate_private_sddl(sddl, user_sid, owner_sid=owner_sid)
+    owner_sid = current_token_owner_sid()
+    trustee = "LA" if user_sid.endswith("-500") else user_sid
+    sddl = f"O:{owner_sid}D:PAI(A;;FA;;;{trustee})(A;;FA;;;SY)(A;;FA;;;BA)"
+    _validate_private_sddl(sddl, user_sid, owner_sid=owner_sid)
     with pytest.raises(WindowsPrivateFileError):
         _validate_private_sddl(
             f"O:{owner_sid}D:PAI(A;;FA;;;BA)(A;;FA;;;SY)",
