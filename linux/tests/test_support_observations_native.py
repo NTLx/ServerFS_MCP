@@ -305,6 +305,7 @@ def test_owner_guard_inventory_fails_closed_on_unsafe_recognized_artifact(tmp_pa
     guard.symlink_to(tmp_path / "missing")
     assert observe_owner_guard_inventory(locks, ["docs"]) == {"availability": "not_verified"}
 
+
 def test_owner_guard_inventory_bounds_directory_entry_enumeration(tmp_path, monkeypatch):
     from serverfs_mcp import agent_leases
 
@@ -326,6 +327,4 @@ def test_owner_guard_inventory_bounds_directory_entry_enumeration(tmp_path, monk
 
     monkeypatch.setattr(agent_leases.os, "scandir", lambda _directory: Scan())
 
-    assert agent_leases.observe_owner_guard_inventory(locks, []) == {
-        "availability": "not_verified"
-    }
+    assert agent_leases.observe_owner_guard_inventory(locks, []) == {"availability": "not_verified"}
