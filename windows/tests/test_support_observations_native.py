@@ -184,10 +184,10 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
 
     from serverfs_mcp import agent_leases, windows_lease
     from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
-    from serverfs_mcp.managed_policy_input import _NativeHandles, _capture_private_file
+    from serverfs_mcp.managed_policy_input import _capture_private_file, _NativeHandles
     from serverfs_mcp.native_endpoint import current_user_sid
-    from serverfs_mcp.windows_v25 import storage
     from serverfs_mcp.windows_private_artifacts import protect_new_file
+    from serverfs_mcp.windows_v25 import storage
 
     sid = current_user_sid()
     root = tmp_path.resolve() / "owner"
