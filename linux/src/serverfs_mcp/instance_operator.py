@@ -1481,32 +1481,6 @@ class LinuxOperator:
                                 result["guard_presence"] = observe_guard_presence(
                                     self.bridge_root / "bridge/locks", receipt["slots"]
                                 )
-                                try:
-                                    if self.bridge_mode == "shared":
-                                        from .linux_shared_owner_operator import (
-                                            LinuxSharedOwnerOperator,
-                                        )
-
-                                        owner_operator = LinuxSharedOwnerOperator(
-                                            self.bridge_root.name
-                                        )
-                                        owner_snapshot = owner_operator.guard_inventory()
-                                        inventory = observe_owner_guard_inventory(
-                                            self.bridge_root / "bridge/locks",
-                                            owner_snapshot["aliases"],
-                                        )
-                                        if owner_operator.guard_inventory() != owner_snapshot:
-                                            inventory = {"availability": "not_verified"}
-                                    else:
-                                        inventory = observe_owner_guard_inventory(
-                                            self.bridge_root / "bridge/locks",
-                                            tuple(receipt["slots"]),
-                                        )
-                                    result["owner_guard_inventory"] = inventory
-                                except Exception:  # noqa: BLE001 - independent Owner evidence
-                                    result["owner_guard_inventory"] = {
-                                        "availability": "not_verified"
-                                    }
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
@@ -1527,7 +1501,29 @@ class LinuxOperator:
                                 "runtimes": [],
                             }
                             result["guard_presence"] = {"availability": "not_applicable"}
-                            result["owner_guard_inventory"] = {"availability": "not_applicable"}
+                        try:
+                            if self.bridge_mode == "shared":
+                                from .linux_shared_owner_operator import LinuxSharedOwnerOperator
+
+                                owner_operator = LinuxSharedOwnerOperator(self.bridge_root.name)
+                                owner_snapshot = owner_operator.guard_inventory()
+                                inventory = observe_owner_guard_inventory(
+                                    self.bridge_root / "bridge/locks", owner_snapshot["aliases"]
+                                )
+                                if owner_operator.guard_inventory() != owner_snapshot:
+                                    inventory = {"availability": "not_verified"}
+                            else:
+                                inventory = observe_owner_guard_inventory(
+                                    self.bridge_root / "bridge/locks", tuple(receipt["slots"])
+                                )
+                                if (
+                                    not receipt["slots"]
+                                    and self._owner_worker("verify", payload) != receipt
+                                ):
+                                    inventory = {"availability": "not_verified"}
+                            result["owner_guard_inventory"] = inventory
+                        except Exception:  # noqa: BLE001 - independent Owner evidence
+                            result["owner_guard_inventory"] = {"availability": "not_verified"}
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
