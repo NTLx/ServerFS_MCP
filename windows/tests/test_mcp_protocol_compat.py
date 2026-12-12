@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import sys
@@ -88,13 +89,21 @@ def test_native_stdio_negotiates_and_enforces_readonly(
         if k.upper() in {"SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "TEMP", "TMP"}
     }
     env.update(USERPROFILE=str(tmp_path), LOCALAPPDATA=str(tmp_path), APPDATA=str(tmp_path))
+    native_spec = importlib.util.find_spec("serverfs_windows_native")
+    assert native_spec is not None and native_spec.origin is not None
+    native_module_dir = str(Path(native_spec.origin).parent)
+    bootstrap = (
+        "import sys; "
+        f"sys.path.insert(0, {native_module_dir!r}); "
+        "from serverfs_mcp.cli import main; raise SystemExit(main())"
+    )
     server = StdioServerParameters(
         command=sys.executable,
         args=[
             "-I",
             "-B",
             "-c",
-            "from serverfs_mcp.cli import main; raise SystemExit(main())",
+            bootstrap,
             "serve",
             "--config",
             str(config),
