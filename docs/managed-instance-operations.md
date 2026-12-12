@@ -39,7 +39,7 @@ The instance ID is the managed Core instance identifier. It is not a Connector I
 | --- | --- |
 | `config-path` | Prints the private administrator configuration path used by the instance. |
 | `preview` | Reports revision agreement, restart impact, a live effective-to-configured capability diff when available, and the Linux container action when known; never applies configuration. |
-| `support-bundle` | Emits a redacted JSON report with Core status, configuration preview, bounded native process/admission evidence and signed local Bridge RPC status; raw logs and public ingress health are omitted. |
+| `support-bundle` | Emits a redacted JSON report with Core status, configuration preview, bounded native process/admission and signed Bridge RPC evidence, plus aggregate active-task counts; task identifiers/content, raw logs and public ingress health are omitted. |
 | `validate` | Parses and validates the current candidate configuration and its local security/deployment constraints without stopping services. |
 | `restart` | Validates, compares configured and effective state, coordinates the required native components, applies derived policy, then verifies readiness. |
 | `status` | Reports configured/effective state and whether unapplied changes remain. |

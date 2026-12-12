@@ -432,8 +432,8 @@ def observe_active_tasks(clients, aliases) -> dict:
     if (
         not isinstance(clients, dict)
         or len(selected) > 16
-        or len(set(selected)) != len(selected)
         or any(not isinstance(alias, str) or not alias for alias in selected)
+        or len(set(selected)) != len(selected)
     ):
         return _empty_active_task_summary("not_verified")
 
@@ -494,6 +494,8 @@ def _safe_active_task_summary(raw) -> dict:
     if not isinstance(raw, dict):
         return _empty_active_task_summary("not_checked")
     availability = raw.get("availability")
+    if not isinstance(availability, str):
+        return _empty_active_task_summary("not_verified")
     if availability in {"not_checked", "not_verified", "not_applicable"}:
         return _empty_active_task_summary(availability)
     if availability not in {"known", "truncated"}:
@@ -519,7 +521,7 @@ def _safe_active_task_summary(raw) -> dict:
 
 
 def _native_observations(raw) -> dict:
-    """Allowlist local process, admission, and signed Bridge RPC evidence only."""
+    """Allowlist local process, Bridge RPC, and aggregate Agent task evidence."""
     states = {
         "not_checked",
         "not_verified",
@@ -591,7 +593,7 @@ def support_bundle_result(
     platform_name: str,
     native_observations: dict | None = None,
 ) -> dict:
-    """Create a shareable report without raw logs, paths, credentials, or task data."""
+    """Create a shareable report with aggregate task counts but no task content or secrets."""
     native = _native_observations(native_observations)
     bridge_availability = "disabled" if bridge_mode == "disabled" else native["bridge_rpc"]
     return {

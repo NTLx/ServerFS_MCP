@@ -485,6 +485,48 @@ def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
     assert result["availability"] == "not_verified"
 
 
+def test_support_bundle_exposes_only_aggregate_agent_task_counts(capsys):
+    backend = Backend()
+    backend.bridge_mode = "owned"
+    backend.bridge_id = "bridge"
+    backend.support_observations = lambda: {
+        "source": "linux_managed",
+        "bridge_rpc": "ready",
+        "connector_inventory": "known",
+        "connectors": [],
+        "agent_tasks": {
+            "availability": "known",
+            "active": 1,
+            "queued": 0,
+            "starting": 0,
+            "running": 1,
+            "waiting_for_approval": 0,
+            "waiting_for_question": 0,
+            "pending_interactions": 0,
+            "task_id": "private-task-id",
+            "prompt": "private prompt",
+        },
+    }
+
+    code, result = invoke(backend, "support-bundle", capsys)
+
+    expected = {
+        "availability": "known",
+        "active": 1,
+        "queued": 0,
+        "starting": 0,
+        "running": 1,
+        "waiting_for_approval": 0,
+        "waiting_for_question": 0,
+        "pending_interactions": 0,
+    }
+    assert code == 0
+    assert result["agent_tasks"] == expected
+    assert result["native_observations"]["agent_tasks"] == expected
+    assert "private-task-id" not in json.dumps(result)
+    assert "private prompt" not in json.dumps(result)
+
+
 def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsys):
     backend = Backend()
     backend.support_observations = lambda: {
