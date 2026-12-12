@@ -45,7 +45,7 @@ def test_owned_support_uses_installed_host_attachment(
             return {**receipt, "generation": "d" * 32}
         return receipt
 
-    candidate = SimpleNamespace(workdirs=())
+    candidate = SimpleNamespace(workdirs=(), settings=SimpleNamespace(bridge_required=False))
 
     def clients(actual_generation, actual_slots, *, verify_rpc=True):
         calls.append("ping")
@@ -72,16 +72,25 @@ def test_owned_support_uses_installed_host_attachment(
     assert calls == expected_calls
 
 
-def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path):
+@pytest.mark.parametrize("policy_matches", [True, False])
+def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path, policy_matches):
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
     candidate = SimpleNamespace(
-        workdirs=(SimpleNamespace(alias="docs", agent_mode="workspace-write"),)
+        workdirs=(
+            (SimpleNamespace(alias="docs", agent_mode="workspace-write"),)
+            if policy_matches
+            else ()
+        ),
+        settings=object(),
     )
     receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
+    request = {"workdirs": [{"alias": "docs"}] if policy_matches else []}
+    monkeypatch.setattr(module, "render_request_from_config", lambda *args: request)
 
     class Client:
         async def call(self, method, params):
+            assert policy_matches, "unverified edited policy must not select task scope"
             assert method == "task.list"
             assert params == {"workdir": "docs", "status": "active", "limit": 100}
             return {
@@ -97,6 +106,10 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
 
     def worker(action, payload):
         assert action == "verify"
+        if payload["request"] is not None:
+            assert payload["request"] == request
+            if not policy_matches:
+                raise ValueError("edited policy does not match installed attachment")
         return receipt
 
     monkeypatch.setattr(module, "read_record", lambda _: gate)
@@ -113,6 +126,9 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     result = module.LinuxOperator.support_observations(backend)
 
     assert result["bridge_rpc"] == "ready"
+    if not policy_matches:
+        assert result["agent_tasks"] == {"availability": "not_verified"}
+        return
     assert result["agent_tasks"] == {
         "availability": "known",
         "active": 1,

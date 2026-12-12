@@ -1440,12 +1440,27 @@ class LinuxOperator:
                             result["bridge_process"] = "owner_alive"
                             if ready:
                                 result["bridge_rpc"] = "ready"
-                                aliases = [
-                                    workdir.alias
-                                    for workdir in candidate.workdirs
-                                    if workdir.agent_mode != "disabled"
-                                ]
-                                result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                                # An Owned receipt without a request proves the installed
+                                # attachment, not that edited TOML still describes it.
+                                # Never count only the candidate's narrower alias set.
+                                task_scope_verified = self.bridge_mode == "shared"
+                                if self.bridge_mode == "owned":
+                                    try:
+                                        request = render_request_from_config(
+                                            candidate.workdirs, candidate.settings
+                                        )
+                                        task_scope_verified = self._owner_worker(
+                                            "verify", {"request": request, "transaction": None}
+                                        ) == receipt
+                                    except Exception:  # noqa: BLE001 - keep RPC evidence independent
+                                        task_scope_verified = False
+                                if task_scope_verified:
+                                    aliases = [
+                                        workdir.alias
+                                        for workdir in candidate.workdirs
+                                        if workdir.agent_mode != "disabled"
+                                    ]
+                                    result["agent_tasks"] = observe_active_tasks(clients, aliases)
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
