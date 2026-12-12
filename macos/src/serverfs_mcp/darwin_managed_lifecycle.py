@@ -66,6 +66,8 @@ def _owner_update_worker(python, identity, bridge_home, flag, payload):
     import json
     import subprocess
 
+    from .managed_operator import OperatorRefusal, preview_task_state_refusal
+
     encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     if len(encoded.encode()) > 262_144:
         raise ActivationError("owner update request exceeds size budget")
@@ -88,12 +90,18 @@ def _owner_update_worker(python, identity, bridge_home, flag, payload):
             timeout=60,
             check=False,
         )
+        if flag == "--preview-update":
+            refusal = preview_task_state_refusal(result.returncode, result.stdout)
+            if refusal is not None:
+                raise refusal
         if result.returncode or not 0 < len(result.stdout) <= 4096:
             raise ValueError
         response = json.loads(result.stdout)
         if not isinstance(response, dict):
             raise ValueError
         return response
+    except OperatorRefusal:
+        raise
     except (OSError, ValueError, subprocess.SubprocessError):
         raise ActivationError("managed owner update refused") from None
 
@@ -116,6 +124,7 @@ def managed_owned_configuration_status(
     from .darwin_instances import instance_service_home
     from .darwin_owned_v2_bootstrap import _read_private_json
     from .managed_activation import lock_active, read_record
+    from .managed_operator import OperatorRefusal
     from .managed_policy_input import owned_core_revision
 
     root = instance_service_home(identity, home=home)
@@ -124,6 +133,7 @@ def managed_owned_configuration_status(
     core_gate = owner_gate = None
     invalid = False
     staged = False
+    preview_reason = None
     pid = observed["pids"].get("core")
     port = observed["core_port"]
     if (
@@ -198,6 +208,13 @@ def managed_owned_configuration_status(
         ):
             raise ActivationError("managed owned observation changed")
         configured = revision
+    except OperatorRefusal as exc:
+        invalid = True
+        if observation_only and exc.reason in {
+            "ACTIVE_TASK_CONFLICT",
+            "DURABLE_TASK_STATE_BLOCKED",
+        }:
+            preview_reason = exc.reason
     except Exception:  # noqa: BLE001 - no private policy diagnostics
         invalid = True
     gates = ((root, core_gate), (resources.state_dir, owner_gate))
@@ -228,6 +245,7 @@ def managed_owned_configuration_status(
         "configuration_state": state,
         "configured_revision": configured,
         "effective_revision": effective,
+        **({"preview_reason": preview_reason} if preview_reason is not None else {}),
     }
 
 

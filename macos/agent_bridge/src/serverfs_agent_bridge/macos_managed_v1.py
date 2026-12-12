@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from .config import BridgeConfig
-from .errors import BridgeError
+from .errors import BridgeError, ManagedTaskStateBlocked
 from .managed_owner_gate import generation_revision, owner_admission
 from .managed_owner_state import INSTALLATION, LEDGER, _create, _encode_scope, _read, _scope
 from .managed_reconciliation import capture_scope
@@ -556,10 +556,13 @@ def _capture_update(
         if leases_held or observation_only
         else hold_existing_owner_leases(config.lock_dir, previous)
     ):
-        if TaskStore.inspect_owned_v1_transition_blockers(
+        blockers = TaskStore.inspect_owned_v1_transition_blockers(
             config.state_dir, changed_aliases=tuple(sorted(changed))
-        ):
-            raise ValueError("managed v1 durable task history blocks publication")
+        )
+        if blockers:
+            raise ManagedTaskStateBlocked(
+                blockers, "managed v1 durable task history blocks publication"
+            )
         if read_v1_records(identifier, root, old) != (installation, ledger):
             raise ValueError("managed v1 installed scope changed")
         with _directory(config.state_dir) as parent:

@@ -569,3 +569,27 @@ def test_support_bundle_rejects_unrecognized_bridge_rpc_status(capsys) -> None:
     assert result["bridge"]["availability"] == "not_checked"
     assert result["native_observations"]["bridge_rpc"] == "not_checked"
     assert "private-path" not in str(result)
+
+
+def test_preview_task_state_refusal_is_distinct_from_authorization_and_quiescence():
+    from serverfs_mcp.managed_operator import preview_task_state_refusal
+
+    for exit_code, reason, conflict in (
+        (6, "ACTIVE_TASK_CONFLICT", "detected"),
+        (7, "DURABLE_TASK_STATE_BLOCKED", "not_checked"),
+    ):
+        refusal = preview_task_state_refusal(exit_code, "")
+        assert refusal is not None and refusal.reason == reason
+        result = preview_result(
+            "fixture",
+            {"configuration_state": "invalid", "component_state": "ready"},
+            container_action="not_applicable",
+            reason_code=refusal.reason,
+        )
+        assert result["outcome"] == "blocked"
+        assert result["configuration_state"] == "unknown"
+        assert result["active_task_conflicts"] == conflict
+        assert result["owner_authorization_required"] is None
+        assert result["restart_required"] is None
+    assert preview_task_state_refusal(2, "") is None
+    assert preview_task_state_refusal(6, "untrusted") is None

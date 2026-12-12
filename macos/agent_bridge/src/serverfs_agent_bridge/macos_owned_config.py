@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 from .config import BridgeConfig
 from .data_home import darwin_runtime_dir
-from .errors import BridgeError
+from .errors import BridgeError, ManagedTaskStateBlocked
 from .leases import hold_existing_owner_leases
 from .private_state import (
     DirectoryMessages,
@@ -666,10 +666,11 @@ def _capture_named_owner_update(
         if leases_held or observation_only
         else _hold_existing_leases(bridge_home, state)
     ):
-        if TaskStore.inspect_managed_transition_blockers(
+        blockers = TaskStore.inspect_managed_transition_blockers(
             config.state_dir, core_id=identifier, rebound_aliases=plan.rebound_aliases
-        ):
-            raise ValueError("owner durable task state is unsafe")
+        )
+        if blockers:
+            raise ManagedTaskStateBlocked(blockers, "owner durable task state is unsafe")
         check_named_owned_config(
             identifier, bridge_home, old_request, allow_test_fake=allow_test_fake
         )
@@ -1166,6 +1167,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             result = stage_named_owned_config(args.instance, args.bridge_home, request)
+    except ManagedTaskStateBlocked as exc:
+        if args.preview_update:
+            return exc.preview_exit_code
+        print("managed owner update refused", file=sys.stderr)
+        return 2
     except (BridgeError, ValueError, OSError, UnicodeDecodeError) as exc:
         frames = traceback.extract_tb(exc.__traceback__)
         location = (

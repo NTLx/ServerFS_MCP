@@ -94,6 +94,11 @@ class NativeOperator:
                     raise OperatorRefusal("INVALID_CONFIG", 2) from None
                 raise
             observed = self.status(observation_only=observation_only)
+            if observation_only and observed.get("preview_reason") in {
+                "ACTIVE_TASK_CONFLICT",
+                "DURABLE_TASK_STATE_BLOCKED",
+            }:
+                raise OperatorRefusal(observed["preview_reason"])
             if (
                 observed.get("configuration_state") not in {"applied", "pending"}
                 or observed.get("configured_revision") is None
