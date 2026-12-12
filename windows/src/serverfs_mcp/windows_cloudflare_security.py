@@ -130,9 +130,7 @@ def current_token_owner_sid() -> str:
     kernel32.LocalFree.restype = ctypes.c_void_p
 
     token = wintypes.HANDLE()
-    if not advapi32.OpenProcessToken(
-        kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)
-    ):
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
         raise WindowsPrivateFileError("Windows token owner is unavailable")
     try:
         needed = wintypes.DWORD()
@@ -140,9 +138,7 @@ def current_token_owner_sid() -> str:
         if not needed.value:
             raise WindowsPrivateFileError("Windows token owner is unavailable")
         buffer = ctypes.create_string_buffer(needed.value)
-        if not advapi32.GetTokenInformation(
-            token, 4, buffer, needed, ctypes.byref(needed)
-        ):
+        if not advapi32.GetTokenInformation(token, 4, buffer, needed, ctypes.byref(needed)):
             raise WindowsPrivateFileError("Windows token owner is unavailable")
         sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents.value
         text = ctypes.c_void_p()
@@ -198,9 +194,7 @@ def _canonicalize_windows_sddl(sddl: str, owner_sid: str) -> str:
     return sddl.replace(f"O:{original_owner}", f"O:{owner_sid}", 1)
 
 
-def _validate_private_sddl(
-    sddl: str, user_sid: str, *, owner_sid: str | None = None
-) -> None:
+def _validate_private_sddl(sddl: str, user_sid: str, *, owner_sid: str | None = None) -> None:
     parts = _sddl_sections(sddl.strip())
     if parts.get("O") not in {user_sid, owner_sid or user_sid}:
         raise WindowsPrivateFileError("credential file owner or DACL is not private")

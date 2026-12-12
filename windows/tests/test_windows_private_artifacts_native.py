@@ -41,7 +41,6 @@ def test_dacl_staging_does_not_touch_sibling_file(tmp_path: Path) -> None:
     assert sibling.read_bytes() == b"unchanged"
 
 
-
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows kernel only")
 def test_private_sddl_accepts_elevated_token_owner_without_widening_trustees():
     from serverfs_mcp.windows_cloudflare_security import (
