@@ -263,5 +263,49 @@
       "type": "string",
       "minLength": 1
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "reason_code": {
+            "const": "ACTIVE_TASK_CONFLICT"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "blocked"
+          },
+          "active_task_conflicts": {
+            "const": "detected"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "active_task_conflicts": {
+            "const": "not_checked"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason_code": {
+            "const": "DURABLE_TASK_STATE_BLOCKED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "blocked"
+          }
+        }
+      }
+    }
+  ]
 }

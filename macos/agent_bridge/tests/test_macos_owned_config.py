@@ -890,3 +890,33 @@ def test_owned_v2_grant_staging_never_overwrites_legacy_config(tmp_path: Path, m
             allow_test_fake=True,
         )
     assert path.read_bytes() == previous
+
+
+@pytest.mark.parametrize(
+    ("blocker", "exit_code"),
+    [
+        ("nonterminal-task", 6),
+        ("pending-interaction", 6),
+        ("unsettled-session", 7),
+        ("unbound-history", 7),
+    ],
+)
+def test_preview_worker_reports_only_fixed_task_state_refusals(
+    monkeypatch, capsys, tmp_path, blocker, exit_code
+):
+    import io
+
+    from serverfs_agent_bridge import macos_owned_config as module
+    from serverfs_agent_bridge.errors import ManagedTaskStateBlocked
+
+    def refuse(*args, **kwargs):
+        raise ManagedTaskStateBlocked(frozenset({blocker}), "private task content")
+
+    monkeypatch.setattr(module, "prepare_installed_owner_update", refuse)
+    for action, expected in (("--preview-update", exit_code), ("--prepare-update", 2)):
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+        args = ["--instance", "owner", "--bridge-home", str(tmp_path), action]
+        assert module.main(args) == expected
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert "private task content" not in output.err

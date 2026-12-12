@@ -792,3 +792,35 @@ def test_owner_record_refuses_changed_candidate(tmp_path, monkeypatch):
     assert not list(home.glob(".owner-record-*"))
     owner.replace_private_record(home, name, previous=previous, document=document)
     assert owner._read(home, name) == document
+
+
+@pytest.mark.parametrize(
+    ("blocker", "exit_code"),
+    [
+        ("nonterminal-task", 6),
+        ("pending-interaction", 6),
+        ("unsettled-session", 7),
+        ("unbound-history", 7),
+    ],
+)
+def test_preview_worker_reports_only_fixed_task_state_refusals(
+    monkeypatch, capsys, tmp_path, blocker, exit_code
+):
+    import io
+    import sys
+
+    from serverfs_agent_bridge import windows_managed_attachment as module
+    from serverfs_agent_bridge.errors import ManagedTaskStateBlocked
+
+    def refuse(*args, **kwargs):
+        raise ManagedTaskStateBlocked(frozenset({blocker}), "private task content")
+
+    monkeypatch.setattr(module, "prepare_installed_owner_update", refuse)
+    root = tmp_path / "owner" / "services" / "bridge"
+    for action, expected in (("--preview-update", exit_code), ("--prepare-update", 2)):
+        monkeypatch.setattr(sys, "argv", ["worker", str(root), "owner", action])
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+        assert module.main() == expected
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert "private task content" not in output.err

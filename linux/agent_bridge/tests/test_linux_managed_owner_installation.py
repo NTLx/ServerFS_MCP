@@ -1028,3 +1028,38 @@ def test_observation_only_prepare_checks_durable_tasks_without_writer_leases(mon
     )
     with pytest.raises(ValueError, match="durable task state"):
         module.prepare_request("owner", "core-blue", {}, observation_only=True)
+
+
+@pytest.mark.parametrize(
+    ("blocker", "exit_code"),
+    [
+        ("nonterminal-task", 6),
+        ("pending-interaction", 6),
+        ("unsettled-session", 7),
+        ("unbound-history", 7),
+    ],
+)
+def test_preview_worker_reports_only_fixed_task_state_refusals(
+    monkeypatch, capsys, blocker, exit_code
+):
+    import io
+    import sys
+
+    from serverfs_agent_bridge import linux_managed_owner_update as module
+    from serverfs_agent_bridge.errors import ManagedTaskStateBlocked
+
+    def refuse(*args, **kwargs):
+        raise ManagedTaskStateBlocked(frozenset({blocker}), "private task content")
+
+    monkeypatch.setattr(module, "prepare_request", refuse)
+    for action, expected in (("preview", exit_code), ("prepare", 2)):
+        monkeypatch.setattr(
+            sys, "argv", ["worker", action, "--bridge-id", "owner", "--core-id", "core-blue"]
+        )
+        monkeypatch.setattr(
+            sys, "stdin", io.TextIOWrapper(io.BytesIO(b'{"request": {}, "slots": {}}'))
+        )
+        assert module.main() == expected
+        output = capsys.readouterr()
+        assert output.out == ""
+        assert "private task content" not in output.err
