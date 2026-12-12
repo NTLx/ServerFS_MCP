@@ -43,6 +43,7 @@ def test_owned_support_checks_all_aliases(
     core_gate = managed_activation.ActivationRecord("applied", "d" * 64, "b" * 32)
     changed_gate = managed_activation.ActivationRecord("applied", gate.revision, "c" * 32)
     calls = []
+
     class Client:
         def __init__(self, alias):
             self.alias = alias
