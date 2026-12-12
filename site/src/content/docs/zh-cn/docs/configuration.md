@@ -161,7 +161,7 @@ serverfs instance status --instance blue
 serverfs instance support-bundle --instance blue
 ```
 
-命令将 JSON 输出到 stdout（如需重定向到文件，请使用仅操作者可访问的本地目录）。报告包含 Core 状态和配置预览，但有意省略原始日志、文件内容、凭据及任务数据。可用时，原生观察字段提供有限的本地 Bridge 准入/进程状态、针对已核验生效 attachment 全部授权别名的有界签名本地 `bridge.ping` 结果，以及 Connector 进程状态。`bridge.availability` 区分 `ready`、`unavailable`、`not_verified`、`not_applicable` 和 `not_checked`；ping 成功仅证明本地 RPC 可用，不代表 Provider/Runtime 就绪、所有方法或授权均有效，也不代表公网入口健康。Connector 进程状态不能证明公网入口健康。分享前请检查 Workdir 别名和 Runtime 标识是否敏感。
+命令将 JSON 输出到 stdout（如需重定向到文件，请使用仅操作者可访问的本地目录）。报告省略原始日志、文件内容、凭据、任务 ID、提示词及结果。顶层 `agent_tasks` 仅包含通过签名只读 `task.list` 按 Agent 授权别名汇总的数量：活跃、排队、启动中、运行中、等待审批/提问及待处理交互。`known`、`truncated`、`not_verified`、`not_applicable` 区分完整、部分和不可用的观察结果；这些只是某一时刻的计数，不构成任务已静默或可安全重启的证明。原生观察字段还提供有限的本地 Bridge 准入/进程状态、针对已核验生效 attachment 全部授权别名的有界签名本地 `bridge.ping` 结果，以及 Connector 进程状态。`bridge.availability` 区分 `ready`、`unavailable`、`not_verified`、`not_applicable` 和 `not_checked`；ping 成功仅证明本地 RPC 可用，不代表 Provider/Runtime 就绪、所有方法或授权均有效，也不代表公网入口健康。Connector 进程状态不能证明公网入口健康。Writer Lease 活跃状态和 Recovery Guard 清单仍为 `not_checked`。分享前请检查 Workdir 别名和 Runtime 标识是否敏感。
 
 restart 成功意味着已应用捕获的策略并验证受影响组件的就绪状态。检查配置状态与实际生效状态；pending、invalid、failed 或 unknown 均不代表已应用。Linux 挂载源或标志变更时，可能使用已有镜像仅重建目标 Core 容器。原生平台的普通策略变更不重新安装运行时或注册服务。
 
