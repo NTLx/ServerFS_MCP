@@ -20,7 +20,13 @@ TITLES = {
 def _templates(path: Path) -> dict[str, dict]:
     text = path.read_text(encoding="utf-8")
     blocks = re.findall(r'\x60\x60\x60toml title="([^"]+)"\n(.*?)\n\x60\x60\x60', text, re.DOTALL)
-    return {title: tomllib.loads(body) for title, body in blocks if title in TITLES}
+    templates = {}
+    for title, body in blocks:
+        canonical = title.removesuffix(" 模板") + " template" if title.endswith(" 模板") else title
+        if canonical in TITLES:
+            assert canonical not in templates, f"Duplicate template: {canonical}"
+            templates[canonical] = tomllib.loads(body)
+    return templates
 
 
 def test_bilingual_starting_templates_are_valid_and_policy_equivalent() -> None:

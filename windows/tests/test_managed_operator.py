@@ -141,8 +141,6 @@ def test_support_bundle_result_does_not_claim_unobserved_bridge_or_connector_hea
 
     assert result["bridge"]["availability"] == "not_checked"
     assert result["connectors"]["availability"] == "not_checked"
-    assert result["bridge"]["availability"] == "ready"
-    assert result["bridge"]["availability"] == "ready"
     assert result["core"]["component_state"] == "unknown"
 
 
@@ -409,6 +407,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     assert "SECRET_TOKEN" not in json.dumps(result)
     assert "/private/secret" not in json.dumps(result)
     assert result["connectors"]["availability"] == "not_checked"
+    assert result["bridge"]["availability"] == "ready"
 
 
 def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsys):
@@ -434,7 +433,7 @@ def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsy
     assert "private native path" not in json.dumps(result)
 
 
-def test_support_bundle_rejects_unrecognized_bridge_rpc_status() -> None:
+def test_support_bundle_rejects_unrecognized_bridge_rpc_status(capsys) -> None:
     backend = Backend()
     backend.bridge_mode = "owned"
     backend.bridge_id = "bridge"
@@ -447,7 +446,7 @@ def test_support_bundle_rejects_unrecognized_bridge_rpc_status() -> None:
         "connectors": [],
     }
 
-    code, result = invoke(backend, "support-bundle")
+    code, result = invoke(backend, "support-bundle", capsys)
 
     assert code == 0
     assert result["bridge"]["availability"] == "not_checked"
