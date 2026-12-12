@@ -151,6 +151,7 @@ def observe_owned_guard_presence(resources, clients) -> dict:
     except Exception:  # noqa: BLE001 - independent guard evidence stays unknown
         return {"availability": "not_verified"}
 
+
 _MAX_OWNER_GUARD_ARTIFACTS = 512
 
 
@@ -188,8 +189,15 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases) -> dict:
                     raise ValueError("unsafe Owner guard metadata")
                 metadata.append(
                     (
-                        name, info.st_dev, info.st_ino, info.st_mode, info.st_uid,
-                        info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                        name,
+                        info.st_dev,
+                        info.st_ino,
+                        info.st_mode,
+                        info.st_uid,
+                        info.st_nlink,
+                        info.st_size,
+                        info.st_mtime_ns,
+                        info.st_ctime_ns,
                     )
                 )
             return entries, names, tuple(metadata)
@@ -216,6 +224,8 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases) -> dict:
         }
     except Exception:  # noqa: BLE001 - guard names, paths and payloads stay private
         return {"availability": "not_verified"}
+
+
 
 def configured_guard_aliases(owner: dict) -> tuple[str, ...]:
     """Extract the validated Agent/Repo Ops lease scope from a captured Owner config."""
@@ -269,4 +279,3 @@ def observe_owned_guard_inventory(resources, clients) -> dict:
         return result
     except Exception:  # noqa: BLE001 - independent Owner evidence remains unknown
         return {"availability": "not_verified"}
-

@@ -167,6 +167,7 @@ def observe_bound_guard_presence(binding, *, sid: str) -> dict:
     except Exception:  # noqa: BLE001 - independent guard evidence stays unknown
         return {"availability": "not_verified"}
 
+
 _MAX_OWNER_GUARD_ARTIFACTS = 512
 
 
@@ -215,8 +216,13 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases, *, sid: str) -> dict:
                 storage.check_private(path, directory=False, sid=sid)
                 metadata.append(
                     (
-                        name, info.identity, info.attributes, info.size, info.links,
-                        info.write.dwHighDateTime, info.write.dwLowDateTime,
+                        name,
+                        info.identity,
+                        info.attributes,
+                        info.size,
+                        info.links,
+                        info.write.dwHighDateTime,
+                        info.write.dwLowDateTime,
                     )
                 )
             return entries, names, tuple(metadata)
@@ -304,4 +310,3 @@ def observe_bound_guard_inventory(binding, *, sid: str) -> dict:
         return result
     except Exception:  # noqa: BLE001 - independent Owner evidence remains unknown
         return {"availability": "not_verified"}
-
