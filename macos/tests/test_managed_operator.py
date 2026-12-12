@@ -447,6 +447,13 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     assert result["native_observations"] == {
         "runtime_readiness": {"availability": "not_checked", "runtimes": []},
         "guard_presence": {"availability": "not_checked", "checked": None, "present": None},
+        "owner_guard_inventory": {
+            "availability": "not_checked",
+            "configured_alias_count": None,
+            "recognized_guard_artifact_count": None,
+            "matched_guard_artifact_count": None,
+            "unmatched_guard_artifact_count": None,
+        },
         "source": "linux_managed",
         "bridge_process": "owner_alive",
         "bridge_admission": "applied",
@@ -812,3 +819,75 @@ def test_support_bundle_sanitizes_runtime_readiness():
         "runtimes": [{"name": "codex", "available": True}],
     }
     assert "private-version" not in json.dumps(result)
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            {
+                "availability": "known",
+                "configured_alias_count": 3,
+                "recognized_guard_artifact_count": 4,
+                "matched_guard_artifact_count": 2,
+                "unmatched_guard_artifact_count": 2,
+                "private_names": ["SECRET"],
+            },
+            {
+                "availability": "known",
+                "configured_alias_count": 3,
+                "recognized_guard_artifact_count": 4,
+                "matched_guard_artifact_count": 2,
+                "unmatched_guard_artifact_count": 2,
+            },
+        ),
+        (
+            {
+                "availability": "known",
+                "configured_alias_count": 1,
+                "recognized_guard_artifact_count": 2,
+                "matched_guard_artifact_count": 2,
+                "unmatched_guard_artifact_count": 0,
+            },
+            {
+                "availability": "not_verified",
+                "configured_alias_count": None,
+                "recognized_guard_artifact_count": None,
+                "matched_guard_artifact_count": None,
+                "unmatched_guard_artifact_count": None,
+            },
+        ),
+        (
+            {
+                "availability": "known",
+                "configured_alias_count": True,
+                "recognized_guard_artifact_count": 0,
+                "matched_guard_artifact_count": 0,
+                "unmatched_guard_artifact_count": 0,
+            },
+            {
+                "availability": "not_verified",
+                "configured_alias_count": None,
+                "recognized_guard_artifact_count": None,
+                "matched_guard_artifact_count": None,
+                "unmatched_guard_artifact_count": None,
+            },
+        ),
+        (
+            {"availability": "not_applicable", "configured_alias_count": 1},
+            {
+                "availability": "not_applicable",
+                "configured_alias_count": None,
+                "recognized_guard_artifact_count": None,
+                "matched_guard_artifact_count": None,
+                "unmatched_guard_artifact_count": None,
+            },
+        ),
+    ],
+)
+def test_support_bundle_owner_guard_inventory_is_bounded_and_redacted(raw, expected):
+    from serverfs_mcp.managed_operator import _safe_owner_guard_inventory
+
+    result = _safe_owner_guard_inventory(raw)
+    assert result == expected
+    assert "SECRET" not in json.dumps(result)
+

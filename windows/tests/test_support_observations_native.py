@@ -283,3 +283,59 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
     assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {
         "availability": "not_verified"
     }
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
+def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(tmp_path):
+    import json
+
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+
+    sid = current_user_sid()
+    root = tmp_path.resolve() / "owner"
+    locks = root / "locks"
+    active = locks / "active"
+    for directory in (root, locks, active):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    owner = {
+        "bridge_id": "owner",
+        "managed_generation": "a" * 32,
+        "lease_key": "alias",
+        "lock_dir": str(locks),
+        "workdirs": [
+            {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+            {"alias": "repo", "agent_mode": "disabled", "repo_ops_enabled": True},
+        ],
+    }
+    config = root / "bridge.json"
+    config.write_text(json.dumps(owner))
+    protect_new_file(config, sid)
+    configured = active / guard_artifact_name(alias_lease_id("docs"))
+    stale = active / guard_artifact_name(alias_lease_id("retired"))
+    legacy = active / "01"
+    for path in (configured, stale, legacy):
+        path.write_text("PRIVATE-GUARD-PAYLOAD")
+        protect_new_file(path, sid)
+    ordinary = active / "ordinary-note.txt"
+    ordinary.write_text("not a guard")
+    protect_new_file(ordinary, sid)
+    binding = SimpleNamespace(
+        bridge_id="owner",
+        managed_generation="a" * 32,
+        lock_dir=locks,
+    )
+
+    result = agent_leases.observe_bound_guard_inventory(binding, sid=sid)
+
+    assert result == {
+        "availability": "known",
+        "configured_alias_count": 2,
+        "recognized_guard_artifact_count": 3,
+        "matched_guard_artifact_count": 1,
+        "unmatched_guard_artifact_count": 2,
+    }
+    assert "PRIVATE-GUARD-PAYLOAD" not in str(result)
+

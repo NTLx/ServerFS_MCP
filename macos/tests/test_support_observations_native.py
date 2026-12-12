@@ -242,3 +242,48 @@ def test_guard_presence_rejects_unsafe_metadata_without_leases(tmp_path, monkeyp
     guard.unlink()
     active.chmod(0o755)
     assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
+
+def test_owner_guard_inventory_counts_recognized_artifacts_without_reading_payload(tmp_path, monkeypatch):
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    configured = active / guard_artifact_name(alias_lease_id("docs"))
+    stale = active / guard_artifact_name(alias_lease_id("retired"))
+    legacy = active / "01"
+    for path in (configured, stale, legacy):
+        path.write_text("PRIVATE-GUARD-PAYLOAD")
+        path.chmod(0o600)
+    (active / "ordinary-note.txt").write_text("not a guard")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("diagnostics must not acquire a writer lease")
+
+    monkeypatch.setattr(agent_leases.fcntl, "flock", forbidden)
+    result = agent_leases.observe_owner_guard_inventory(locks, ["docs", "repo"])
+
+    assert result == {
+        "availability": "known",
+        "configured_alias_count": 2,
+        "recognized_guard_artifact_count": 3,
+        "matched_guard_artifact_count": 1,
+        "unmatched_guard_artifact_count": 2,
+    }
+    assert "PRIVATE-GUARD-PAYLOAD" not in str(result)
+
+
+def test_owner_guard_inventory_fails_closed_on_unsafe_recognized_artifact(tmp_path):
+    from serverfs_mcp.agent_leases import observe_owner_guard_inventory
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    guard.symlink_to(tmp_path / "missing")
+    assert observe_owner_guard_inventory(locks, ["docs"]) == {"availability": "not_verified"}
+
