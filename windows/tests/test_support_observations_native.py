@@ -186,6 +186,7 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
     from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
     from serverfs_mcp.managed_policy_input import _capture_private_file, _NativeHandles
     from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_v25 import storage
     from serverfs_mcp.windows_private_artifacts import protect_new_file
 
     sid = current_user_sid()
@@ -219,8 +220,9 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
         pytest.fail("diagnostics must not acquire a writer lease")
 
     monkeypatch.setattr(windows_lease, "hold", forbidden)
-    # Isolate native metadata and private policy evidence before the public
-    # fail-closed projection, so a regression has an actionable test failure.
+    # Isolate the ACL and metadata layers before the public fail-closed projection.
+    storage.check_private(root, directory=True, sid=sid)
+    storage.check_private(config, directory=False, sid=sid)
     assert json.loads(_capture_private_file(root, "bridge.json", sid=sid).raw) == owner
     metadata = _NativeHandles().observe_file_metadata(guard)
     assert metadata is not None and metadata.links == 1
