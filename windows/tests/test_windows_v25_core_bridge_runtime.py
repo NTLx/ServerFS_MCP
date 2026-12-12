@@ -17,25 +17,9 @@ from test_windows_v25_core_bridge_binding import _fixtures
 
 
 def _require_private_owner_fixture(state, sid):
-    """Classify the hosted administrator's known refusal, not a native pass."""
-    import os
-
-    from serverfs_mcp.windows_cloudflare_security import (
-        _read_windows_file_sddl,
-        _sddl_sections,
-    )
+    """Require the same TokenUser/TokenOwner-aware ACL contract on hosted Windows."""
     from serverfs_mcp.windows_v25 import storage
 
-    if (
-        os.environ.get("GITHUB_ACTIONS") == "true"
-        and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-        and sid.endswith("-500")
-    ):
-        owner = _sddl_sections(_read_windows_file_sddl(state).strip()).get("O")
-        if owner in {"BA", "S-1-5-32-544"} and owner != sid:
-            with pytest.raises(storage.StorageError, match="owner/DACL is unverified"):
-                storage.check_private(state, directory=True, sid=sid)
-            pytest.skip("hosted administrator private-owner refusal; ordinary user required")
     storage.check_private(state, directory=True, sid=sid)
 
 
