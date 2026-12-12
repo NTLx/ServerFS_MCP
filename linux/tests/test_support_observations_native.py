@@ -78,9 +78,7 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
     candidate = SimpleNamespace(
         workdirs=(
-            (SimpleNamespace(alias="docs", agent_mode="workspace-write"),)
-            if policy_matches
-            else ()
+            (SimpleNamespace(alias="docs", agent_mode="workspace-write"),) if policy_matches else ()
         ),
         settings=object(),
     )

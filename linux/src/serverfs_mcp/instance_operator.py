@@ -1449,9 +1449,12 @@ class LinuxOperator:
                                         request = render_request_from_config(
                                             candidate.workdirs, candidate.settings
                                         )
-                                        task_scope_verified = self._owner_worker(
-                                            "verify", {"request": request, "transaction": None}
-                                        ) == receipt
+                                        task_scope_verified = (
+                                            self._owner_worker(
+                                                "verify", {"request": request, "transaction": None}
+                                            )
+                                            == receipt
+                                        )
                                     except Exception:  # noqa: BLE001 - keep RPC evidence independent
                                         task_scope_verified = False
                                 if task_scope_verified:
