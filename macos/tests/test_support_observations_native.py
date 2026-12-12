@@ -42,6 +42,7 @@ def test_owned_support_checks_all_aliases(
     artifact.write_text("private guard")
     artifact.chmod(0o600)
     resources = SimpleNamespace(
+        bridge_id="fixture",
         state_dir=tmp_path / "owner-state",
         socket_path=tmp_path / "bridge.sock",
         lock_dir=locks,
@@ -52,6 +53,7 @@ def test_owned_support_checks_all_aliases(
         "_read_private_json",
         lambda *args, **kwargs: {
             "lease_key": "alias",
+            "bridge_id": "fixture",
             "lock_dir": str(locks),
             "managed_generation": generation,
         },
@@ -131,18 +133,36 @@ def test_owned_support_checks_all_aliases(
     assert calls == expected_aliases
 
 
-@pytest.mark.parametrize("valid", [True, False])
-def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, valid):
+@pytest.mark.parametrize("scenario", ["ready", "blocked", "changed", "missing_client"])
+def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, scenario):
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
     identity = InstanceIdentity("fixture", "shared", "owner")
     document = {}
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    for alias in ("docs", "foreign"):
+        guard = active / guard_artifact_name(alias_lease_id(alias))
+        guard.write_text("private guard")
+        guard.chmod(0o600)
     captured = SimpleNamespace(
-        owner_directory=tmp_path / "state",
+        owner_directory=locks.parent / "state",
         manifest=document,
-        owner_gate=SimpleNamespace(phase="applied" if valid else "authorized"),
-        candidate=SimpleNamespace(workdirs=()),
+        owner_gate=SimpleNamespace(phase="authorized" if scenario == "blocked" else "applied"),
+        candidate=SimpleNamespace(
+            workdirs=(SimpleNamespace(alias="docs", agent_mode="workspace-write"),)
+        ),
         binding=SimpleNamespace(grants=(), grant=SimpleNamespace(workdir_alias="docs")),
     )
-    clients = {"docs": SimpleNamespace()}
+
+    class Client:
+        async def call(self, method, params):
+            assert method == "task.list" and params["workdir"] == "docs"
+            return {"tasks": [], "next_cursor": None}
+
+    clients = {} if scenario == "missing_client" else {"docs": Client()}
     calls = []
 
     def capture(value):
@@ -158,15 +178,19 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, val
     monkeypatch.setattr(
         darwin_managed_shared_core,
         "capture_managed_shared_core",
-        lambda *args, **kwargs: captured,
+        lambda *args, **kwargs: object() if scenario == "changed" else captured,
     )
     backend = SimpleNamespace(identity=identity, document=document, root=tmp_path)
     result = module.NativeOperator.support_observations(backend)
 
-    assert result["bridge_rpc"] == ("ready" if valid else "not_verified")
+    assert result["bridge_rpc"] == ("ready" if scenario == "ready" else "not_verified")
     assert result["connector_inventory"] == "not_supported"
-    if valid:
-        assert result["agent_tasks"]["availability"] == "not_applicable"
+    if scenario == "ready":
+        assert result["agent_tasks"]["availability"] == "known"
+        assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
+    else:
+        assert result["guard_presence"] == {"availability": "not_verified"}
+    assert "private guard" not in str(result)
     assert calls == ["capture"]
 
 

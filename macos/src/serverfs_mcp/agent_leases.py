@@ -136,6 +136,7 @@ def observe_owned_guard_presence(resources, clients) -> dict:
         generation = owner.get("managed_generation")
         if (
             owner.get("lease_key") != "alias"
+            or owner.get("bridge_id") != resources.bridge_id
             or owner.get("lock_dir") != str(resources.lock_dir)
             or not generation
             or any(client._managed_generation != generation for client in clients.values())

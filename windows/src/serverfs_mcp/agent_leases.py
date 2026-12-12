@@ -60,7 +60,6 @@ def observe_guard_presence(lock_dir: Path, aliases, *, sid: str) -> dict:
     """Sample NTFS guard metadata under pinned private directories, without locking files."""
     try:
         import re
-        import stat
         from contextlib import ExitStack
 
         from .managed_policy_input import _NativeHandles
@@ -85,19 +84,18 @@ def observe_guard_presence(lock_dir: Path, aliases, *, sid: str) -> dict:
         def sample():
             observed = []
             for name in names:
-                try:
-                    info = (directory / name).lstat()
-                except FileNotFoundError:
+                info = native.observe_file_metadata(directory / name)
+                if info is None:
                     observed.append(None)
                     continue
-                if (
-                    not stat.S_ISREG(info.st_mode)
-                    or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                    or info.st_nlink != 1
-                ):
-                    raise ValueError("unsafe guard metadata")
                 observed.append(
-                    (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                    (
+                        info.identity,
+                        info.attributes,
+                        info.size,
+                        info.write.dwHighDateTime,
+                        info.write.dwLowDateTime,
+                    )
                 )
             return observed
 

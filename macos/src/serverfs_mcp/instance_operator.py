@@ -217,9 +217,12 @@ class NativeOperator:
                 captured, clients = capture_installed_shared_core_with_clients(self.identity)
                 if captured.manifest != self.document or captured.owner_gate.phase != "applied":
                     return "not_verified"
+                grants = captured.binding.grants or (captured.binding.grant,)
                 if not isinstance(clients, dict):
-                    grants = captured.binding.grants or (captured.binding.grant,)
                     clients = {grants[0].workdir_alias: clients}
+                attached = {grant.workdir_alias for grant in grants}
+                if set(clients) != attached:
+                    return "not_verified"
                 result["bridge_admission"] = captured.owner_gate.phase
                 aliases = [
                     workdir.alias
@@ -228,7 +231,7 @@ class NativeOperator:
                 ]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
                 result["guard_presence"] = observe_guard_presence(
-                    captured.owner_directory.parent / "locks", clients
+                    captured.owner_directory.parent / "locks", attached
                 )
                 if (
                     capture_managed_shared_core(self.identity, captured.manifest, self.root)

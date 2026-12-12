@@ -27,6 +27,7 @@ _READ_ATTRIBUTES = 0x80
 _GENERIC_READ = 0x80000000
 _SHARE_READ = 1
 _SHARE_WRITE = 2
+_SHARE_DELETE = 4
 _OPEN_EXISTING = 3
 _BACKUP_SEMANTICS = 0x02000000
 _OPEN_REPARSE_POINT = 0x00200000
@@ -104,6 +105,34 @@ class _NativeHandles:
         if not self.info(handle, ctypes.byref(info)):
             raise PolicyInputError("policy file identity unavailable")
         return info
+
+    def observe_file_metadata(self, path: Path) -> _FileInfo | None:
+        """Read attributes only, allowing concurrent writer/delete operations.
+
+        Unlike policy capture, this handle cannot read file contents or take a
+        writer lock, and does not prevent atomic replacement of a guard.
+        The caller must already have pinned the private parent directory.
+        """
+        handle = self.open(
+            str(path),
+            _READ_ATTRIBUTES,
+            _SHARE_READ | _SHARE_WRITE | _SHARE_DELETE,
+            None,
+            _OPEN_EXISTING,
+            _OPEN_REPARSE_POINT | _BACKUP_SEMANTICS,
+            None,
+        )
+        if handle is None or handle == _INVALID_HANDLE:
+            if ctypes.get_last_error() == 2:  # ERROR_FILE_NOT_FOUND
+                return None
+            raise PolicyInputError("guard metadata unavailable")
+        try:
+            info = self.details(handle)
+            if info.attributes & (_DIRECTORY | _REPARSE_POINT) or info.links != 1:
+                raise PolicyInputError("unsafe guard metadata")
+            return info
+        finally:
+            self.close(handle)
 
     def acquire(self, stack: ExitStack, path: Path, *, directory: bool) -> int:
         handle = self.open(

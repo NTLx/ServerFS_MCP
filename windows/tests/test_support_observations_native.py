@@ -89,8 +89,10 @@ def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tm
         ("managed-owned", "ready", "ready", ["owned", "ping", "owned"]),
         ("managed-owned", "ping_failed", "not_verified", ["owned", "ping"]),
         ("managed-owned", "changed_gate", "not_verified", ["owned", "ping"]),
+        ("managed-owned", "changed_attachment", "not_verified", ["owned", "ping", "owned"]),
         ("managed-owned", "missing_generation", "not_verified", ["owned"]),
         ("managed-shared", "ready", "ready", ["shared", "shared"]),
+        ("managed-shared", "changed_attachment", "not_verified", ["shared", "shared"]),
         ("managed-shared", "blocked", "not_verified", ["shared"]),
     ],
 )
@@ -114,11 +116,22 @@ def test_support_requires_signed_applied_attachment(
     )
     calls = []
 
+    from serverfs_mcp import agent_leases
+
+    def guards(actual_binding, *, sid):
+        assert actual_binding is binding and sid == manifest.sid
+        return {"availability": "known", "checked": 1, "present": 1}
+
+    monkeypatch.setattr(agent_leases, "observe_bound_guard_presence", guards)
+
     def capture(kind):
         def read(value):
             assert value is manifest
             calls.append(kind)
-            return candidate, {}, binding, bridge, gate
+            observed_bridge = (
+                object() if scenario == "changed_attachment" and calls.count(kind) == 2 else bridge
+            )
+            return candidate, {}, binding, observed_bridge, gate
 
         return read
 
@@ -156,6 +169,11 @@ def test_support_requires_signed_applied_attachment(
     assert result["bridge_rpc"] == expected
     assert result["bridge_process"] == "owner_alive"
     assert result["connector_inventory"] == "known"
+    assert result["guard_presence"] == (
+        {"availability": "known", "checked": 1, "present": 1}
+        if scenario == "ready"
+        else {"availability": "not_verified"}
+    )
     assert calls == expected_calls
 
 
@@ -166,6 +184,7 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
 
     from serverfs_mcp import agent_leases, windows_lease
     from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+    from serverfs_mcp.managed_policy_input import _NativeHandles, _capture_private_file
     from serverfs_mcp.native_endpoint import current_user_sid
     from serverfs_mcp.windows_private_artifacts import protect_new_file
 
@@ -200,6 +219,16 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
         pytest.fail("diagnostics must not acquire a writer lease")
 
     monkeypatch.setattr(windows_lease, "hold", forbidden)
+    # Isolate native metadata and private policy evidence before the public
+    # fail-closed projection, so a regression has an actionable test failure.
+    assert json.loads(_capture_private_file(root, "bridge.json", sid=sid).raw) == owner
+    metadata = _NativeHandles().observe_file_metadata(guard)
+    assert metadata is not None and metadata.links == 1
+    assert agent_leases.observe_guard_presence(locks, ["docs", "missing"], sid=sid) == {
+        "availability": "known",
+        "checked": 2,
+        "present": 1,
+    }
     assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {
         "availability": "known",
         "checked": 2,
