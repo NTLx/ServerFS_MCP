@@ -72,9 +72,6 @@ def test_owned_support_uses_installed_host_attachment(
     assert calls == expected_calls
 
 
-
-
-
 def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path):
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
