@@ -187,17 +187,25 @@ class NativeOperator:
                 pass
             try:
                 if mode == "managed-owned":
-                    candidate, _, binding, _, _ = capture_managed_owned(self.manifest)
-                    if binding.managed_generation is None:
+                    candidate, _, binding, _, gate = capture_managed_owned(self.manifest)
+                    if binding.managed_generation is None or gate.phase != "applied":
                         raise ValueError("signed Bridge generation is unavailable")
                     wiring = binding.build_wiring(log_level=candidate.settings.log_level)
                     from .windows_v25.runtime import _require_managed_core_peer_ready
 
                     _require_managed_core_peer_ready(self.manifest, binding, wiring)
+                    from .managed_activation import read_record
+
+                    directory = storage.home("bridge", binding.bridge_id) / "state"
+                    if read_record(directory, sid=self.manifest.sid) != gate:
+                        raise ValueError("Owner activation changed")
                 elif mode == "managed-shared":
-                    _, _, binding, _, _ = capture_managed_shared(self.manifest)
-                    if binding.managed_generation is None:
+                    _, _, binding, _, gate = capture_managed_shared(self.manifest)
+                    if binding.managed_generation is None or gate.phase != "applied":
                         raise ValueError("signed Bridge generation is unavailable")
+                else:
+                    raise ValueError("unknown managed mode")
+                result["bridge_admission"] = gate.phase
                 result["bridge_rpc"] = "ready"
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = (

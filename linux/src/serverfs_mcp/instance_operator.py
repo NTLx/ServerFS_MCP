@@ -1367,53 +1367,53 @@ class LinuxOperator:
             return None
 
     def support_observations(self):
-        from .linux_v0250_core_binding import (
-            LinuxCoreBridgeUnavailable,
-            load_linux_core_client,
-            verify_linux_core_client,
-        )
-
         result = {
             "source": "linux_managed",
             "bridge_process": "disabled" if self.bridge_root is None else "not_checked",
             "bridge_admission": "not_checked",
-            "bridge_rpc": "not_applicable",
+            "bridge_rpc": "not_applicable" if self.bridge_root is None else "not_verified",
             "connector_inventory": "not_verified",
             "connectors": [],
         }
         if self.bridge_root is not None:
+            directory = self.bridge_root / "bridge/state"
             try:
-                candidate = self._capture()
-                enabled = [
-                    workdir
-                    for workdir in candidate.workdirs
-                    if workdir.agent_mode != "disabled" or workdir.policy.repo_ops_enabled
-                ]
-                if enabled:
-                    socket_path = self.bridge_root / "bridge/run/bridge.sock"
-                    binding_file = (
-                        self.bridge_root
-                        / "core-bindings"
-                        / self.identity.instance_id
-                        / "core-bridge-binding.json"
-                    )
-                    client, _ = load_linux_core_client(
-                        str(binding_file),
-                        instance_id=self.identity.instance_id,
-                        bridge_id=self.bridge_id,
-                        socket_path=str(socket_path),
-                        workdirs=list(candidate.workdirs),
-                    )
-                    asyncio.run(verify_linux_core_client(client, socket_path, timeout_seconds=3.0))
-                    result["bridge_rpc"] = "ready"
-            except LinuxCoreBridgeUnavailable:
-                result["bridge_rpc"] = "unavailable"
-            except Exception:  # noqa: BLE001 - retain bounded, redacted evidence
-                result["bridge_rpc"] = "not_verified"
-            try:
-                result["bridge_admission"] = read_record(self.bridge_root / "bridge/state").phase
+                gate = read_record(directory)
+                result["bridge_admission"] = gate.phase
             except (ActivationError, OSError):
                 result["bridge_admission"] = "not_verified"
+            else:
+                # The installed binding contains container paths. Reuse the host
+                # operator's verified attachment receipt and signed IPC path.
+                try:
+                    if gate.phase == "applied":
+                        if self.bridge_mode == "shared":
+                            candidate = self._capture()
+                            receipt = self._attachment(candidate, observation_only=True)
+                            if self._capture() != candidate:
+                                raise ValueError("Shared candidate changed")
+                            ready = bool(receipt["slots"])
+                        else:
+                            payload = {"request": None, "transaction": None}
+                            receipt = self._owner_worker("verify", payload)
+                            ready = bool(receipt["slots"]) and self._signed_owner_ready(
+                                receipt["generation"], receipt["slots"]
+                            )
+                            if self._owner_worker("verify", payload) != receipt:
+                                raise ValueError("Owner attachment changed")
+                        if (
+                            read_record(directory) != gate
+                            or owner_generation_revision(receipt["generation"]) != gate.revision
+                        ):
+                            raise ValueError("Owner activation changed")
+                        if receipt["slots"]:
+                            result["bridge_process"] = "owner_alive"
+                            if ready:
+                                result["bridge_rpc"] = "ready"
+                        else:
+                            result["bridge_rpc"] = "not_applicable"
+                except Exception:  # noqa: BLE001 - never expose private attachment evidence
+                    result["bridge_rpc"] = "not_verified"
         try:
             self._network_check()
             records = self._connector_identity()

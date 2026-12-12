@@ -192,70 +192,61 @@ class NativeOperator:
 
         def probe_bridge_rpc():
             if self.identity.bridge_mode == "shared":
-                from .core_bridge_client_v2 import CoreBridgeClientV2
-                from .darwin_managed_shared_core import capture_managed_shared_core
-                from .darwin_shared_bridge_readiness import probe_shared_v2_bridge
-                from .managed_activation import read_shared_commit, read_shared_probe_token
+                from .darwin_managed_shared_core import capture_installed_shared_core
 
-                captured = capture_managed_shared_core(self.identity, self.document, self.root)
-                binding = captured.binding
-                grant = binding.grant
-                probe_token = None
-                marker_path = captured.owner_directory / "shared-commit.json"
-                try:
-                    marker_path.lstat()
-                except FileNotFoundError:
-                    pass
-                else:
-                    marker = read_shared_commit(captured.owner_directory)
-                    if marker.phase == "pending":
-                        _, probe_token = read_shared_probe_token(captured.owner_directory)
-                client = CoreBridgeClientV2(
-                    binding.socket_path,
-                    bridge_id=grant.bridge_id,
-                    core_id=grant.core_id,
-                    key_id=grant.key_id,
-                    secret=grant.secret,
-                    workdir_alias=grant.workdir_alias,
-                    policy_revision=grant.policy_revision,
-                    managed_generation=binding.managed_generation,
-                    timeout_seconds=3,
-                )
-                ready = asyncio.run(
-                    probe_shared_v2_bridge(
-                        client,
-                        binding.socket_path,
-                        timeout_seconds=3,
-                        require_private_parent=True,
-                        probe_token=probe_token,
-                    )
-                )
-                return "ready" if ready else "not_verified"
+                captured = capture_installed_shared_core(self.identity)
+                if captured.manifest != self.document or captured.owner_gate.phase != "applied":
+                    return "not_verified"
+                result["bridge_admission"] = captured.owner_gate.phase
+                return "ready"
             if self.identity.bridge_mode == "owned":
+                from .darwin_instance_bridge_identity import named_owned_bridge_resources
                 from .darwin_owned_v2_bootstrap import (
                     load_owned_v2_clients,
                     owned_protocol_marker,
                 )
                 from .darwin_shared_bridge_readiness import probe_shared_v2_bridge
+                from .managed_activation import owner_generation_revision, read_record
 
-                protocol, _ = owned_protocol_marker(self.identity)
-                if protocol != "v2":
+                resources = named_owned_bridge_resources(self.identity)
+                gate = read_record(resources.state_dir)
+                result["bridge_admission"] = gate.phase
+                protocol, manifest = owned_protocol_marker(self.identity)
+                if protocol != "v2" or manifest != self.document or gate.phase != "applied":
+                    return "not_verified"
+                core_gate = read_record(self.root)
+                if core_gate.phase != "applied":
                     return "not_verified"
                 clients = load_owned_v2_clients(
                     self.identity, self.config_path(), timeout_seconds=3
                 )
-                if not clients:
+                if not clients or any(
+                    client._managed_generation is None
+                    or owner_generation_revision(client._managed_generation) != gate.revision
+                    for client in clients.values()
+                ):
                     return "not_verified"
-                client = clients[sorted(clients)[0]]
-                ready = asyncio.run(
-                    probe_shared_v2_bridge(
-                        client,
-                        client._socket_path,
-                        timeout_seconds=3,
-                        require_private_parent=True,
-                    )
-                )
-                return "ready" if ready else "not_verified"
+
+                async def probe_all():
+                    async with asyncio.timeout(10):
+                        for client in clients.values():
+                            if not await probe_shared_v2_bridge(
+                                client,
+                                resources.socket_path,
+                                timeout_seconds=3,
+                                require_private_parent=True,
+                            ):
+                                return False
+                    return True
+
+                if (
+                    not asyncio.run(probe_all())
+                    or read_record(resources.state_dir) != gate
+                    or read_record(self.root) != core_gate
+                    or owned_protocol_marker(self.identity) != (protocol, manifest)
+                ):
+                    return "not_verified"
+                return "ready"
             return "not_applicable"
 
         if self.identity.bridge_mode == "shared":
