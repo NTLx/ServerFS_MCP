@@ -147,6 +147,11 @@ jobs:
           tests/test_tunnel_bootstrap.py
           tests/test_paths.py
           tests/test_config.py
+          tests/test_mcp_protocol_compat.py
+          tests/test_mcp_http_wire_compat.py
+          tests/test_managed_operator.py
+          tests/test_documented_config_templates.py
+          tests/test_support_observations_native.py
           tests/test_workdirs.py -q
 
       - name: Windows v25 named-instance contracts

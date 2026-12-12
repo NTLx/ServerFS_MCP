@@ -10,9 +10,9 @@ from serverfs_mcp import (
     darwin_managed_shared_core,
     darwin_owned_v2_bootstrap,
     darwin_shared_bridge_readiness,
-    instance_operator as module,
     managed_activation,
 )
+from serverfs_mcp import instance_operator as module
 from serverfs_mcp.instance_identity import InstanceIdentity
 
 
@@ -44,8 +44,7 @@ def test_owned_support_checks_all_aliases(
     changed_gate = managed_activation.ActivationRecord("applied", gate.revision, "c" * 32)
     calls = []
     clients = {
-        name: SimpleNamespace(alias=name, _managed_generation=generation)
-        for name in ("one", "two")
+        name: SimpleNamespace(alias=name, _managed_generation=generation) for name in ("one", "two")
     }
 
     def read_record(directory):
