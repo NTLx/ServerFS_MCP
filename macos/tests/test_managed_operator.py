@@ -820,6 +820,7 @@ def test_support_bundle_sanitizes_runtime_readiness():
     }
     assert "private-version" not in json.dumps(result)
 
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

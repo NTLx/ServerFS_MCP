@@ -226,7 +226,6 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases) -> dict:
         return {"availability": "not_verified"}
 
 
-
 def configured_guard_aliases(owner: dict) -> tuple[str, ...]:
     """Extract the validated Agent/Repo Ops lease scope from a captured Owner config."""
     from .lease_identity import alias_lease_id

@@ -284,9 +284,8 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
         "availability": "not_verified"
     }
 
+
 @pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
-
-
 def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(tmp_path):
     import json
 
