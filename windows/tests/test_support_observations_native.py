@@ -265,6 +265,13 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
     unsafe.unlink()
     target.unlink()
 
+    unsafe.write_bytes(b"x" * (1024 * 1024 + 1))
+    protect_new_file(unsafe, sid)
+    assert agent_leases.observe_guard_presence(locks, ["unsafe"], sid=sid) == {
+        "availability": "not_verified"
+    }
+    unsafe.unlink()
+
     alias = active / guard_artifact_name(alias_lease_id("missing"))
     os.link(guard, alias)
     assert agent_leases.observe_bound_guard_presence(binding, sid=sid) == {

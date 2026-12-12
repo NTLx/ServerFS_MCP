@@ -236,5 +236,9 @@ def test_guard_presence_rejects_unsafe_metadata_without_leases(tmp_path, monkeyp
     guard.symlink_to(tmp_path / "missing")
     assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
     guard.unlink()
+    guard.write_bytes(b"x" * (1024 * 1024 + 1))
+    guard.chmod(0o600)
+    assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
+    guard.unlink()
     active.chmod(0o755)
     assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}

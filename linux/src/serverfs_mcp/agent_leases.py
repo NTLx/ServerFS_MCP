@@ -111,6 +111,7 @@ def observe_guard_presence(lock_dir: Path, aliases) -> dict:
                     not stat.S_ISREG(info.st_mode)
                     or info.st_uid != os.getuid()
                     or info.st_nlink != 1
+                    or info.st_size > 1024 * 1024
                     or stat.S_IMODE(info.st_mode) not in (0o600, 0o640)
                 ):
                     raise ValueError("unsafe guard metadata")

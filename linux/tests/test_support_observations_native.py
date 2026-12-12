@@ -237,5 +237,9 @@ def test_guard_presence_rejects_redirected_artifacts(tmp_path):
     guard.symlink_to(tmp_path / "missing")
     assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
     guard.unlink()
+    guard.write_bytes(b"x" * (1024 * 1024 + 1))
+    guard.chmod(0o600)
+    assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
+    guard.unlink()
     active.rmdir()
     assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
