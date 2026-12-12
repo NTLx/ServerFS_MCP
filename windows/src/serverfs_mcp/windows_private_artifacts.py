@@ -20,11 +20,11 @@ class PrivateArtifactError(Exception):
 
 
 def protect_new_file(path: Path, sid: str) -> None:
-    """Set D:P current-user DACL on one newly created file.
+    """Set current-user ownership and a protected D:P DACL on one new artifact.
 
-    SetNamedSecurityInfoW opens the file for WRITE_DAC under the current
-    owner's user token. The private parent directory must be checked by the
-    caller before file creation and the result revalidated before publication.
+    SetNamedSecurityInfoW opens the file for WRITE_OWNER/WRITE_DAC under the
+    current token. The private parent directory must be checked by the caller
+    before file creation and the result revalidated before publication.
     """
     if sys.platform != "win32" or os.name != "nt":
         raise PrivateArtifactError("protected artifact staging requires Windows")
@@ -42,6 +42,9 @@ def protect_new_file(path: Path, sid: str) -> None:
             ctypes.POINTER(wintypes.DWORD),
         ]
         convert.restype = wintypes.BOOL
+        convert_sid = advapi.ConvertStringSidToSidW
+        convert_sid.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+        convert_sid.restype = wintypes.BOOL
         get_dacl = advapi.GetSecurityDescriptorDacl
         get_dacl.argtypes = [
             ctypes.c_void_p,
@@ -67,8 +70,12 @@ def protect_new_file(path: Path, sid: str) -> None:
         # No group/Everyone/AuthenticatedUsers ACE and no inherited ACE.
         sddl = f"D:P(A;;FA;;;{sid})(A;;FA;;;SY)(A;;FA;;;BA)"
         descriptor = ctypes.c_void_p()
+        owner_sid = ctypes.c_void_p()
         if not convert(sddl, 1, ctypes.byref(descriptor), None):
             raise PrivateArtifactError("private artifact DACL could not be generated")
+        if not convert_sid(sid, ctypes.byref(owner_sid)):
+            kernel.LocalFree(descriptor)
+            raise PrivateArtifactError("private artifact owner SID could not be generated")
         try:
             present = wintypes.BOOL()
             dacl = ctypes.c_void_p()
@@ -84,11 +91,14 @@ def protect_new_file(path: Path, sid: str) -> None:
                 or not dacl.value
             ):
                 raise PrivateArtifactError("private artifact DACL cannot be read")
-            # SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL.
-            result = set_security(str(path), 1, 0x80000004, None, None, dacl, None)
+            # SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, DACL_SECURITY_INFORMATION,
+            # and PROTECTED_DACL. Elevated tokens may otherwise assign Administrators
+            # as owner even though the protected DACL grants the current user access.
+            result = set_security(str(path), 1, 0x80000005, owner_sid, None, dacl, None)
             if result != 0:
-                raise PrivateArtifactError("private artifact DACL could not be installed")
+                raise PrivateArtifactError("private artifact owner/DACL could not be installed")
         finally:
+            kernel.LocalFree(owner_sid)
             kernel.LocalFree(descriptor)
     except PrivateArtifactError:
         raise

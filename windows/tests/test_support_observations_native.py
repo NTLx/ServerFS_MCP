@@ -207,8 +207,10 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
     protect_new_file(config, sid)
     guard = active / guard_artifact_name(alias_lease_id("docs"))
     guard.write_text("private payload")
+    protect_new_file(guard, sid)
     unrelated = active / guard_artifact_name(alias_lease_id("unrelated"))
     unrelated.write_text("other private payload")
+    protect_new_file(unrelated, sid)
     binding = SimpleNamespace(
         bridge_id="owner",
         managed_generation="a" * 32,
