@@ -408,7 +408,7 @@ def test_owner_guard_inventory_fails_closed_when_artifact_acl_is_unverifiable(
     original = storage.check_private
 
     def deny_guard_acl(path, *args, **kwargs):
-        if Path(path) == guard:
+        if str(path) == str(guard):
             raise PermissionError("injected ACL inspection failure")
         return original(path, *args, **kwargs)
 
