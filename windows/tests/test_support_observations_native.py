@@ -66,9 +66,7 @@ def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tm
     monkeypatch.setattr(module.storage, "load", lambda *args: bridge)
     monkeypatch.setattr(module.storage, "home", lambda *args: tmp_path)
     monkeypatch.setattr(module.storage, "component_inventory", lambda _: [])
-    monkeypatch.setattr(
-        runtime, "_require_managed_core_peer_ready", lambda *args: None
-    )
+    monkeypatch.setattr(runtime, "_require_managed_core_peer_ready", lambda *args: None)
     monkeypatch.setattr(managed_activation, "read_record", lambda *args, **kwargs: gate)
     backend = SimpleNamespace(
         manifest=manifest,

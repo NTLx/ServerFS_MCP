@@ -113,9 +113,7 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, valid):
         manifest=document,
         owner_gate=SimpleNamespace(phase="applied" if valid else "authorized"),
         candidate=SimpleNamespace(workdirs=()),
-        binding=SimpleNamespace(
-            grants=(), grant=SimpleNamespace(workdir_alias="docs")
-        ),
+        binding=SimpleNamespace(grants=(), grant=SimpleNamespace(workdir_alias="docs")),
     )
     clients = {"docs": SimpleNamespace()}
     calls = []
