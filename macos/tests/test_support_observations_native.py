@@ -1,0 +1,118 @@
+"""Verify native diagnostic decisions without changing SMAppService state."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from serverfs_mcp import (
+    darwin_instance_bridge_identity,
+    darwin_managed_readiness,
+    darwin_managed_shared_core,
+    darwin_owned_v2_bootstrap,
+    darwin_shared_bridge_readiness,
+    instance_operator as module,
+    managed_activation,
+)
+from serverfs_mcp.instance_identity import InstanceIdentity
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected", "expected_aliases"),
+    [
+        ("ready", "ready", ["one", "two"]),
+        ("second_denied", "not_verified", ["one", "two"]),
+        ("changed_gate", "not_verified", ["one", "two"]),
+        ("blocked", "not_verified", []),
+        ("legacy", "not_verified", []),
+    ],
+)
+def test_owned_support_checks_all_aliases(
+    monkeypatch, tmp_path, scenario, expected, expected_aliases
+):
+    identity = InstanceIdentity("fixture", "owned", "fixture")
+    document = {"core": {"port": 18781}, "services": {}}
+    generation = "a" * 32
+    resources = SimpleNamespace(
+        state_dir=tmp_path / "owner-state", socket_path=tmp_path / "bridge.sock"
+    )
+    gate = managed_activation.ActivationRecord(
+        "blocked" if scenario == "blocked" else "applied",
+        managed_activation.owner_generation_revision(generation),
+        "b" * 32,
+    )
+    core_gate = managed_activation.ActivationRecord("applied", "d" * 64, "b" * 32)
+    changed_gate = managed_activation.ActivationRecord("applied", gate.revision, "c" * 32)
+    calls = []
+    clients = {
+        name: SimpleNamespace(alias=name, _managed_generation=generation)
+        for name in ("one", "two")
+    }
+
+    def read_record(directory):
+        if directory == tmp_path:
+            return core_gate
+        assert directory == resources.state_dir
+        return changed_gate if scenario == "changed_gate" and calls else gate
+
+    async def ping(client, socket, **kwargs):
+        assert socket == resources.socket_path
+        assert kwargs == {"timeout_seconds": 3, "require_private_parent": True}
+        calls.append(client.alias)
+        return scenario != "second_denied" or client.alias != "two"
+
+    monkeypatch.setattr(
+        darwin_instance_bridge_identity, "named_owned_bridge_resources", lambda _: resources
+    )
+    monkeypatch.setattr(managed_activation, "read_record", read_record)
+    monkeypatch.setattr(
+        darwin_owned_v2_bootstrap,
+        "owned_protocol_marker",
+        lambda _: ("v1" if scenario == "legacy" else "v2", document),
+    )
+    monkeypatch.setattr(
+        darwin_owned_v2_bootstrap, "load_owned_v2_clients", lambda *args, **kwargs: clients
+    )
+    monkeypatch.setattr(darwin_shared_bridge_readiness, "probe_shared_v2_bridge", ping)
+    monkeypatch.setattr(module.runtime, "_manager", lambda *args: "enabled")
+    monkeypatch.setattr(module.runtime.darwin_service, "_launchd_job_pid", lambda _: 123)
+    monkeypatch.setattr(darwin_managed_readiness, "process_birth", lambda _: 1)
+    monkeypatch.setattr(module.runtime, "_load_connector_owner", lambda _: (tmp_path, document))
+    monkeypatch.setattr(module.runtime, "_verify_cloudflare_spec", lambda *args: None)
+    monkeypatch.setattr(module.runtime, "_verify_openai_spec", lambda *args: None)
+    backend = SimpleNamespace(
+        identity=identity,
+        root=tmp_path,
+        document=document,
+        config_path=lambda: tmp_path / "serverfs.toml",
+    )
+
+    result = module.NativeOperator.support_observations(backend)
+
+    assert result["bridge_rpc"] == expected
+    assert result["bridge_process"] == "owner_alive"
+    assert result["connector_inventory"] == "known"
+    assert calls == expected_aliases
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_shared_support_uses_existing_live_attachment(monkeypatch, valid):
+    identity = InstanceIdentity("fixture", "shared", "owner")
+    document = {}
+    captured = SimpleNamespace(
+        manifest=document,
+        owner_gate=SimpleNamespace(phase="applied" if valid else "authorized"),
+    )
+    calls = []
+
+    def capture(value):
+        assert value == identity
+        calls.append("capture")
+        return captured
+
+    monkeypatch.setattr(darwin_managed_shared_core, "capture_installed_shared_core", capture)
+    backend = SimpleNamespace(identity=identity, document=document)
+    result = module.NativeOperator.support_observations(backend)
+
+    assert result["bridge_rpc"] == ("ready" if valid else "not_verified")
+    assert result["connector_inventory"] == "not_supported"
+    assert calls == ["capture"]
