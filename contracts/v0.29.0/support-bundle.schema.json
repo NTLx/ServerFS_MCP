@@ -2,8 +2,43 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/support-bundle.schema.json",
   "title": "ServerFS Core support bundle v1",
-  "description": "Redacted, Core-scoped report. Signed Bridge RPC evidence is a bounded local ping only; agent task counts contain no task content. Connector process state does not establish public ingress readiness.",
+  "description": "Redacted, Core-scoped report. Signed Bridge RPC is a bounded local ping; runtime availability is a local adapter probe; agent task counts contain no task content. Connector process state does not establish public ingress readiness.",
   "$defs": {
+    "runtime_readiness_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["availability", "runtimes"],
+      "properties": {
+        "availability": {
+          "enum": ["not_checked", "not_verified", "not_applicable", "known"]
+        },
+        "runtimes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "available"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+              },
+              "available": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {"availability": {"const": "known"}},
+        "required": ["availability"]
+      },
+      "else": {
+        "properties": {"runtimes": {"maxItems": 0}}
+      }
+    },
     "agent_task_summary": {
       "type": "object",
       "additionalProperties": false,
@@ -260,6 +295,7 @@
         "connector_inventory",
         "connectors",
         "agent_tasks",
+        "runtime_readiness",
         "guard_presence"
       ],
       "properties": {
@@ -304,6 +340,9 @@
         },
         "agent_tasks": {
           "$ref": "#/$defs/agent_task_summary"
+        },
+        "runtime_readiness": {
+          "$ref": "#/$defs/runtime_readiness_summary"
         },
         "guard_presence": {
           "description": "Attachment-scoped guard artifact metadata only, not a lease or recovery proof.",

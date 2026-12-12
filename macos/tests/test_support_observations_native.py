@@ -74,6 +74,9 @@ def test_owned_support_checks_all_aliases(
             self.agent_enabled = True
 
         async def call(self, method, params):
+            if method == "runtime.list":
+                assert params == {}
+                return {"runtimes": [{"name": "codex", "available": True}]}
             assert method == "task.list"
             assert params["workdir"] == self.alias
             return {"tasks": [], "next_cursor": None}
@@ -126,8 +129,16 @@ def test_owned_support_checks_all_aliases(
     if scenario == "ready":
         assert result["agent_tasks"]["availability"] == "known"
         assert result["agent_tasks"]["active"] == 0
+        assert result["runtime_readiness"] == {
+            "availability": "known",
+            "runtimes": [{"name": "codex", "available": True}],
+        }
         assert result["guard_presence"] == {"availability": "known", "checked": 2, "present": 1}
     else:
+        assert result["runtime_readiness"] == {
+            "availability": "not_verified",
+            "runtimes": [],
+        }
         assert result["guard_presence"] == {"availability": "not_verified"}
     assert "private guard" not in str(result)
     assert calls == expected_aliases
@@ -159,6 +170,9 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, sce
 
     class Client:
         async def call(self, method, params):
+            if method == "runtime.list":
+                assert params == {}
+                return {"runtimes": [{"name": "codex", "available": True}]}
             assert method == "task.list" and params["workdir"] == "docs"
             return {"tasks": [], "next_cursor": None}
 
@@ -187,6 +201,10 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, sce
     assert result["connector_inventory"] == "not_supported"
     if scenario == "ready":
         assert result["agent_tasks"]["availability"] == "known"
+        assert result["runtime_readiness"] == {
+            "availability": "known",
+            "runtimes": [{"name": "codex", "available": True}],
+        }
         assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
     else:
         assert result["guard_presence"] == {"availability": "not_verified"}

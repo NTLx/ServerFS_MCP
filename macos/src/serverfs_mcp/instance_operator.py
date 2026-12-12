@@ -182,7 +182,7 @@ class NativeOperator:
 
         from . import darwin_managed_readiness as readiness
         from .agent_leases import observe_guard_presence, observe_owned_guard_presence
-        from .managed_operator import observe_active_tasks
+        from .managed_operator import observe_active_tasks, observe_runtime_readiness
 
         result = {
             "source": "macos_service_manager",
@@ -199,6 +199,12 @@ class NativeOperator:
                 "availability": "not_applicable"
                 if self.identity.bridge_mode == "disabled"
                 else "not_verified"
+            },
+            "runtime_readiness": {
+                "availability": "not_applicable"
+                if self.identity.bridge_mode == "disabled"
+                else "not_verified",
+                "runtimes": [],
             },
             "guard_presence": {
                 "availability": "not_applicable"
@@ -230,6 +236,7 @@ class NativeOperator:
                     if workdir.agent_mode != "disabled"
                 ]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_guard_presence(
                     captured.owner_directory.parent / "locks", attached
                 )
@@ -283,6 +290,7 @@ class NativeOperator:
                     return "not_verified"
                 aliases = [alias for alias, client in clients.items() if client.agent_enabled]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_owned_guard_presence(resources, clients)
                 if (
                     read_record(resources.state_dir) != gate
@@ -299,6 +307,10 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["runtime_readiness"] = {
+                    "availability": "not_verified",
+                    "runtimes": [],
+                }
                 result["guard_presence"] = {"availability": "not_verified"}
             result["connector_inventory"] = "not_supported"
             return result

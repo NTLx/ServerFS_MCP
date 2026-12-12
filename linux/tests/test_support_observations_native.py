@@ -99,6 +99,9 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     class Client:
         async def call(self, method, params):
             assert policy_matches, "unverified edited policy must not select task scope"
+            if method == "runtime.list":
+                assert params == {}
+                return {"runtimes": [{"name": "codex", "available": True}]}
             assert method == "task.list"
             assert params == {"workdir": "docs", "status": "active", "limit": 100}
             return {
@@ -138,7 +141,15 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     assert "private guard payload" not in str(result)
     if not policy_matches:
         assert result["agent_tasks"] == {"availability": "not_verified"}
+        assert result["runtime_readiness"] == {
+            "availability": "not_verified",
+            "runtimes": [],
+        }
         return
+    assert result["runtime_readiness"] == {
+        "availability": "known",
+        "runtimes": [{"name": "codex", "available": True}],
+    }
     assert result["agent_tasks"] == {
         "availability": "known",
         "active": 1,

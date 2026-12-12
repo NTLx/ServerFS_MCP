@@ -684,3 +684,130 @@ def test_preview_task_state_refusal_is_distinct_from_authorization_and_quiescenc
         assert result["restart_required"] is None
     assert preview_task_state_refusal(2, "") is None
     assert preview_task_state_refusal(6, "untrusted") is None
+
+def test_runtime_readiness_reports_only_allowlisted_local_status():
+    from serverfs_mcp.managed_operator import observe_runtime_readiness
+
+    calls = []
+
+    class Client:
+        def __init__(self, alias, entries):
+            self.alias = alias
+            self.entries = entries
+
+        async def call(self, method, params):
+            assert method == "runtime.list"
+            assert params == {}
+            calls.append(self.alias)
+            return {
+                "runtimes": self.entries,
+                "signed_v2_capabilities": {"codex": {"private": "secret"}},
+            }
+
+    result = observe_runtime_readiness(
+        {
+            "docs": Client(
+                "docs",
+                [
+                    {"name": "codex", "available": True, "version": "private-version"},
+                    {"name": "claude", "available": False},
+                ],
+            ),
+            "repo": Client("repo", [{"name": "codex", "available": True}]),
+        },
+        ["docs", "repo"],
+    )
+
+    assert result == {
+        "availability": "known",
+        "runtimes": [
+            {"name": "claude", "available": False},
+            {"name": "codex", "available": True},
+        ],
+    }
+    assert set(calls) == {"docs", "repo"}
+    assert "private-version" not in json.dumps(result)
+    assert "secret" not in json.dumps(result)
+
+
+def test_runtime_readiness_windows_scope_is_explicit_per_workdir():
+    from serverfs_mcp.managed_operator import observe_runtime_readiness
+
+    calls = []
+
+    class Client:
+        async def call(self, method, params):
+            assert method == "runtime.list"
+            calls.append(params["workdir"])
+            return {"runtimes": [{"name": "codex", "available": True}]}
+
+    client = Client()
+    result = observe_runtime_readiness(
+        {"docs": client, "repo": client},
+        ["docs", "repo"],
+        explicit_workdir=True,
+    )
+
+    assert result == {
+        "availability": "known",
+        "runtimes": [{"name": "codex", "available": True}],
+    }
+    assert set(calls) == {"docs", "repo"}
+
+
+def test_runtime_readiness_fails_closed_on_partial_or_conflicting_probes():
+    from serverfs_mcp.managed_operator import observe_runtime_readiness
+
+    class GoodClient:
+        async def call(self, method, params):
+            return {"runtimes": [{"name": "codex", "available": True}]}
+
+    class FailedClient:
+        async def call(self, method, params):
+            raise RuntimeError("private provider path")
+
+    assert observe_runtime_readiness({}, []) == {
+        "availability": "not_applicable",
+        "runtimes": [],
+    }
+    partial = observe_runtime_readiness(
+        {"docs": GoodClient(), "repo": FailedClient()}, ["docs", "repo"]
+    )
+    assert partial == {"availability": "not_verified", "runtimes": []}
+    class ConflictingClient:
+        async def call(self, method, params):
+            return {"runtimes": [{"name": "codex", "available": False}]}
+
+    conflict = observe_runtime_readiness(
+        {"docs": GoodClient(), "repo": ConflictingClient()}, ["docs", "repo"]
+    )
+    assert conflict == {"availability": "not_verified", "runtimes": []}
+
+
+def test_support_bundle_sanitizes_runtime_readiness():
+    preview = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    result = support_bundle_result(
+        "fixture",
+        preview,
+        bridge_mode="owned",
+        platform_name="linux",
+        native_observations={
+            "source": "linux_managed",
+            "runtime_readiness": {
+                "availability": "known",
+                "runtimes": [
+                    {"name": "codex", "available": True, "version": "private-version"}
+                ],
+            },
+        },
+    )
+
+    assert result["native_observations"]["runtime_readiness"] == {
+        "availability": "known",
+        "runtimes": [{"name": "codex", "available": True}],
+    }
+    assert "private-version" not in json.dumps(result)

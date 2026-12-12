@@ -1389,7 +1389,7 @@ class LinuxOperator:
 
     def support_observations(self):
         from .agent_leases import observe_guard_presence
-        from .managed_operator import observe_active_tasks
+        from .managed_operator import observe_active_tasks, observe_runtime_readiness
 
         result = {
             "source": "linux_managed",
@@ -1400,6 +1400,10 @@ class LinuxOperator:
             "connectors": [],
             "agent_tasks": {
                 "availability": "not_applicable" if self.bridge_root is None else "not_verified"
+            },
+            "runtime_readiness": {
+                "availability": "not_applicable" if self.bridge_root is None else "not_verified",
+                "runtimes": [],
             },
             "guard_presence": {
                 "availability": "not_applicable" if self.bridge_root is None else "not_verified"
@@ -1468,6 +1472,9 @@ class LinuxOperator:
                                         if workdir.agent_mode != "disabled"
                                     ]
                                     result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                                    result["runtime_readiness"] = observe_runtime_readiness(
+                                        clients, aliases
+                                    )
                                 result["guard_presence"] = observe_guard_presence(
                                     self.bridge_root / "bridge/locks", receipt["slots"]
                                 )
@@ -1486,10 +1493,18 @@ class LinuxOperator:
                         else:
                             result["bridge_rpc"] = "not_applicable"
                             result["agent_tasks"] = observe_active_tasks({}, [])
+                            result["runtime_readiness"] = {
+                                "availability": "not_applicable",
+                                "runtimes": [],
+                            }
                             result["guard_presence"] = {"availability": "not_applicable"}
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
+                    result["runtime_readiness"] = {
+                        "availability": "not_verified",
+                        "runtimes": [],
+                    }
                     result["guard_presence"] = {"availability": "not_verified"}
         try:
             self._network_check()

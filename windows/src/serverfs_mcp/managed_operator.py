@@ -505,6 +505,118 @@ def observe_active_tasks(clients, aliases) -> dict:
         return _empty_active_task_summary("not_verified")
 
 
+def _empty_runtime_readiness(availability: str) -> dict:
+    return {"availability": availability, "runtimes": []}
+
+
+def observe_runtime_readiness(clients, aliases, *, explicit_workdir: bool = False) -> dict:
+    """Probe only authorized local runtime adapters through signed read-only RPC."""
+    selected = tuple(aliases)
+    if not selected:
+        return _empty_runtime_readiness("not_applicable")
+    if (
+        not isinstance(clients, dict)
+        or type(explicit_workdir) is not bool
+        or len(selected) > 16
+        or any(not isinstance(alias, str) or not alias or len(alias) > 32 for alias in selected)
+        or len(set(selected)) != len(selected)
+    ):
+        return _empty_runtime_readiness("not_verified")
+
+    requests = []
+    for alias in sorted(selected):
+        client = clients.get(alias)
+        if client is None:
+            return _empty_runtime_readiness("not_verified")
+        requests.append((alias, client))
+
+    async def inspect():
+        semaphore = asyncio.Semaphore(4)
+
+        async def fetch(alias, client):
+            async with semaphore:
+                params = {"workdir": alias} if explicit_workdir else {}
+                return await client.call("runtime.list", params)
+
+        async with asyncio.timeout(10):
+            results = await asyncio.gather(
+                *(fetch(alias, client) for alias, client in requests)
+            )
+
+        catalog = {}
+        for response in results:
+            if not isinstance(response, dict) or not isinstance(response.get("runtimes"), list):
+                raise ValueError("signed runtime catalog is invalid")
+            entries = response["runtimes"]
+            if len(entries) > 16:
+                raise ValueError("signed runtime catalog exceeds limit")
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError("signed runtime entry is invalid")
+                name, available = entry.get("name"), entry.get("available")
+                if (
+                    not isinstance(name, str)
+                    or not 1 <= len(name) <= 32
+                    or name[0] not in "abcdefghijklmnopqrstuvwxyz"
+                    or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for char in name)
+                    or type(available) is not bool
+                ):
+                    raise ValueError("signed runtime entry is invalid")
+                previous = catalog.get(name)
+                if previous is not None and previous is not available:
+                    raise ValueError("runtime availability changed during observation")
+                catalog[name] = available
+                if len(catalog) > 16:
+                    raise ValueError("runtime inventory exceeds limit")
+        return {
+            "availability": "known",
+            "runtimes": [
+                {"name": name, "available": catalog[name]} for name in sorted(catalog)
+            ],
+        }
+
+    try:
+        return asyncio.run(inspect())
+    except Exception:  # noqa: BLE001 - runtime details and provider errors stay local
+        return _empty_runtime_readiness("not_verified")
+
+
+def _safe_runtime_readiness(raw) -> dict:
+    if raw is None:
+        return _empty_runtime_readiness("not_checked")
+    if not isinstance(raw, dict):
+        return _empty_runtime_readiness("not_verified")
+    availability = raw.get("availability")
+    if not isinstance(availability, str):
+        return _empty_runtime_readiness("not_verified")
+    if availability in {"not_checked", "not_verified", "not_applicable"}:
+        return _empty_runtime_readiness(availability)
+    if availability != "known":
+        return _empty_runtime_readiness("not_verified")
+    rows = raw.get("runtimes")
+    if not isinstance(rows, list) or len(rows) > 16:
+        return _empty_runtime_readiness("not_verified")
+    catalog = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            return _empty_runtime_readiness("not_verified")
+        name, available = row.get("name"), row.get("available")
+        if (
+            not isinstance(name, str)
+            or not 1 <= len(name) <= 32
+            or name[0] not in "abcdefghijklmnopqrstuvwxyz"
+            or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for char in name)
+            or type(available) is not bool
+            or name in catalog
+        ):
+            return _empty_runtime_readiness("not_verified")
+        catalog[name] = available
+    return {
+        "availability": "known",
+        "runtimes": [{"name": name, "available": catalog[name]} for name in sorted(catalog)],
+    }
+
+
 def _safe_active_task_summary(raw) -> dict:
     if not isinstance(raw, dict):
         return _empty_active_task_summary("not_checked")
@@ -577,6 +689,7 @@ def _native_observations(raw) -> dict:
         "connector_inventory": "not_checked",
         "connectors": [],
         "agent_tasks": _empty_active_task_summary("not_checked"),
+        "runtime_readiness": _empty_runtime_readiness("not_checked"),
         "guard_presence": _safe_guard_presence(None),
     }
     if not isinstance(raw, dict):
@@ -586,6 +699,7 @@ def _native_observations(raw) -> dict:
         return result
     result["source"] = source
     result["agent_tasks"] = _safe_active_task_summary(raw.get("agent_tasks"))
+    result["runtime_readiness"] = _safe_runtime_readiness(raw.get("runtime_readiness"))
     result["guard_presence"] = _safe_guard_presence(raw.get("guard_presence"))
     state = raw.get("bridge_process")
     if isinstance(state, str) and state in states:
@@ -673,7 +787,12 @@ def support_bundle_result(
         "limitations": [
             (
                 "A successful signed Bridge ping verifies local RPC for the probed authorized "
-                "workdir(s); it does not establish provider/runtime readiness or public ingress."
+                "workdir(s); it does not establish account authentication, task execution or "
+                "public ingress."
+            ),
+            (
+                "Runtime availability is a local adapter probe; it does not prove account "
+                "authentication or model availability"
             ),
             "Connector process observations do not establish public ingress readiness",
             "Task counts are a point-in-time snapshot; task IDs, prompts and results are omitted",
