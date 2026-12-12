@@ -243,7 +243,9 @@ def test_guard_presence_rejects_unsafe_metadata_without_leases(tmp_path, monkeyp
     active.chmod(0o755)
     assert agent_leases.observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
 
-def test_owner_guard_inventory_counts_recognized_artifacts_without_reading_payload(tmp_path, monkeypatch):
+def test_owner_guard_inventory_counts_recognized_artifacts_without_reading_payload(
+    tmp_path, monkeypatch
+):
     from serverfs_mcp import agent_leases
     from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
 

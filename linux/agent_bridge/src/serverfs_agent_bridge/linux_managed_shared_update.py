@@ -636,7 +636,6 @@ def inspect_shared_owner(
         )
 
 
-
 def inspect_shared_guard_inventory(bridge_id: str) -> dict:
     """Read-only full Owner alias inventory bound to one live installed generation."""
     from .linux_managed_owner_process import capture_running_owner

@@ -1483,22 +1483,30 @@ class LinuxOperator:
                                 )
                                 try:
                                     if self.bridge_mode == "shared":
-                                        from .linux_shared_owner_operator import LinuxSharedOwnerOperator
+                                        from .linux_shared_owner_operator import (
+                                            LinuxSharedOwnerOperator,
+                                        )
 
-                                        owner_operator = LinuxSharedOwnerOperator(self.bridge_root.name)
+                                        owner_operator = LinuxSharedOwnerOperator(
+                                            self.bridge_root.name
+                                        )
                                         owner_snapshot = owner_operator.guard_inventory()
                                         inventory = observe_owner_guard_inventory(
-                                            self.bridge_root / "bridge/locks", owner_snapshot["aliases"]
+                                            self.bridge_root / "bridge/locks",
+                                            owner_snapshot["aliases"],
                                         )
                                         if owner_operator.guard_inventory() != owner_snapshot:
                                             inventory = {"availability": "not_verified"}
                                     else:
                                         inventory = observe_owner_guard_inventory(
-                                            self.bridge_root / "bridge/locks", tuple(receipt["slots"])
+                                            self.bridge_root / "bridge/locks",
+                                            tuple(receipt["slots"]),
                                         )
                                     result["owner_guard_inventory"] = inventory
-                                except Exception:  # noqa: BLE001 - Owner inventory is independent evidence
-                                    result["owner_guard_inventory"] = {"availability": "not_verified"}
+                                except Exception:  # noqa: BLE001 - independent Owner evidence
+                                    result["owner_guard_inventory"] = {
+                                        "availability": "not_verified"
+                                    }
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
