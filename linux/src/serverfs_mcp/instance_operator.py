@@ -1481,18 +1481,6 @@ class LinuxOperator:
                                 result["guard_presence"] = observe_guard_presence(
                                     self.bridge_root / "bridge/locks", receipt["slots"]
                                 )
-                                if self._capture() != candidate:
-                                    raise ValueError("Core candidate changed")
-                                if self.bridge_mode == "shared":
-                                    if (
-                                        self._attachment(candidate, observation_only=True)
-                                        != receipt
-                                    ):
-                                        raise ValueError("Shared attachment changed")
-                                elif self._owner_worker("verify", payload) != receipt:
-                                    raise ValueError("Owner attachment changed")
-                                if read_record(directory) != gate:
-                                    raise ValueError("Owner activation changed")
                         else:
                             result["bridge_rpc"] = "not_applicable"
                             result["agent_tasks"] = observe_active_tasks({}, [])
@@ -1519,14 +1507,18 @@ class LinuxOperator:
                                 inventory = observe_owner_guard_inventory(
                                     self.bridge_root / "bridge/locks", tuple(receipt["slots"])
                                 )
-                                if (
-                                    not receipt["slots"]
-                                    and self._owner_worker("verify", payload) != receipt
-                                ):
-                                    inventory = {"availability": "not_verified"}
                             result["owner_guard_inventory"] = inventory
                         except Exception:  # noqa: BLE001 - independent Owner evidence
                             result["owner_guard_inventory"] = {"availability": "not_verified"}
+                        if self._capture() != candidate:
+                            raise ValueError("Core candidate changed")
+                        if self.bridge_mode == "shared":
+                            if self._attachment(candidate, observation_only=True) != receipt:
+                                raise ValueError("Shared attachment changed")
+                        elif self._owner_worker("verify", payload) != receipt:
+                            raise ValueError("Owner attachment changed")
+                        if read_record(directory) != gate:
+                            raise ValueError("Owner activation changed")
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
