@@ -1507,9 +1507,7 @@ class LinuxOperator:
                                     LinuxSharedOwnerOperator,
                                 )
 
-                                owner_operator = LinuxSharedOwnerOperator(
-                                    self.bridge_root.name
-                                )
+                                owner_operator = LinuxSharedOwnerOperator(self.bridge_root.name)
                                 owner_snapshot = owner_operator.guard_inventory()
                                 inventory = observe_owner_guard_inventory(
                                     self.bridge_root / "bridge/locks",

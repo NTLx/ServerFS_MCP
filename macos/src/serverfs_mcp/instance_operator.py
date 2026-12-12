@@ -282,9 +282,7 @@ class NativeOperator:
                 clients = load_owned_v2_clients(
                     self.identity, self.config_path(), timeout_seconds=3
                 )
-                result["owner_guard_inventory"] = observe_owned_guard_inventory(
-                    resources, clients
-                )
+                result["owner_guard_inventory"] = observe_owned_guard_inventory(resources, clients)
                 if not clients or any(
                     client._managed_generation is None
                     or owner_generation_revision(client._managed_generation) != gate.revision
