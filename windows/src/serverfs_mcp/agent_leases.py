@@ -6,11 +6,12 @@ Core opens existing lease artifacts read-only and never creates them.
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
 from .errors import AgentLeaseError, WorkdirRecoveryRequiredError
-from .lease_identity import alias_lease_id, guard_artifact_name, is_guard_artifact_name, validate_lease_id
+from .lease_identity import alias_lease_id, guard_artifact_name, validate_lease_id
 
 
 @contextlib.contextmanager
