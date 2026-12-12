@@ -97,6 +97,68 @@ def _read_windows_file_sddl(path: Path) -> str:
         kernel32.LocalFree(descriptor)
 
 
+def current_token_owner_sid() -> str:
+    """Return TokenOwner, which may be Administrators for an elevated token."""
+    import ctypes
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(
+        kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)
+    ):
+        raise WindowsPrivateFileError("Windows token owner is unavailable")
+    try:
+        needed = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, 4, None, 0, ctypes.byref(needed))
+        if not needed.value:
+            raise WindowsPrivateFileError("Windows token owner is unavailable")
+        buffer = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(
+            token, 4, buffer, needed, ctypes.byref(needed)
+        ):
+            raise WindowsPrivateFileError("Windows token owner is unavailable")
+        sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents.value
+        text = ctypes.c_void_p()
+        if not sid or not advapi32.ConvertSidToStringSidW(sid, ctypes.byref(text)):
+            raise WindowsPrivateFileError("Windows token owner is unavailable")
+        try:
+            value = ctypes.wstring_at(text.value)
+        finally:
+            kernel32.LocalFree(text)
+        if not _SID_RE.fullmatch(value):
+            raise WindowsPrivateFileError("Windows token owner is invalid")
+        return value
+    finally:
+        kernel32.CloseHandle(token)
+
+
 def _sddl_sections(sddl: str) -> dict[str, str]:
     sections: dict[str, str] = {}
     markers: list[tuple[str, int]] = []
@@ -136,9 +198,11 @@ def _canonicalize_windows_sddl(sddl: str, owner_sid: str) -> str:
     return sddl.replace(f"O:{original_owner}", f"O:{owner_sid}", 1)
 
 
-def _validate_private_sddl(sddl: str, user_sid: str) -> None:
+def _validate_private_sddl(
+    sddl: str, user_sid: str, *, owner_sid: str | None = None
+) -> None:
     parts = _sddl_sections(sddl.strip())
-    if parts.get("O") != user_sid:
+    if parts.get("O") not in {user_sid, owner_sid or user_sid}:
         raise WindowsPrivateFileError("credential file owner or DACL is not private")
     dacl = parts.get("D", "")
     first_ace = dacl.find("(")
@@ -156,9 +220,14 @@ def _validate_private_sddl(sddl: str, user_sid: str) -> None:
         if len(fields) != 6 or fields[0] not in {"A", "D"} or "ID" in fields[1]:
             raise WindowsPrivateFileError("credential file owner or DACL is not private")
         if fields[0] == "A":
-            if fields[5] not in allowed_sids:
+            trustee = fields[5]
+            # SDDL abbreviates the built-in local Administrator account as LA.
+            # Accept that alias only when TokenUser is the local RID-500 account.
+            if trustee == "LA" and user_sid.endswith("-500"):
+                trustee = user_sid
+            if trustee not in allowed_sids:
                 raise WindowsPrivateFileError("credential file owner or DACL is not private")
-            owner_grant |= fields[5] == user_sid
+            owner_grant |= trustee == user_sid
     if not owner_grant:
         raise WindowsPrivateFileError("credential file owner or DACL is not private")
 
@@ -236,5 +305,5 @@ def validate_private_file(
         raise
     except (OSError, ValueError) as exc:
         raise WindowsPrivateFileError("Windows credential DACL verification unavailable") from exc
-    _validate_private_sddl(sddl, user_sid)
+    _validate_private_sddl(sddl, user_sid, owner_sid=current_token_owner_sid())
     return resolved

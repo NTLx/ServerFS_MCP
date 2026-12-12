@@ -74,6 +74,7 @@ def check_private(path: Path, *, directory: bool, sid: str | None = None) -> Non
         _no_reparse_components,
         _read_windows_file_sddl,
         _validate_private_sddl,
+        current_token_owner_sid,
     )
 
     try:
@@ -85,7 +86,11 @@ def check_private(path: Path, *, directory: bool, sid: str | None = None) -> Non
             raise StorageError("private component directory is not regular")
         if not directory and not stat.S_ISREG(info.st_mode):
             raise StorageError("private component artifact is not regular")
-        _validate_private_sddl(_read_windows_file_sddl(path), sid or _sid())
+        _validate_private_sddl(
+            _read_windows_file_sddl(path),
+            sid or _sid(),
+            owner_sid=current_token_owner_sid(),
+        )
     except StorageError:
         raise
     except Exception as exc:  # noqa: BLE001 - do not leak SID/path
