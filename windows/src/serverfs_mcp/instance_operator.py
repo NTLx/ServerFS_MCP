@@ -152,6 +152,8 @@ class NativeOperator:
             return None
 
     def support_observations(self):
+        from .managed_operator import observe_active_tasks
+
         mode = self.manifest.settings["policy_mode"]
         result = {
             "source": "windows_task_scheduler",
@@ -160,6 +162,11 @@ class NativeOperator:
             "bridge_rpc": "not_applicable" if mode == "managed-file-only" else "not_verified",
             "connector_inventory": "not_verified",
             "connectors": [],
+            "agent_tasks": {
+                "availability": "not_applicable"
+                if mode == "managed-file-only"
+                else "not_verified"
+            },
         }
 
         def process_state(manifest):
@@ -187,24 +194,41 @@ class NativeOperator:
                 pass
             try:
                 if mode == "managed-owned":
-                    candidate, _, binding, _, gate = capture_managed_owned(self.manifest)
-                    if binding.managed_generation is None or gate.phase != "applied":
-                        raise ValueError("signed Bridge generation is unavailable")
-                    wiring = binding.build_wiring(log_level=candidate.settings.log_level)
+                    captured = capture_managed_owned(self.manifest)
+                elif mode == "managed-shared":
+                    captured = capture_managed_shared(self.manifest)
+                else:
+                    raise ValueError("unknown managed mode")
+                candidate, auth, binding, owner_manifest, gate = captured
+                if binding.managed_generation is None or gate.phase != "applied":
+                    raise ValueError("signed Bridge generation is unavailable")
+                wiring = binding.build_wiring(log_level=candidate.settings.log_level)
+                if mode == "managed-owned":
                     from .windows_v25.runtime import _require_managed_core_peer_ready
 
                     _require_managed_core_peer_ready(self.manifest, binding, wiring)
-                    from .managed_activation import read_record
+                from .managed_activation import read_record
 
-                    directory = storage.home("bridge", binding.bridge_id) / "state"
-                    if read_record(directory, sid=self.manifest.sid) != gate:
-                        raise ValueError("Owner activation changed")
-                elif mode == "managed-shared":
-                    _, _, binding, _, gate = capture_managed_shared(self.manifest)
-                    if binding.managed_generation is None or gate.phase != "applied":
-                        raise ValueError("signed Bridge generation is unavailable")
+                directory = storage.home("bridge", binding.bridge_id) / "state"
+                if read_record(directory, sid=self.manifest.sid) != gate:
+                    raise ValueError("Owner activation changed")
+                aliases = [
+                    workdir.alias
+                    for workdir in candidate.workdirs
+                    if workdir.agent_mode != "disabled"
+                ]
+                client = wiring[1]
+                result["agent_tasks"] = observe_active_tasks(
+                    {alias: client for alias in aliases}, aliases
+                )
+                if mode == "managed-owned":
+                    current = capture_managed_owned(self.manifest)
                 else:
-                    raise ValueError("unknown managed mode")
+                    current = capture_managed_shared(self.manifest)
+                if current != (candidate, auth, binding, owner_manifest, gate):
+                    raise ValueError("Managed attachment changed")
+                if read_record(directory, sid=self.manifest.sid) != gate:
+                    raise ValueError("Owner activation changed")
                 result["bridge_admission"] = gate.phase
                 result["bridge_rpc"] = "ready"
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
@@ -213,6 +237,7 @@ class NativeOperator:
                     if result["bridge_process"] in {"offline", "not_registered"}
                     else "not_verified"
                 )
+                result["agent_tasks"] = {"availability": "not_verified"}
         try:
             connectors = [
                 peer
