@@ -115,7 +115,6 @@ class LinuxSharedOwnerOperator:
                 raise OperatorRefusal("NOT_VERIFIED")
         return receipt
 
-
     def guard_inventory(self):
         """Return the full configured Owner alias scope from the installed read-only worker."""
         receipt = self._worker("guard-inventory", {})
@@ -124,8 +123,7 @@ class LinuxSharedOwnerOperator:
             not isinstance(receipt, dict)
             or set(receipt) != {"generation", "invocation", "aliases"}
             or any(
-                not isinstance(receipt[key], str)
-                or not re.fullmatch(r"[0-9a-f]{32}", receipt[key])
+                not isinstance(receipt[key], str) or not re.fullmatch(r"[0-9a-f]{32}", receipt[key])
                 for key in ("generation", "invocation")
             )
             or not isinstance(aliases, list)

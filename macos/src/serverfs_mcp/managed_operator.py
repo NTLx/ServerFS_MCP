@@ -665,7 +665,6 @@ def _safe_guard_presence(raw) -> dict:
     return {"availability": availability, "checked": None, "present": None}
 
 
-
 def _safe_owner_guard_inventory(raw) -> dict:
     """Allowlist bounded Owner-wide guard counts; never expose filenames or payloads."""
     unavailable = {

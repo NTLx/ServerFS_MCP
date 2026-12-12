@@ -84,7 +84,6 @@ def guard_artifact_name(lease_id: str) -> str:
     return _artifact_stem(lease_id)
 
 
-
 def is_guard_artifact_name(name: str) -> bool:
     """Recognize only exact legacy slot or alias-hash guard filenames."""
     if not isinstance(name, str):
