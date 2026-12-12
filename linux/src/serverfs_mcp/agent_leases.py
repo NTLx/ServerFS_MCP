@@ -122,3 +122,70 @@ def observe_guard_presence(lock_dir: Path, aliases) -> dict:
         return {"availability": "known", "checked": len(names), "present": present}
     except Exception:  # noqa: BLE001 - guard names, paths and payloads stay private
         return {"availability": "not_verified"}
+
+_MAX_OWNER_GUARD_ARTIFACTS = 512
+
+
+def observe_owner_guard_inventory(lock_dir: Path, aliases) -> dict:
+    """Count all recognized Owner guard artifacts using metadata only."""
+    try:
+        from .lease_identity import is_guard_artifact_name
+        from .managed_policy_input import _directory, _stamp
+
+        if isinstance(aliases, (str, bytes)):
+            raise ValueError("invalid Owner guard scope")
+        selected = tuple(aliases)
+        if len(selected) > 16 or len(set(selected)) != len(selected):
+            raise ValueError("invalid Owner guard scope")
+        expected = {guard_artifact_name(alias_lease_id(alias)) for alias in selected}
+        if len(expected) != len(selected):
+            raise ValueError("ambiguous Owner guard scope")
+        directory = lock_dir / "active"
+
+        def sample(parent):
+            entries = tuple(sorted(os.listdir(parent)))
+            names = tuple(name for name in entries if is_guard_artifact_name(name))
+            if len(names) > _MAX_OWNER_GUARD_ARTIFACTS:
+                raise ValueError("Owner guard inventory exceeds budget")
+            metadata = []
+            for name in names:
+                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid != os.getuid()
+                    or info.st_nlink != 1
+                    or info.st_size > 1024 * 1024
+                    or stat.S_IMODE(info.st_mode) not in {0o600, 0o640}
+                ):
+                    raise ValueError("unsafe Owner guard metadata")
+                metadata.append(
+                    (
+                        name, info.st_dev, info.st_ino, info.st_mode, info.st_uid,
+                        info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                    )
+                )
+            return entries, names, tuple(metadata)
+
+        with _directory(directory, socket_parent=True) as parent:
+            before = _stamp(os.fstat(parent))
+            first = sample(parent)
+            second = sample(parent)
+            with _directory(directory, socket_parent=True) as current:
+                if (
+                    _stamp(os.fstat(current)) != before
+                    or _stamp(os.fstat(parent)) != before
+                    or first != second
+                ):
+                    raise ValueError("Owner guard directory changed")
+        present = set(first[1])
+        matched = len(present & expected)
+        return {
+            "availability": "known",
+            "configured_alias_count": len(expected),
+            "recognized_guard_artifact_count": len(present),
+            "matched_guard_artifact_count": matched,
+            "unmatched_guard_artifact_count": len(present) - matched,
+        }
+    except Exception:  # noqa: BLE001 - guard names, paths and payloads stay private
+        return {"availability": "not_verified"}
+

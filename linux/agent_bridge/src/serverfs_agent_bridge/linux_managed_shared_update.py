@@ -636,6 +636,67 @@ def inspect_shared_owner(
         )
 
 
+
+def inspect_shared_guard_inventory(bridge_id: str) -> dict:
+    """Read-only full Owner alias inventory bound to one live installed generation."""
+    from .linux_managed_owner_process import capture_running_owner
+    from .linux_managed_owner_update import _service_action
+    from .managed_owner_gate import generation_revision, owner_admission
+
+    _id(bridge_id)
+    if bridge_id == "default":
+        raise ValueError("named Shared owner required")
+    root = Path.home() / ".config/serverfs-agent-bridge/instances" / bridge_id
+    _service_action(bridge_id, None)
+
+    def capture():
+        state, document, config, grants, bindings = _capture_installed_shared(
+            root, bridge_id=bridge_id
+        )
+        attachments = discover_shared_attachments(root, bridge_id=bridge_id)
+        with _directory(config.state_dir) as parent:
+            gate = read_gate(parent)
+        if gate[:2] != ("applied", generation_revision(state.prepared_generation)):
+            raise ValueError("Shared owner is not applied")
+        aliases = tuple(
+            sorted(
+                alias
+                for alias, policy in config.policies._by_alias.items()
+                if getattr(policy.mode, "value", policy.mode) != "disabled"
+                or policy.repo_ops_enabled
+            )
+        )
+        if len(aliases) > 16 or len(set(aliases)) != len(aliases):
+            raise ValueError("Shared Owner alias inventory differs")
+        return (state, document, grants, bindings, attachments, gate, aliases), config
+
+    initial, config = capture()
+    state, _, _, _, _, _, aliases = initial
+    admitted = owner_admission(
+        config.state_dir,
+        state.prepared_generation,
+        shared_commit_directory=config.socket_path.parent,
+    )
+    with capture_running_owner(bridge_id) as running:
+        if admitted is None or not admitted():
+            raise ValueError("Shared owner admission differs")
+        _service_action(bridge_id, None)
+        with capture_running_owner(bridge_id) as current:
+            if (
+                current.invocation != running.invocation
+                or current.main_pid != running.main_pid
+                or current.cgroup_identity != running.cgroup_identity
+                or capture()[0] != initial
+                or not admitted()
+            ):
+                raise ValueError("Shared owner changed during guard inventory")
+        return {
+            "generation": state.prepared_generation,
+            "invocation": running.invocation,
+            "aliases": list(aliases),
+        }
+
+
 def inspect_staged_shared_owner(
     bridge_id: str,
     *,
@@ -833,6 +894,7 @@ def main() -> int:
         "action",
         choices=(
             "inventory",
+            "guard-inventory",
             "inspect",
             "prepare",
             "inspect-staged",
@@ -854,6 +916,8 @@ def main() -> int:
         request_fields = {"owner_request", "core_requests", "generation"}
         if args.action == "inventory" and not payload:
             result = inspect_shared_owner(args.bridge_id)
+        elif args.action == "guard-inventory" and not payload:
+            result = inspect_shared_guard_inventory(args.bridge_id)
         elif args.action in {"inspect", "prepare"} and set(payload) == request_fields:
             result = inspect_shared_owner(
                 args.bridge_id, require_idle=args.action == "prepare", **payload

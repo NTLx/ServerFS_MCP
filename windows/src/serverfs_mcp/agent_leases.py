@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .errors import AgentLeaseError, WorkdirRecoveryRequiredError
-from .lease_identity import alias_lease_id, guard_artifact_name, validate_lease_id
+from .lease_identity import alias_lease_id, guard_artifact_name, is_guard_artifact_name, validate_lease_id
 
 
 @contextlib.contextmanager
@@ -165,3 +165,142 @@ def observe_bound_guard_presence(binding, *, sid: str) -> dict:
         return result
     except Exception:  # noqa: BLE001 - independent guard evidence stays unknown
         return {"availability": "not_verified"}
+
+_MAX_OWNER_GUARD_ARTIFACTS = 512
+
+
+def observe_owner_guard_inventory(lock_dir: Path, aliases, *, sid: str) -> dict:
+    """Count all recognized Owner guard artifacts using pinned NTFS metadata only."""
+    try:
+        import re
+        from contextlib import ExitStack
+
+        from .lease_identity import is_guard_artifact_name
+        from .managed_policy_input import _DIRECTORY, _REPARSE_POINT, _NativeHandles
+        from .windows_v25 import storage
+
+        if isinstance(aliases, (str, bytes)):
+            raise ValueError("invalid Owner guard scope")
+        selected = tuple(aliases)
+        if len(selected) > 16 or len(set(selected)) != len(selected):
+            raise ValueError("invalid Owner guard scope")
+        expected = {guard_artifact_name(alias_lease_id(alias)) for alias in selected}
+        if len(expected) != len(selected):
+            raise ValueError("ambiguous Owner guard scope")
+        directory = lock_dir / "active"
+        if (
+            not directory.is_absolute()
+            or not re.fullmatch(r"[A-Za-z]:", directory.drive)
+            or any(part in (".", "..") or ":" in part for part in directory.parts[1:])
+        ):
+            raise ValueError("invalid private directory")
+
+        def sample(native):
+            entries = tuple(sorted(os.listdir(directory)))
+            names = tuple(name for name in entries if is_guard_artifact_name(name))
+            if len(names) > _MAX_OWNER_GUARD_ARTIFACTS:
+                raise ValueError("Owner guard inventory exceeds budget")
+            metadata = []
+            for name in names:
+                path = directory / name
+                info = native.observe_file_metadata(path)
+                if (
+                    info is None
+                    or info.attributes & (_DIRECTORY | _REPARSE_POINT)
+                    or info.links != 1
+                    or info.size > 1024 * 1024
+                ):
+                    raise ValueError("unsafe Owner guard metadata")
+                storage.check_private(path, directory=False, sid=sid)
+                metadata.append(
+                    (
+                        name, info.identity, info.attributes, info.size, info.links,
+                        info.write.dwHighDateTime, info.write.dwLowDateTime,
+                    )
+                )
+            return entries, names, tuple(metadata)
+
+        native = _NativeHandles()
+        with ExitStack() as stack:
+            current = Path(directory.anchor)
+            parent = native.acquire(stack, current, directory=True)
+            for part in directory.parts[1:]:
+                current = current / part
+                parent = native.acquire(stack, current, directory=True)
+            storage.check_private(lock_dir, directory=True, sid=sid)
+            storage.check_private(directory, directory=True, sid=sid)
+            before = native.details(parent)
+            first = sample(native)
+            second = sample(native)
+            after = native.details(parent)
+            storage.check_private(directory, directory=True, sid=sid)
+            if (
+                first != second
+                or before.identity != after.identity
+                or before.write.dwHighDateTime != after.write.dwHighDateTime
+                or before.write.dwLowDateTime != after.write.dwLowDateTime
+            ):
+                raise ValueError("Owner guard directory changed")
+        present = set(first[1])
+        matched = len(present & expected)
+        return {
+            "availability": "known",
+            "configured_alias_count": len(expected),
+            "recognized_guard_artifact_count": len(present),
+            "matched_guard_artifact_count": matched,
+            "unmatched_guard_artifact_count": len(present) - matched,
+        }
+    except Exception:  # noqa: BLE001 - guard names, paths and payloads stay private
+        return {"availability": "not_verified"}
+
+
+def observe_bound_guard_inventory(binding, *, sid: str) -> dict:
+    """Use the verified Owner config to inventory every configured Agent/Repo Ops alias."""
+    try:
+        import json
+        import ntpath
+        import re
+
+        from .managed_policy_input import _capture_private_file
+
+        root = binding.lock_dir.parent
+        snapshot = _capture_private_file(root, "bridge.json", sid=sid)
+        owner = json.loads(snapshot.raw)
+        lock_dir = owner.get("lock_dir")
+        rows = owner.get("workdirs")
+        if (
+            owner.get("lease_key") != "alias"
+            or owner.get("bridge_id") != binding.bridge_id
+            or owner.get("managed_generation") != binding.managed_generation
+            or not isinstance(lock_dir, str)
+            or ntpath.normcase(ntpath.normpath(lock_dir))
+            != ntpath.normcase(ntpath.normpath(str(binding.lock_dir)))
+            or not isinstance(rows, list)
+            or len(rows) > 16
+        ):
+            return {"availability": "not_verified"}
+        aliases = []
+        for row in rows:
+            if not isinstance(row, dict):
+                return {"availability": "not_verified"}
+            alias = row.get("alias")
+            mode = row.get("agent_mode", "disabled")
+            repo_ops = row.get("repo_ops_enabled", False)
+            if (
+                not isinstance(alias, str)
+                or re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias) is None
+                or not isinstance(mode, str)
+                or type(repo_ops) is not bool
+            ):
+                return {"availability": "not_verified"}
+            if mode != "disabled" or repo_ops:
+                aliases.append(alias)
+        if len(set(aliases)) != len(aliases):
+            return {"availability": "not_verified"}
+        result = observe_owner_guard_inventory(binding.lock_dir, aliases, sid=sid)
+        if _capture_private_file(root, "bridge.json", sid=sid) != snapshot:
+            return {"availability": "not_verified"}
+        return result
+    except Exception:  # noqa: BLE001 - independent Owner evidence remains unknown
+        return {"availability": "not_verified"}
+

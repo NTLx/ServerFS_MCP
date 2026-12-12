@@ -82,3 +82,15 @@ def lock_artifact_name(lease_id: str) -> str:
 
 def guard_artifact_name(lease_id: str) -> str:
     return _artifact_stem(lease_id)
+
+
+
+def is_guard_artifact_name(name: str) -> bool:
+    """Recognize only exact legacy slot or alias-hash guard filenames."""
+    if not isinstance(name, str):
+        return False
+    if len(name) == 2:
+        return name.isascii() and name.isdigit() and 1 <= int(name) <= MAX_WORKDIR_SLOTS
+    return len(name) == ARTIFACT_HASH_LENGTH and all(
+        character in "0123456789abcdef" for character in name
+    )
