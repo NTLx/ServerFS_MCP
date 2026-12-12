@@ -479,7 +479,7 @@ class LinuxOperator:
         except Exception:  # noqa: BLE001 - no native or private policy diagnostics
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
 
-    def _signed_owner_ready(self, generation, slots):
+    def _signed_owner_clients(self, generation, slots, *, verify_rpc=True):
         from .core_bridge_client_v2 import CoreBridgeClientV2
         from .linux_v0250_core_binding import verify_linux_core_client
 
@@ -493,9 +493,11 @@ class LinuxOperator:
                 or binding["core_id"] != self.identity.instance_id
                 or binding["instance_id"] != self.identity.instance_id
                 or binding["bridge_id"] != self.bridge_id
-                or {entry["alias"]: entry["workdir_path"] for entry in binding["workdirs"]} != slots
+                or {
+                    entry["alias"]: entry["workdir_path"] for entry in binding["workdirs"]
+                } != slots
             ):
-                return False
+                return None
             socket = self.bridge_root / "bridge/run/bridge.sock"
             clients = {
                 entry["alias"]: CoreBridgeClientV2(
@@ -511,10 +513,16 @@ class LinuxOperator:
                 )
                 for entry in binding["workdirs"]
             }
-            asyncio.run(verify_linux_core_client(clients, socket, timeout_seconds=10))
-            return _private_bytes(directory, "core-bridge-binding.json", mode=0o400) == raw
+            if verify_rpc:
+                asyncio.run(verify_linux_core_client(clients, socket, timeout_seconds=10))
+            if _private_bytes(directory, "core-bridge-binding.json", mode=0o400) != raw:
+                return None
+            return clients
         except Exception:  # noqa: BLE001 - signed IPC failure is private
-            return False
+            return None
+
+    def _signed_owner_ready(self, generation, slots):
+        return self._signed_owner_clients(generation, slots) is not None
 
     def _plan_candidate(self, candidate, previous, attachment):
         if attachment is None:
@@ -1367,6 +1375,8 @@ class LinuxOperator:
             return None
 
     def support_observations(self):
+        from .managed_operator import observe_active_tasks
+
         result = {
             "source": "linux_managed",
             "bridge_process": "disabled" if self.bridge_root is None else "not_checked",
@@ -1374,6 +1384,11 @@ class LinuxOperator:
             "bridge_rpc": "not_applicable" if self.bridge_root is None else "not_verified",
             "connector_inventory": "not_verified",
             "connectors": [],
+            "agent_tasks": {
+                "availability": "not_applicable"
+                if self.bridge_root is None
+                else "not_verified"
+            },
         }
         if self.bridge_root is not None:
             directory = self.bridge_root / "bridge/state"
@@ -1383,24 +1398,30 @@ class LinuxOperator:
             except (ActivationError, OSError):
                 result["bridge_admission"] = "not_verified"
             else:
-                # The installed binding contains container paths. Reuse the host
-                # operator's verified attachment receipt and signed IPC path.
                 try:
                     if gate.phase == "applied":
+                        candidate = self._capture()
                         if self.bridge_mode == "shared":
-                            candidate = self._capture()
                             receipt = self._attachment(candidate, observation_only=True)
-                            if self._capture() != candidate:
-                                raise ValueError("Shared candidate changed")
-                            ready = bool(receipt["slots"])
+                            clients = (
+                                self._signed_owner_clients(
+                                    receipt["generation"], receipt["slots"], verify_rpc=False
+                                )
+                                if receipt["slots"]
+                                else {}
+                            )
+                            ready = bool(receipt["slots"]) and clients is not None
                         else:
                             payload = {"request": None, "transaction": None}
                             receipt = self._owner_worker("verify", payload)
-                            ready = bool(receipt["slots"]) and self._signed_owner_ready(
-                                receipt["generation"], receipt["slots"]
+                            clients = (
+                                self._signed_owner_clients(
+                                    receipt["generation"], receipt["slots"]
+                                )
+                                if receipt["slots"]
+                                else {}
                             )
-                            if self._owner_worker("verify", payload) != receipt:
-                                raise ValueError("Owner attachment changed")
+                            ready = bool(receipt["slots"]) and clients is not None
                         if (
                             read_record(directory) != gate
                             or owner_generation_revision(receipt["generation"]) != gate.revision
@@ -1410,10 +1431,29 @@ class LinuxOperator:
                             result["bridge_process"] = "owner_alive"
                             if ready:
                                 result["bridge_rpc"] = "ready"
+                                aliases = [
+                                    workdir.alias
+                                    for workdir in candidate.workdirs
+                                    if workdir.agent_mode != "disabled"
+                                ]
+                                result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                                if self._capture() != candidate:
+                                    raise ValueError("Core candidate changed")
+                                if self.bridge_mode == "shared":
+                                    if self._attachment(
+                                        candidate, observation_only=True
+                                    ) != receipt:
+                                        raise ValueError("Shared attachment changed")
+                                elif self._owner_worker("verify", payload) != receipt:
+                                    raise ValueError("Owner attachment changed")
+                                if read_record(directory) != gate:
+                                    raise ValueError("Owner activation changed")
                         else:
                             result["bridge_rpc"] = "not_applicable"
+                            result["agent_tasks"] = observe_active_tasks({}, [])
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
+                    result["agent_tasks"] = {"availability": "not_verified"}
         try:
             self._network_check()
             records = self._connector_identity()

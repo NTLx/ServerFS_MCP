@@ -188,7 +188,9 @@ def capture_managed_shared_core(
     )
 
 
-def capture_installed_shared_core(identity, *, home=None, allow_coordinated=False) -> SharedCapture:
+def capture_installed_shared_core_with_clients(
+    identity, *, home=None, allow_coordinated=False
+) -> tuple[SharedCapture, object]:
     from .darwin_instance_shared_lifecycle import _signed_shared_core_python
     from .darwin_instance_shared_manifest import resolve_shared_core_manifest
     from .darwin_shared_core_bootstrap import prepare_shared_v2_client
@@ -206,7 +208,7 @@ def capture_installed_shared_core(identity, *, home=None, allow_coordinated=Fals
         home=home,
         expected_executable=_signed_shared_core_python(identity, home),
     )
-    asyncio.run(prepare_shared_v2_client(identity, config, socket, home=home))
+    clients = asyncio.run(prepare_shared_v2_client(identity, config, socket, home=home))
     if (
         capture_managed_shared_core(
             identity, manifest, root, home=home, allow_coordinated=allow_coordinated
@@ -214,7 +216,14 @@ def capture_installed_shared_core(identity, *, home=None, allow_coordinated=Fals
         != before
     ):
         raise ActivationError("managed Shared attachment changed")
-    return before
+    return before, clients
+
+
+def capture_installed_shared_core(identity, *, home=None, allow_coordinated=False) -> SharedCapture:
+    captured, _ = capture_installed_shared_core_with_clients(
+        identity, home=home, allow_coordinated=allow_coordinated
+    )
+    return captured
 
 
 def managed_shared_status(identity, *, home=None):

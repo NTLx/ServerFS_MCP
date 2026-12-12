@@ -176,6 +176,7 @@ class NativeOperator:
         import asyncio
 
         from . import darwin_managed_readiness as readiness
+        from .managed_operator import observe_active_tasks
 
         result = {
             "source": "macos_service_manager",
@@ -188,16 +189,37 @@ class NativeOperator:
             ),
             "connector_inventory": "not_verified",
             "connectors": [],
+            "agent_tasks": {
+                "availability": "not_applicable"
+                if self.identity.bridge_mode == "disabled"
+                else "not_verified"
+            },
         }
 
         def probe_bridge_rpc():
             if self.identity.bridge_mode == "shared":
-                from .darwin_managed_shared_core import capture_installed_shared_core
+                from .darwin_managed_shared_core import (
+                    capture_installed_shared_core_with_clients,
+                    capture_managed_shared_core,
+                )
 
-                captured = capture_installed_shared_core(self.identity)
+                captured, clients = capture_installed_shared_core_with_clients(self.identity)
                 if captured.manifest != self.document or captured.owner_gate.phase != "applied":
                     return "not_verified"
+                if not isinstance(clients, dict):
+                    grants = captured.binding.grants or (captured.binding.grant,)
+                    clients = {grants[0].workdir_alias: clients}
                 result["bridge_admission"] = captured.owner_gate.phase
+                aliases = [
+                    workdir.alias
+                    for workdir in captured.candidate.workdirs
+                    if workdir.agent_mode != "disabled"
+                ]
+                result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                if capture_managed_shared_core(
+                    self.identity, captured.manifest, self.root
+                ) != captured:
+                    raise ValueError("Shared attachment changed")
                 return "ready"
             if self.identity.bridge_mode == "owned":
                 from .darwin_instance_bridge_identity import named_owned_bridge_resources
@@ -239,13 +261,18 @@ class NativeOperator:
                                 return False
                     return True
 
+                if not asyncio.run(probe_all()):
+                    return "not_verified"
+                aliases = [
+                    alias for alias, client in clients.items() if client.agent_enabled
+                ]
+                result["agent_tasks"] = observe_active_tasks(clients, aliases)
                 if (
-                    not asyncio.run(probe_all())
-                    or read_record(resources.state_dir) != gate
+                    read_record(resources.state_dir) != gate
                     or read_record(self.root) != core_gate
                     or owned_protocol_marker(self.identity) != (protocol, manifest)
                 ):
-                    return "not_verified"
+                    raise ValueError("Owned attachment changed")
                 return "ready"
             return "not_applicable"
 
@@ -254,6 +281,7 @@ class NativeOperator:
                 result["bridge_rpc"] = probe_bridge_rpc()
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
+                result["agent_tasks"] = {"availability": "not_verified"}
             result["connector_inventory"] = "not_supported"
             return result
 
@@ -281,6 +309,7 @@ class NativeOperator:
                 result["bridge_rpc"] = probe_bridge_rpc()
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
+                result["agent_tasks"] = {"availability": "not_verified"}
             if (
                 result["bridge_process"] in {"offline", "not_registered"}
                 and result["bridge_rpc"] != "ready"
