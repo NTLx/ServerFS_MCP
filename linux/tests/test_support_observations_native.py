@@ -72,6 +72,63 @@ def test_owned_support_uses_installed_host_attachment(
     assert calls == expected_calls
 
 
+
+
+
+def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path):
+    generation = "a" * 32
+    gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
+    candidate = SimpleNamespace(
+        workdirs=(SimpleNamespace(alias="docs", agent_mode="workspace-write"),)
+    )
+    receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
+
+    class Client:
+        async def call(self, method, params):
+            assert method == "task.list"
+            assert params == {"workdir": "docs", "status": "active", "limit": 100}
+            return {
+                "tasks": [
+                    {
+                        "task_id": "private-task-id",
+                        "status": "waiting_for_approval",
+                        "pending_interaction": "approval",
+                    }
+                ],
+                "next_cursor": None,
+            }
+
+    def worker(action, payload):
+        assert action == "verify"
+        return receipt
+
+    monkeypatch.setattr(module, "read_record", lambda _: gate)
+    backend = SimpleNamespace(
+        bridge_root=tmp_path,
+        bridge_mode="owned",
+        _capture=lambda: candidate,
+        _owner_worker=worker,
+        _signed_owner_clients=lambda *args, **kwargs: {"docs": Client()},
+        _network_check=lambda: None,
+        _connector_identity=dict,
+    )
+
+    result = module.LinuxOperator.support_observations(backend)
+
+    assert result["bridge_rpc"] == "ready"
+    assert result["agent_tasks"] == {
+        "availability": "known",
+        "active": 1,
+        "queued": 0,
+        "starting": 0,
+        "running": 0,
+        "waiting_for_approval": 1,
+        "waiting_for_question": 0,
+        "pending_interactions": 1,
+    }
+    assert "private-task-id" not in str(result)
+
+
 def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path):
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)

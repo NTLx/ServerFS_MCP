@@ -99,6 +99,9 @@ def test_owned_support_checks_all_aliases(
     assert result["bridge_rpc"] == expected
     assert result["bridge_process"] == "owner_alive"
     assert result["connector_inventory"] == "known"
+    if scenario == "ready":
+        assert result["agent_tasks"]["availability"] == "known"
+        assert result["agent_tasks"]["active"] == 0
     assert calls == expected_aliases
 
 
