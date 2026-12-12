@@ -163,9 +163,7 @@ class NativeOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
-                "availability": "not_applicable"
-                if mode == "managed-file-only"
-                else "not_verified"
+                "availability": "not_applicable" if mode == "managed-file-only" else "not_verified"
             },
         }
 

@@ -468,9 +468,7 @@ def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
     class Client:
         async def call(self, method, params):
             return {
-                "tasks": [
-                    {"task_id": "secret", "status": "running", "pending_interaction": None}
-                ],
+                "tasks": [{"task_id": "secret", "status": "running", "pending_interaction": None}],
                 "next_cursor": "opaque-private-cursor",
             }
 
@@ -483,10 +481,7 @@ def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
         async def call(self, method, params):
             return {"tasks": [{"status": "unknown"}], "next_cursor": None}
 
-    assert (
-        observe_active_tasks({"docs": InvalidClient()}, ["docs"])["availability"]
-        == "not_verified"
-    )
+    assert observe_active_tasks({"docs": InvalidClient()}, ["docs"])["availability"] == "not_verified"
 
 
 def test_support_bundle_limits_native_inventory_and_survives_probe_failure(capsys):

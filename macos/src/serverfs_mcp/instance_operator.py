@@ -216,9 +216,10 @@ class NativeOperator:
                     if workdir.agent_mode != "disabled"
                 ]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
-                if capture_managed_shared_core(
-                    self.identity, captured.manifest, self.root
-                ) != captured:
+                if (
+                    capture_managed_shared_core(self.identity, captured.manifest, self.root)
+                    != captured
+                ):
                     raise ValueError("Shared attachment changed")
                 return "ready"
             if self.identity.bridge_mode == "owned":
@@ -263,9 +264,7 @@ class NativeOperator:
 
                 if not asyncio.run(probe_all()):
                     return "not_verified"
-                aliases = [
-                    alias for alias, client in clients.items() if client.agent_enabled
-                ]
+                aliases = [alias for alias, client in clients.items() if client.agent_enabled]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
                 if (
                     read_record(resources.state_dir) != gate

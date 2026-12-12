@@ -493,9 +493,7 @@ class LinuxOperator:
                 or binding["core_id"] != self.identity.instance_id
                 or binding["instance_id"] != self.identity.instance_id
                 or binding["bridge_id"] != self.bridge_id
-                or {
-                    entry["alias"]: entry["workdir_path"] for entry in binding["workdirs"]
-                } != slots
+                or {entry["alias"]: entry["workdir_path"] for entry in binding["workdirs"]} != slots
             ):
                 return None
             socket = self.bridge_root / "bridge/run/bridge.sock"
@@ -1385,9 +1383,7 @@ class LinuxOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
-                "availability": "not_applicable"
-                if self.bridge_root is None
-                else "not_verified"
+                "availability": "not_applicable" if self.bridge_root is None else "not_verified"
             },
         }
         if self.bridge_root is not None:
@@ -1415,9 +1411,7 @@ class LinuxOperator:
                             payload = {"request": None, "transaction": None}
                             receipt = self._owner_worker("verify", payload)
                             clients = (
-                                self._signed_owner_clients(
-                                    receipt["generation"], receipt["slots"]
-                                )
+                                self._signed_owner_clients(receipt["generation"], receipt["slots"])
                                 if receipt["slots"]
                                 else {}
                             )
@@ -1440,9 +1434,10 @@ class LinuxOperator:
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
-                                    if self._attachment(
-                                        candidate, observation_only=True
-                                    ) != receipt:
+                                    if (
+                                        self._attachment(candidate, observation_only=True)
+                                        != receipt
+                                    ):
                                         raise ValueError("Shared attachment changed")
                                 elif self._owner_worker("verify", payload) != receipt:
                                     raise ValueError("Owner attachment changed")
