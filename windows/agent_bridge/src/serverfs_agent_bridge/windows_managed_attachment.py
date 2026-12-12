@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .config import BridgeConfig
 from .core_grants_private import _parse_grants
+from .errors import ManagedTaskStateBlocked
 from .managed_owner_gate import _directory, generation_revision, owner_admission
 from .managed_owner_gate import _read as _read_gate
 from .managed_owner_state import (
@@ -132,12 +133,12 @@ def inspect_attachment(
             raise ValueError("custom ACP execution quiescence requires separate proof")
 
     def require_idle():
-        if (
-            nonexecuting or stopped or _blocked_update is not None
-        ) and TaskStore.inspect_managed_transition_blockers(
-            config.state_dir, core_id=instance, rebound_aliases=()
-        ):
-            raise ValueError("owner durable task state is unsafe")
+        if nonexecuting or stopped or _blocked_update is not None:
+            blockers = TaskStore.inspect_managed_transition_blockers(
+                config.state_dir, core_id=instance, rebound_aliases=()
+            )
+            if blockers:
+                raise ManagedTaskStateBlocked(blockers, "owner durable task state is unsafe")
 
     require_idle()
     if _blocked_update is not None:
@@ -291,10 +292,11 @@ def _capture_owner_update(
         candidate_policies=tuple(next_config.policies._by_alias.values()),
     )
     prepared = prepare_owner_state(state, plan=plan, generation=generation)
-    if TaskStore.inspect_managed_transition_blockers(
+    blockers = TaskStore.inspect_managed_transition_blockers(
         config.state_dir, core_id=instance, rebound_aliases=plan.rebound_aliases
-    ):
-        raise ValueError("owner durable task state is unsafe")
+    )
+    if blockers:
+        raise ManagedTaskStateBlocked(blockers, "owner durable task state is unsafe")
     if (
         inspect_attachment(
             root,
@@ -744,6 +746,11 @@ def main() -> int:
                 nonexecuting="--nonexecuting" in flags,
             )
             result = {"generation": generation}
+    except ManagedTaskStateBlocked as exc:
+        if "--preview-update" in flags:
+            return exc.preview_exit_code
+        print("managed owner attachment refused", file=sys.stderr)
+        return 2
     except Exception:  # noqa: BLE001 - no private policy diagnostics
         print("managed owner attachment refused", file=sys.stderr)
         return 2

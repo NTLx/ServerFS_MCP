@@ -534,6 +534,7 @@ def capture_managed_owned_update(manifest: Manifest, *, observation_only=False):
 
     from serverfs_mcp.agent_lifecycle import render_request_from_config
     from serverfs_mcp.managed_activation import read_record
+    from serverfs_mcp.managed_operator import OperatorRefusal, preview_task_state_refusal
 
     from .cli import _assert_instance_isolation
     from .core_bridge_binding import load_verified_previous_owned_binding
@@ -608,6 +609,10 @@ def capture_managed_owned_update(manifest: Manifest, *, observation_only=False):
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=False,
         )
+        if observation_only:
+            refusal = preview_task_state_refusal(proc.returncode, proc.stdout)
+            if refusal is not None:
+                raise refusal
         if proc.returncode or not 0 < len(proc.stdout) <= 4096:
             raise ValueError
         receipt = json.loads(proc.stdout)
@@ -647,6 +652,8 @@ def capture_managed_owned_update(manifest: Manifest, *, observation_only=False):
             or read_record(root / "state", sid=manifest.sid) != gate
         ):
             raise ValueError
+    except OperatorRefusal:
+        raise
     except Exception:  # noqa: BLE001 - no private worker diagnostics
         raise RuntimeErrorV25("managed owner update preflight refused") from None
     return candidate, auth, receipt, bridge, gate
