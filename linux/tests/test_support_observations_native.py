@@ -12,10 +12,10 @@ from serverfs_mcp.managed_activation import ActivationRecord, owner_generation_r
     ("scenario", "expected", "expected_calls"),
     [
         ("ready", "ready", ["verify", "ping", "verify"]),
-        ("ping_failed", "not_verified", ["verify", "ping", "verify"]),
+        ("ping_failed", "not_verified", ["verify", "ping"]),
         ("changed_receipt", "not_verified", ["verify", "ping", "verify"]),
-        ("changed_gate", "not_verified", ["verify", "ping", "verify"]),
-        ("dormant", "not_applicable", ["verify", "verify"]),
+        ("changed_gate", "not_verified", ["verify", "ping"]),
+        ("dormant", "not_applicable", ["verify"]),
         ("blocked", "not_verified", []),
     ],
 )
@@ -45,18 +45,21 @@ def test_owned_support_uses_installed_host_attachment(
             return {**receipt, "generation": "d" * 32}
         return receipt
 
-    def ping(actual_generation, actual_slots):
+    candidate = SimpleNamespace(workdirs=())
+
+    def clients(actual_generation, actual_slots, *, verify_rpc=True):
         calls.append("ping")
         assert actual_generation == generation
         assert actual_slots == slots
-        return scenario != "ping_failed"
+        return None if scenario == "ping_failed" else {}
 
     monkeypatch.setattr(module, "read_record", read_record)
     backend = SimpleNamespace(
         bridge_root=tmp_path,
         bridge_mode="owned",
+        _capture=lambda: candidate,
         _owner_worker=worker,
-        _signed_owner_ready=ping,
+        _signed_owner_clients=clients,
         _network_check=lambda: None,
         _connector_identity=dict,
     )
@@ -65,13 +68,14 @@ def test_owned_support_uses_installed_host_attachment(
     assert result["bridge_rpc"] == expected
     assert result["bridge_admission"] == gate.phase
     assert result["connector_inventory"] == "known"
+    assert result["agent_tasks"]["availability"] in {"not_applicable", "not_verified"}
     assert calls == expected_calls
 
 
 def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path):
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
-    candidate = object()
+    candidate = SimpleNamespace(workdirs=())
     calls = []
 
     def attachment(value, *, observation_only):
@@ -81,6 +85,11 @@ def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path
         return {"generation": generation, "slots": {"docs": "/workdirs/01"}}
 
     monkeypatch.setattr(module, "read_record", lambda _: gate)
+    monkeypatch.setattr(
+        module.LinuxOperator,
+        "_signed_owner_clients",
+        lambda self, generation, slots, verify_rpc=True: {},
+    )
     backend = SimpleNamespace(
         bridge_root=tmp_path,
         bridge_mode="shared",
@@ -92,4 +101,5 @@ def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path
     result = module.LinuxOperator.support_observations(backend)
 
     assert result["bridge_rpc"] == "ready"
-    assert calls == ["inspect"]
+    assert result["agent_tasks"]["availability"] == "not_applicable"
+    assert calls == ["inspect", "inspect"]
