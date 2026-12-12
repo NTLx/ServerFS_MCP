@@ -160,6 +160,12 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, sce
         guard.chmod(0o600)
     captured = SimpleNamespace(
         owner_directory=locks.parent / "state",
+        owner={
+            "workdirs": [
+                {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+                {"alias": "foreign", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+            ]
+        },
         manifest=document,
         owner_gate=SimpleNamespace(phase="authorized" if scenario == "blocked" else "applied"),
         candidate=SimpleNamespace(
@@ -206,6 +212,13 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, sce
             "runtimes": [{"name": "codex", "available": True}],
         }
         assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
+        assert result["owner_guard_inventory"] == {
+            "availability": "known",
+            "configured_alias_count": 2,
+            "recognized_guard_artifact_count": 2,
+            "matched_guard_artifact_count": 2,
+            "unmatched_guard_artifact_count": 0,
+        }
     else:
         assert result["guard_presence"] == {"availability": "not_verified"}
     assert "private guard" not in str(result)
