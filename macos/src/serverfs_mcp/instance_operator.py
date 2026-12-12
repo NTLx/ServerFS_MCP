@@ -181,7 +181,13 @@ class NativeOperator:
         import asyncio
 
         from . import darwin_managed_readiness as readiness
-        from .agent_leases import observe_guard_presence, observe_owned_guard_presence
+        from .agent_leases import (
+            configured_guard_aliases,
+            observe_guard_presence,
+            observe_owned_guard_inventory,
+            observe_owned_guard_presence,
+            observe_owner_guard_inventory,
+        )
         from .managed_operator import observe_active_tasks, observe_runtime_readiness
 
         result = {
@@ -207,6 +213,11 @@ class NativeOperator:
                 "runtimes": [],
             },
             "guard_presence": {
+                "availability": "not_applicable"
+                if self.identity.bridge_mode == "disabled"
+                else "not_verified"
+            },
+            "owner_guard_inventory": {
                 "availability": "not_applicable"
                 if self.identity.bridge_mode == "disabled"
                 else "not_verified"
@@ -239,6 +250,10 @@ class NativeOperator:
                 result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_guard_presence(
                     captured.owner_directory.parent / "locks", attached
+                )
+                result["owner_guard_inventory"] = observe_owner_guard_inventory(
+                    captured.owner_directory.parent / "locks",
+                    configured_guard_aliases(captured.owner),
                 )
                 if (
                     capture_managed_shared_core(self.identity, captured.manifest, self.root)
@@ -292,6 +307,7 @@ class NativeOperator:
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
                 result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_owned_guard_presence(resources, clients)
+                result["owner_guard_inventory"] = observe_owned_guard_inventory(resources, clients)
                 if (
                     read_record(resources.state_dir) != gate
                     or read_record(self.root) != core_gate
@@ -312,6 +328,7 @@ class NativeOperator:
                     "runtimes": [],
                 }
                 result["guard_presence"] = {"availability": "not_verified"}
+                result["owner_guard_inventory"] = {"availability": "not_verified"}
             result["connector_inventory"] = "not_supported"
             return result
 
@@ -345,6 +362,7 @@ class NativeOperator:
                     "runtimes": [],
                 }
                 result["guard_presence"] = {"availability": "not_verified"}
+                result["owner_guard_inventory"] = {"availability": "not_verified"}
             if (
                 result["bridge_process"] in {"offline", "not_registered"}
                 and result["bridge_rpc"] != "ready"

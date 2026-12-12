@@ -115,6 +115,35 @@ class LinuxSharedOwnerOperator:
                 raise OperatorRefusal("NOT_VERIFIED")
         return receipt
 
+
+    def guard_inventory(self):
+        """Return the full configured Owner alias scope from the installed read-only worker."""
+        receipt = self._worker("guard-inventory", {})
+        aliases = receipt.get("aliases") if isinstance(receipt, dict) else None
+        if (
+            not isinstance(receipt, dict)
+            or set(receipt) != {"generation", "invocation", "aliases"}
+            or any(
+                not isinstance(receipt[key], str)
+                or not re.fullmatch(r"[0-9a-f]{32}", receipt[key])
+                for key in ("generation", "invocation")
+            )
+            or not isinstance(aliases, list)
+            or len(aliases) > 16
+            or any(
+                not isinstance(alias, str)
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,31}", alias)
+                for alias in aliases
+            )
+            or len(set(aliases)) != len(aliases)
+        ):
+            raise OperatorRefusal("NOT_VERIFIED")
+        return {
+            "generation": receipt["generation"],
+            "invocation": receipt["invocation"],
+            "aliases": tuple(aliases),
+        }
+
     def _installed_cores(self):
         """Match independent owner membership against local installation records."""
         selected = {}

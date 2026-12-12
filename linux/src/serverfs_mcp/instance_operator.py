@@ -1388,7 +1388,7 @@ class LinuxOperator:
             return None
 
     def support_observations(self):
-        from .agent_leases import observe_guard_presence
+        from .agent_leases import observe_guard_presence, observe_owner_guard_inventory
         from .managed_operator import observe_active_tasks, observe_runtime_readiness
 
         result = {
@@ -1406,6 +1406,9 @@ class LinuxOperator:
                 "runtimes": [],
             },
             "guard_presence": {
+                "availability": "not_applicable" if self.bridge_root is None else "not_verified"
+            },
+            "owner_guard_inventory": {
                 "availability": "not_applicable" if self.bridge_root is None else "not_verified"
             },
         }
@@ -1478,6 +1481,24 @@ class LinuxOperator:
                                 result["guard_presence"] = observe_guard_presence(
                                     self.bridge_root / "bridge/locks", receipt["slots"]
                                 )
+                                try:
+                                    if self.bridge_mode == "shared":
+                                        from .linux_shared_owner_operator import LinuxSharedOwnerOperator
+
+                                        owner_operator = LinuxSharedOwnerOperator(self.bridge_root.name)
+                                        owner_snapshot = owner_operator.guard_inventory()
+                                        inventory = observe_owner_guard_inventory(
+                                            self.bridge_root / "bridge/locks", owner_snapshot["aliases"]
+                                        )
+                                        if owner_operator.guard_inventory() != owner_snapshot:
+                                            inventory = {"availability": "not_verified"}
+                                    else:
+                                        inventory = observe_owner_guard_inventory(
+                                            self.bridge_root / "bridge/locks", tuple(receipt["slots"])
+                                        )
+                                    result["owner_guard_inventory"] = inventory
+                                except Exception:  # noqa: BLE001 - Owner inventory is independent evidence
+                                    result["owner_guard_inventory"] = {"availability": "not_verified"}
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
@@ -1498,6 +1519,7 @@ class LinuxOperator:
                                 "runtimes": [],
                             }
                             result["guard_presence"] = {"availability": "not_applicable"}
+                            result["owner_guard_inventory"] = {"availability": "not_applicable"}
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
@@ -1506,6 +1528,7 @@ class LinuxOperator:
                         "runtimes": [],
                     }
                     result["guard_presence"] = {"availability": "not_verified"}
+                    result["owner_guard_inventory"] = {"availability": "not_verified"}
         try:
             self._network_check()
             records = self._connector_identity()

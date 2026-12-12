@@ -665,6 +665,46 @@ def _safe_guard_presence(raw) -> dict:
     return {"availability": availability, "checked": None, "present": None}
 
 
+
+def _safe_owner_guard_inventory(raw) -> dict:
+    """Allowlist bounded Owner-wide guard counts; never expose filenames or payloads."""
+    unavailable = {
+        "configured_alias_count": None,
+        "recognized_guard_artifact_count": None,
+        "matched_guard_artifact_count": None,
+        "unmatched_guard_artifact_count": None,
+    }
+    if raw is None:
+        availability = "not_checked"
+    elif not isinstance(raw, dict):
+        availability = "not_verified"
+    else:
+        availability = raw.get("availability")
+        if availability == "known":
+            configured = raw.get("configured_alias_count")
+            recognized = raw.get("recognized_guard_artifact_count")
+            matched = raw.get("matched_guard_artifact_count")
+            unmatched = raw.get("unmatched_guard_artifact_count")
+            if (
+                all(type(value) is int for value in (configured, recognized, matched, unmatched))
+                and 0 <= configured <= 16
+                and 0 <= recognized <= 512
+                and 0 <= matched <= configured
+                and 0 <= unmatched <= recognized
+                and recognized == matched + unmatched
+            ):
+                return {
+                    "availability": "known",
+                    "configured_alias_count": configured,
+                    "recognized_guard_artifact_count": recognized,
+                    "matched_guard_artifact_count": matched,
+                    "unmatched_guard_artifact_count": unmatched,
+                }
+        if availability not in ("not_checked", "not_verified", "not_applicable"):
+            availability = "not_verified"
+    return {"availability": availability, **unavailable}
+
+
 def _native_observations(raw) -> dict:
     """Allowlist local process, Bridge RPC, and aggregate Agent task evidence."""
     states = {
@@ -687,6 +727,7 @@ def _native_observations(raw) -> dict:
         "agent_tasks": _empty_active_task_summary("not_checked"),
         "runtime_readiness": _empty_runtime_readiness("not_checked"),
         "guard_presence": _safe_guard_presence(None),
+        "owner_guard_inventory": _safe_owner_guard_inventory(None),
     }
     if not isinstance(raw, dict):
         return result
@@ -697,6 +738,7 @@ def _native_observations(raw) -> dict:
     result["agent_tasks"] = _safe_active_task_summary(raw.get("agent_tasks"))
     result["runtime_readiness"] = _safe_runtime_readiness(raw.get("runtime_readiness"))
     result["guard_presence"] = _safe_guard_presence(raw.get("guard_presence"))
+    result["owner_guard_inventory"] = _safe_owner_guard_inventory(raw.get("owner_guard_inventory"))
     state = raw.get("bridge_process")
     if isinstance(state, str) and state in states:
         result["bridge_process"] = state
