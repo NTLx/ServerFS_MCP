@@ -304,3 +304,28 @@ def test_owner_guard_inventory_fails_closed_on_unsafe_recognized_artifact(tmp_pa
     guard = active / guard_artifact_name(alias_lease_id("docs"))
     guard.symlink_to(tmp_path / "missing")
     assert observe_owner_guard_inventory(locks, ["docs"]) == {"availability": "not_verified"}
+
+def test_owner_guard_inventory_bounds_directory_entry_enumeration(tmp_path, monkeypatch):
+    from serverfs_mcp import agent_leases
+
+    locks = tmp_path.resolve() / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+
+    class Entry:
+        def __init__(self, name):
+            self.name = name
+
+    class Scan:
+        def __enter__(self):
+            return iter(Entry(str(index)) for index in range(2049))
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(agent_leases.os, "scandir", lambda _directory: Scan())
+
+    assert agent_leases.observe_owner_guard_inventory(locks, []) == {
+        "availability": "not_verified"
+    }

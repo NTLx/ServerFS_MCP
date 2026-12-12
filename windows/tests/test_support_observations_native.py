@@ -286,7 +286,7 @@ def test_guard_metadata_is_scoped_and_read_only(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
-def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(tmp_path):
+def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(tmp_path, monkeypatch):
     import json
 
     from serverfs_mcp import agent_leases
@@ -339,3 +339,19 @@ def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(t
         "unmatched_guard_artifact_count": 2,
     }
     assert "PRIVATE-GUARD-PAYLOAD" not in str(result)
+
+    class Entry:
+        def __init__(self, name):
+            self.name = name
+
+    class Scan:
+        def __enter__(self):
+            return iter(Entry(str(index)) for index in range(2049))
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(agent_leases.os, "scandir", lambda _directory: Scan())
+    assert agent_leases.observe_bound_guard_inventory(binding, sid=sid) == {
+        "availability": "not_verified"
+    }

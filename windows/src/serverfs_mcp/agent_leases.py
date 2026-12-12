@@ -169,6 +169,18 @@ def observe_bound_guard_presence(binding, *, sid: str) -> dict:
 
 
 _MAX_OWNER_GUARD_ARTIFACTS = 512
+_MAX_OWNER_GUARD_DIRECTORY_ENTRIES = 2048
+
+
+def _owner_guard_directory_entries(directory) -> tuple[str, ...]:
+    """Enumerate a bounded metadata-only directory snapshot."""
+    names = []
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if len(names) >= _MAX_OWNER_GUARD_DIRECTORY_ENTRIES:
+                raise ValueError("Owner guard directory exceeds entry budget")
+            names.append(entry.name)
+    return tuple(sorted(names))
 
 
 def observe_owner_guard_inventory(lock_dir: Path, aliases, *, sid: str) -> dict:
@@ -198,7 +210,7 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases, *, sid: str) -> dict:
             raise ValueError("invalid private directory")
 
         def sample(native):
-            entries = tuple(sorted(os.listdir(directory)))
+            entries = _owner_guard_directory_entries(directory)
             names = tuple(name for name in entries if is_guard_artifact_name(name))
             if len(names) > _MAX_OWNER_GUARD_ARTIFACTS:
                 raise ValueError("Owner guard inventory exceeds budget")
