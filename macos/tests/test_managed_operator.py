@@ -168,9 +168,7 @@ def test_support_bundle_bounds_connector_process_observations():
         native_observations={
             "source": "windows_task_scheduler",
             "connector_inventory": "known",
-            "connectors": [
-                {"provider": "openai", "state": "running"} for _ in range(17)
-            ],
+            "connectors": [{"provider": "openai", "state": "running"} for _ in range(17)],
         },
     )
 
