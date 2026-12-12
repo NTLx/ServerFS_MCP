@@ -296,7 +296,8 @@
         "connectors",
         "agent_tasks",
         "runtime_readiness",
-        "guard_presence"
+        "guard_presence",
+        "owner_guard_inventory"
       ],
       "properties": {
         "source": {
@@ -357,6 +358,42 @@
           "if": {"properties": {"availability": {"const": "known"}}},
           "then": {"properties": {"checked": {"type": "integer"}, "present": {"type": "integer"}}},
           "else": {"properties": {"checked": {"type": "null"}, "present": {"type": "null"}}}
+        },
+        "owner_guard_inventory": {
+          "description": "Owner-wide recognized guard artifact counts from stable metadata-only enumeration; not a lease or recovery proof.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "configured_alias_count",
+            "recognized_guard_artifact_count",
+            "matched_guard_artifact_count",
+            "unmatched_guard_artifact_count"
+          ],
+          "properties": {
+            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
+            "configured_alias_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
+            "recognized_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512},
+            "matched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
+            "unmatched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512}
+          },
+          "if": {"properties": {"availability": {"const": "known"}}},
+          "then": {
+            "properties": {
+              "configured_alias_count": {"type": "integer"},
+              "recognized_guard_artifact_count": {"type": "integer"},
+              "matched_guard_artifact_count": {"type": "integer"},
+              "unmatched_guard_artifact_count": {"type": "integer"}
+            }
+          },
+          "else": {
+            "properties": {
+              "configured_alias_count": {"type": "null"},
+              "recognized_guard_artifact_count": {"type": "null"},
+              "matched_guard_artifact_count": {"type": "null"},
+              "unmatched_guard_artifact_count": {"type": "null"}
+            }
+          }
         },
         "connectors": {
           "type": "array",

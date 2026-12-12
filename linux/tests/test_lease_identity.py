@@ -120,3 +120,13 @@ def test_two_native_workdirs_differing_only_in_case_keep_separate_leases() -> No
     assert lease_identity.lock_artifact_name(upper.lease_id) != lease_identity.lock_artifact_name(
         lower.lease_id
     )
+
+@pytest.mark.parametrize("name", ["01", "16", "0" * 40, "a" * 40])
+def test_guard_artifact_name_recognition(name: str) -> None:
+    assert lease_identity.is_guard_artifact_name(name) is True
+
+
+@pytest.mark.parametrize("name", ["00", "17", "01.lock", "A" * 40, "a" * 39, "a" * 41, "", None])
+def test_guard_artifact_name_rejects_non_artifacts(name) -> None:
+    assert lease_identity.is_guard_artifact_name(name) is False
+
