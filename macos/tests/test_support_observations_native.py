@@ -39,8 +39,10 @@ def test_owned_support_checks_all_aliases(
     locks.mkdir(mode=0o700)
     active.mkdir(mode=0o700)
     artifact = active / guard_artifact_name(alias_lease_id("one"))
-    artifact.write_text("private guard")
-    artifact.chmod(0o600)
+    disabled_artifact = active / guard_artifact_name(alias_lease_id("idle"))
+    for path in (artifact, disabled_artifact):
+        path.write_text("private guard")
+        path.chmod(0o600)
     resources = SimpleNamespace(
         bridge_id="fixture",
         state_dir=tmp_path / "owner-state",
@@ -56,6 +58,11 @@ def test_owned_support_checks_all_aliases(
             "bridge_id": "fixture",
             "lock_dir": str(locks),
             "managed_generation": generation,
+            "workdirs": [
+                {"alias": "one", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+                {"alias": "two", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+                {"alias": "idle", "agent_mode": "disabled", "repo_ops_enabled": False},
+            ],
         },
     )
     gate = managed_activation.ActivationRecord(
@@ -134,6 +141,13 @@ def test_owned_support_checks_all_aliases(
             "runtimes": [{"name": "codex", "available": True}],
         }
         assert result["guard_presence"] == {"availability": "known", "checked": 2, "present": 1}
+        assert result["owner_guard_inventory"] == {
+            "availability": "known",
+            "configured_alias_count": 3,
+            "recognized_guard_artifact_count": 2,
+            "matched_guard_artifact_count": 2,
+            "unmatched_guard_artifact_count": 0,
+        }
     else:
         assert result["runtime_readiness"] == {
             "availability": "not_verified",
@@ -163,7 +177,7 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, sce
         owner={
             "workdirs": [
                 {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
-                {"alias": "foreign", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+                {"alias": "foreign", "agent_mode": "disabled", "repo_ops_enabled": False},
             ]
         },
         manifest=document,

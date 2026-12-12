@@ -308,7 +308,7 @@ def test_owner_guard_inventory_counts_full_owner_scope_without_reading_payload(t
         "lock_dir": str(locks),
         "workdirs": [
             {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
-            {"alias": "repo", "agent_mode": "disabled", "repo_ops_enabled": True},
+            {"alias": "repo", "agent_mode": "disabled", "repo_ops_enabled": False},
         ],
     }
     config = root / "bridge.json"

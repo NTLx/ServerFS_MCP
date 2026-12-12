@@ -1,0 +1,84 @@
+"""Shared Owner guard inventory covers every configured lease alias."""
+
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+from serverfs_agent_bridge import (
+    linux_managed_owner_process,
+    linux_managed_owner_update,
+    linux_managed_shared_update,
+    managed_owner_gate,
+)
+
+
+def test_shared_guard_inventory_includes_agent_disabled_workdirs(monkeypatch, tmp_path):
+    generation = "a" * 32
+    state = SimpleNamespace(prepared_generation=generation)
+    policies = {
+        "docs": SimpleNamespace(mode="workspace-write", repo_ops_enabled=False),
+        "idle": SimpleNamespace(mode="disabled", repo_ops_enabled=False),
+    }
+    config = SimpleNamespace(
+        state_dir=tmp_path / "state",
+        socket_path=tmp_path / "bridge.sock",
+        policies=SimpleNamespace(_by_alias=policies),
+    )
+    captured = (state, {"bridge_id": "owner"}, config, {}, {})
+    running = SimpleNamespace(
+        invocation="b" * 32,
+        main_pid=123,
+        cgroup_identity=(1, 2),
+    )
+    service_actions = []
+    captures = []
+
+    monkeypatch.setattr(
+        linux_managed_shared_update,
+        "_capture_installed_shared",
+        lambda *args, **kwargs: captured,
+    )
+    monkeypatch.setattr(
+        linux_managed_shared_update,
+        "discover_shared_attachments",
+        lambda *args, **kwargs: (),
+    )
+
+    @contextmanager
+    def directory(_path):
+        yield object()
+
+    @contextmanager
+    def running_owner(bridge_id):
+        assert bridge_id == "owner"
+        yield running
+
+    monkeypatch.setattr(linux_managed_shared_update, "_directory", directory)
+    monkeypatch.setattr(
+        managed_owner_gate,
+        "_read",
+        lambda _parent: ("applied", managed_owner_gate.generation_revision(generation), None),
+    )
+    monkeypatch.setattr(
+        managed_owner_gate,
+        "owner_admission",
+        lambda *args, **kwargs: lambda: True,
+    )
+    monkeypatch.setattr(
+        linux_managed_owner_process,
+        "capture_running_owner",
+        running_owner,
+    )
+    monkeypatch.setattr(
+        linux_managed_owner_update,
+        "_service_action",
+        lambda _bridge_id, action: service_actions.append(action),
+    )
+
+    result = linux_managed_shared_update.inspect_shared_guard_inventory("owner")
+
+    assert result == {
+        "generation": generation,
+        "invocation": running.invocation,
+        "aliases": ["docs", "idle"],
+    }
+    assert service_actions == [None, None]

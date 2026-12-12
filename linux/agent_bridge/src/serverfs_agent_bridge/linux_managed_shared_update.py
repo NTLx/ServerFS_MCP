@@ -658,14 +658,9 @@ def inspect_shared_guard_inventory(bridge_id: str) -> dict:
             gate = read_gate(parent)
         if gate[:2] != ("applied", generation_revision(state.prepared_generation)):
             raise ValueError("Shared owner is not applied")
-        aliases = tuple(
-            sorted(
-                alias
-                for alias, policy in config.policies._by_alias.items()
-                if getattr(policy.mode, "value", policy.mode) != "disabled"
-                or policy.repo_ops_enabled
-            )
-        )
+        # BridgeConfig owns the complete lease inventory; disabled Agent workdirs
+        # still participate in ServerFS mutation leases and therefore in guard inventory.
+        aliases = tuple(sorted(config.policies._by_alias))
         if len(aliases) > 16 or len(set(aliases)) != len(aliases):
             raise ValueError("Shared Owner alias inventory differs")
         return (state, document, grants, bindings, attachments, gate, aliases), config

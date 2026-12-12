@@ -12,10 +12,10 @@ from serverfs_mcp.managed_activation import ActivationRecord, owner_generation_r
     ("scenario", "expected", "expected_calls"),
     [
         ("ready", "ready", ["verify", "ping", "verify"]),
-        ("ping_failed", "not_verified", ["verify", "ping"]),
+        ("ping_failed", "not_verified", ["verify", "ping", "verify"]),
         ("changed_receipt", "not_verified", ["verify", "ping", "verify"]),
         ("changed_gate", "not_verified", ["verify", "ping"]),
-        ("dormant", "not_applicable", ["verify"]),
+        ("dormant", "not_applicable", ["verify", "verify"]),
         ("blocked", "not_verified", []),
     ],
 )

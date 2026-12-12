@@ -226,14 +226,14 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases) -> dict:
         return {"availability": "not_verified"}
 
 
-def configured_guard_aliases(owner: dict) -> tuple[str, ...]:
-    """Extract the validated Agent/Repo Ops lease scope from a captured Owner config."""
+def _configured_owner_aliases(owner: dict) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Validate every Owner workdir and separately derive its Agent/Repo Ops subset."""
     from .lease_identity import alias_lease_id
 
     rows = owner.get("workdirs") if isinstance(owner, dict) else None
     if not isinstance(rows, list) or len(rows) > 16:
         raise ValueError("Owner workdir inventory is invalid")
-    aliases = []
+    all_aliases, agent_aliases = [], []
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Owner workdir inventory is invalid")
@@ -248,11 +248,22 @@ def configured_guard_aliases(owner: dict) -> tuple[str, ...]:
         repo_ops = row.get("repo_ops_enabled", False)
         if not isinstance(mode, str) or type(repo_ops) is not bool:
             raise ValueError("Owner workdir policy is invalid")
+        all_aliases.append(alias)
         if mode != "disabled" or repo_ops:
-            aliases.append(alias)
-    if len(set(aliases)) != len(aliases):
+            agent_aliases.append(alias)
+    if len(set(all_aliases)) != len(all_aliases):
         raise ValueError("Owner workdir aliases are ambiguous")
-    return tuple(sorted(aliases))
+    return tuple(sorted(all_aliases)), tuple(sorted(agent_aliases))
+
+
+def configured_guard_aliases(owner: dict) -> tuple[str, ...]:
+    """Return every configured Owner workdir, including Agent-disabled workdirs."""
+    return _configured_owner_aliases(owner)[0]
+
+
+def configured_agent_aliases(owner: dict) -> tuple[str, ...]:
+    """Return only aliases expected to have an Agent RPC client."""
+    return _configured_owner_aliases(owner)[1]
 
 
 def observe_owned_guard_inventory(resources, clients) -> dict:
@@ -263,12 +274,13 @@ def observe_owned_guard_inventory(resources, clients) -> dict:
         owner = _read_private_json(resources.config_path, max_bytes=1_048_576)
         generation = owner.get("managed_generation")
         aliases = configured_guard_aliases(owner)
+        agent_aliases = configured_agent_aliases(owner)
         if (
             owner.get("lease_key") != "alias"
             or owner.get("bridge_id") != resources.bridge_id
             or owner.get("lock_dir") != str(resources.lock_dir)
             or not generation
-            or set(clients) != set(aliases)
+            or set(clients) != set(agent_aliases)
             or any(client._managed_generation != generation for client in clients.values())
         ):
             return {"availability": "not_verified"}

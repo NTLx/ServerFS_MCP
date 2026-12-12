@@ -300,8 +300,8 @@ def observe_bound_guard_inventory(binding, *, sid: str) -> dict:
                 or type(repo_ops) is not bool
             ):
                 return {"availability": "not_verified"}
-            if mode != "disabled" or repo_ops:
-                aliases.append(alias)
+            # Every configured workdir has a lease identity, even when Agent is disabled.
+            aliases.append(alias)
         if len(set(aliases)) != len(aliases):
             return {"availability": "not_verified"}
         result = observe_owner_guard_inventory(binding.lock_dir, aliases, sid=sid)
