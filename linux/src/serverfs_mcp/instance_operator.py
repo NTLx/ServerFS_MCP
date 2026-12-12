@@ -1388,6 +1388,7 @@ class LinuxOperator:
             return None
 
     def support_observations(self):
+        from .agent_leases import observe_guard_presence
         from .managed_operator import observe_active_tasks
 
         result = {
@@ -1398,6 +1399,9 @@ class LinuxOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable" if self.bridge_root is None else "not_verified"
+            },
+            "guard_presence": {
                 "availability": "not_applicable" if self.bridge_root is None else "not_verified"
             },
         }
@@ -1464,6 +1468,9 @@ class LinuxOperator:
                                         if workdir.agent_mode != "disabled"
                                     ]
                                     result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                                result["guard_presence"] = observe_guard_presence(
+                                    self.bridge_root / "bridge/locks", receipt["slots"]
+                                )
                                 if self._capture() != candidate:
                                     raise ValueError("Core candidate changed")
                                 if self.bridge_mode == "shared":
@@ -1479,9 +1486,11 @@ class LinuxOperator:
                         else:
                             result["bridge_rpc"] = "not_applicable"
                             result["agent_tasks"] = observe_active_tasks({}, [])
+                            result["guard_presence"] = {"availability": "not_applicable"}
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
+                    result["guard_presence"] = {"availability": "not_verified"}
         try:
             self._network_check()
             records = self._connector_identity()

@@ -535,6 +535,28 @@ def _safe_active_task_summary(raw) -> dict:
     return {"availability": availability, **counts}
 
 
+def _safe_guard_presence(raw) -> dict:
+    """Keep only counts of observed guard artifacts, not their content or meaning."""
+    if raw is None:
+        availability = "not_checked"
+    elif not isinstance(raw, dict):
+        availability = "not_verified"
+    else:
+        availability = raw.get("availability")
+        if availability == "known":
+            checked, present = raw.get("checked"), raw.get("present")
+            if (
+                type(checked) is int
+                and type(present) is int
+                and 1 <= checked <= 16
+                and 0 <= present <= checked
+            ):
+                return {"availability": "known", "checked": checked, "present": present}
+        if availability not in ("not_checked", "not_verified", "not_applicable"):
+            availability = "not_verified"
+    return {"availability": availability, "checked": None, "present": None}
+
+
 def _native_observations(raw) -> dict:
     """Allowlist local process, Bridge RPC, and aggregate Agent task evidence."""
     states = {
@@ -555,6 +577,7 @@ def _native_observations(raw) -> dict:
         "connector_inventory": "not_checked",
         "connectors": [],
         "agent_tasks": _empty_active_task_summary("not_checked"),
+        "guard_presence": _safe_guard_presence(None),
     }
     if not isinstance(raw, dict):
         return result
@@ -563,6 +586,7 @@ def _native_observations(raw) -> dict:
         return result
     result["source"] = source
     result["agent_tasks"] = _safe_active_task_summary(raw.get("agent_tasks"))
+    result["guard_presence"] = _safe_guard_presence(raw.get("guard_presence"))
     state = raw.get("bridge_process")
     if isinstance(state, str) and state in states:
         result["bridge_process"] = state
@@ -653,7 +677,8 @@ def support_bundle_result(
             ),
             "Connector process observations do not establish public ingress readiness",
             "Task counts are a point-in-time snapshot; task IDs, prompts and results are omitted",
-            "Writer-lease liveness and recovery-guard inventory are not checked by this report",
+            "Writer-lease liveness is not checked; guard presence is attachment-scoped "
+            "metadata only, not a recovery or quiescence determination",
             "Raw log records, file contents, credentials and grants are omitted",
         ],
     }

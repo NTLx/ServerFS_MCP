@@ -445,6 +445,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     code, result = invoke(backend, "support-bundle", capsys)
     assert code == 0
     assert result["native_observations"] == {
+        "guard_presence": {"availability": "not_checked", "checked": None, "present": None},
         "source": "linux_managed",
         "bridge_process": "owner_alive",
         "bridge_admission": "applied",
@@ -470,6 +471,45 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     assert result["connectors"]["availability"] == "not_checked"
     assert result["bridge"]["availability"] == "ready"
     assert result["agent_tasks"]["availability"] == "not_checked"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            {"availability": "known", "checked": 2, "present": 1, "payload": "PRIVATE"},
+            {"availability": "known", "checked": 2, "present": 1},
+        ),
+        (
+            {"availability": "known", "checked": 1, "present": 2},
+            {"availability": "not_verified", "checked": None, "present": None},
+        ),
+        (
+            {"availability": "known", "checked": True, "present": 0},
+            {"availability": "not_verified", "checked": None, "present": None},
+        ),
+        (
+            {"availability": "known", "checked": 17, "present": 0},
+            {"availability": "not_verified", "checked": None, "present": None},
+        ),
+        (
+            {"availability": "not_applicable", "checked": 1, "present": 1},
+            {"availability": "not_applicable", "checked": None, "present": None},
+        ),
+    ],
+)
+def test_support_bundle_guard_metadata_is_bounded_and_redacted(raw, expected, capsys):
+    backend = Backend()
+    backend.support_observations = lambda: {
+        "source": "linux_managed",
+        "guard_presence": raw,
+    }
+
+    code, result = invoke(backend, "support-bundle", capsys)
+
+    assert code == 0
+    assert result["native_observations"]["guard_presence"] == expected
+    assert "PRIVATE" not in json.dumps(result)
 
 
 def test_active_task_observation_aggregates_only_allowlisted_counts():

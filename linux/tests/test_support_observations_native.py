@@ -70,6 +70,9 @@ def test_owned_support_uses_installed_host_attachment(
     assert result["connector_inventory"] == "known"
     assert result["agent_tasks"]["availability"] in {"not_applicable", "not_verified"}
     assert calls == expected_calls
+    assert result["guard_presence"]["availability"] == (
+        "not_applicable" if scenario == "dormant" else "not_verified"
+    )
 
 
 @pytest.mark.parametrize("policy_matches", [True, False])
@@ -167,3 +170,52 @@ def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path
     assert result["bridge_rpc"] == "ready"
     assert result["agent_tasks"]["availability"] == "not_applicable"
     assert calls == ["inspect", "inspect"]
+
+
+def test_guard_presence_scoped_and_read_only(tmp_path, monkeypatch):
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+
+    def guard(alias):
+        return active / guard_artifact_name(alias_lease_id(alias))
+
+    guard("docs").write_text("private payload")
+    guard("docs").chmod(0o600)
+    guard("unrelated").write_text("private unrelated")
+    guard("unrelated").chmod(0o600)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("diagnostics must not acquire a writer lease")
+
+    monkeypatch.setattr(agent_leases.fcntl, "flock", forbidden)
+    assert agent_leases.observe_guard_presence(locks, ["docs", "other"]) == {
+        "availability": "known",
+        "checked": 2,
+        "present": 1,
+    }
+    assert guard("docs").read_text() == "private payload"
+    assert len(list(active.iterdir())) == 2
+    assert agent_leases.observe_guard_presence(locks, ["docs", "docs"]) == {
+        "availability": "not_verified"
+    }
+
+
+def test_guard_presence_rejects_redirected_artifacts(tmp_path):
+    from serverfs_mcp.agent_leases import observe_guard_presence
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    locks = tmp_path / "locks"
+    active = locks / "active"
+    locks.mkdir(mode=0o700)
+    active.mkdir(mode=0o700)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    guard.symlink_to(tmp_path / "missing")
+    assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}
+    guard.unlink()
+    active.rmdir()
+    assert observe_guard_presence(locks, ["docs"]) == {"availability": "not_verified"}

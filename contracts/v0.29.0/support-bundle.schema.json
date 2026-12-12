@@ -259,7 +259,8 @@
         "bridge_rpc",
         "connector_inventory",
         "connectors",
-        "agent_tasks"
+        "agent_tasks",
+        "guard_presence"
       ],
       "properties": {
         "source": {
@@ -303,6 +304,20 @@
         },
         "agent_tasks": {
           "$ref": "#/$defs/agent_task_summary"
+        },
+        "guard_presence": {
+          "description": "Attachment-scoped guard artifact metadata only, not a lease or recovery proof.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "checked", "present"],
+          "properties": {
+            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
+            "checked": {"type": ["integer", "null"], "minimum": 1, "maximum": 16},
+            "present": {"type": ["integer", "null"], "minimum": 0, "maximum": 16}
+          },
+          "if": {"properties": {"availability": {"const": "known"}}},
+          "then": {"properties": {"checked": {"type": "integer"}, "present": {"type": "integer"}}},
+          "else": {"properties": {"checked": {"type": "null"}, "present": {"type": "null"}}}
         },
         "connectors": {
           "type": "array",
