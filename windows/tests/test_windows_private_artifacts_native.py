@@ -15,6 +15,7 @@ from serverfs_mcp.native_endpoint import current_user_sid
 from serverfs_mcp.windows_cloudflare_security import (
     _read_windows_file_sddl,
     _validate_private_sddl,
+    current_token_owner_sid,
 )
 from serverfs_mcp.windows_private_artifacts import protect_new_file
 
@@ -26,7 +27,9 @@ def test_new_private_artifact_has_real_protected_user_dacl(tmp_path: Path) -> No
     artifact.write_bytes(b"synthetic test only")
     sid = current_user_sid()
     protect_new_file(artifact, sid)
-    _validate_private_sddl(_read_windows_file_sddl(artifact), sid)
+    _validate_private_sddl(
+        _read_windows_file_sddl(artifact), sid, owner_sid=current_token_owner_sid()
+    )
     assert artifact.read_bytes() == b"synthetic test only"
 
 
@@ -37,7 +40,9 @@ def test_dacl_staging_does_not_touch_sibling_file(tmp_path: Path) -> None:
     sibling.write_bytes(b"unchanged")
     sid = current_user_sid()
     protect_new_file(artifact, sid)
-    _validate_private_sddl(_read_windows_file_sddl(artifact), sid)
+    _validate_private_sddl(
+        _read_windows_file_sddl(artifact), sid, owner_sid=current_token_owner_sid()
+    )
     assert sibling.read_bytes() == b"unchanged"
 
 
