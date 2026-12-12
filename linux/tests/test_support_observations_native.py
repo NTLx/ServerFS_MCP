@@ -99,9 +99,7 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
         settings=object(),
     )
     receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
-    request = {
-        "workdirs": [{"alias": "docs"}, {"alias": "idle"}] if policy_matches else []
-    }
+    request = {"workdirs": [{"alias": "docs"}, {"alias": "idle"}] if policy_matches else []}
     monkeypatch.setattr(module, "render_request_from_config", lambda *args: request)
 
     class Client:
