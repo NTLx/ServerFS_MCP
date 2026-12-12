@@ -107,7 +107,7 @@ def test_owned_support_checks_all_aliases(
 
 
 @pytest.mark.parametrize("valid", [True, False])
-def test_shared_support_uses_existing_live_attachment(monkeypatch, valid):
+def test_shared_support_uses_existing_live_attachment(monkeypatch, tmp_path, valid):
     identity = InstanceIdentity("fixture", "shared", "owner")
     document = {}
     captured = SimpleNamespace(
@@ -134,7 +134,7 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, valid):
         "capture_managed_shared_core",
         lambda *args, **kwargs: captured,
     )
-    backend = SimpleNamespace(identity=identity, document=document)
+    backend = SimpleNamespace(identity=identity, document=document, root=tmp_path)
     result = module.NativeOperator.support_observations(backend)
 
     assert result["bridge_rpc"] == ("ready" if valid else "not_verified")

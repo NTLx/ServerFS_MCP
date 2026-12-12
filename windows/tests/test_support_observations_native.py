@@ -9,22 +9,7 @@ from serverfs_mcp import managed_activation
 from serverfs_mcp.windows_v25 import runtime
 
 
-@pytest.mark.parametrize(
-    ("mode", "scenario", "expected", "expected_calls"),
-    [
-        ("managed-owned", "ready", "ready", ["owned", "ping"]),
-        ("managed-owned", "ping_failed", "not_verified", ["owned", "ping"]),
-        ("managed-owned", "changed_gate", "not_verified", ["owned", "ping"]),
-        ("managed-owned", "missing_generation", "not_verified", ["owned"]),
-        ("managed-shared", "ready", "ready", ["shared"]),
-        ("managed-shared", "blocked", "not_verified", ["shared"]),
-    ],
-)
-
-
 def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tmp_path):
-    from serverfs_mcp import managed_activation
-
     manifest = SimpleNamespace(
         instance_id="fixture",
         settings={"policy_mode": "managed-owned"},
@@ -88,6 +73,17 @@ def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tm
     assert "private-task-id" not in str(result)
 
 
+@pytest.mark.parametrize(
+    ("mode", "scenario", "expected", "expected_calls"),
+    [
+        ("managed-owned", "ready", "ready", ["owned", "ping", "owned"]),
+        ("managed-owned", "ping_failed", "not_verified", ["owned", "ping"]),
+        ("managed-owned", "changed_gate", "not_verified", ["owned", "ping"]),
+        ("managed-owned", "missing_generation", "not_verified", ["owned"]),
+        ("managed-shared", "ready", "ready", ["shared", "shared"]),
+        ("managed-shared", "blocked", "not_verified", ["shared"]),
+    ],
+)
 def test_support_requires_signed_applied_attachment(
     monkeypatch, tmp_path, mode, scenario, expected, expected_calls
 ):
