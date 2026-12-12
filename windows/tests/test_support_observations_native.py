@@ -22,7 +22,6 @@ from serverfs_mcp.windows_v25 import runtime
 )
 
 
-
 def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tmp_path):
     from serverfs_mcp import managed_activation
 
