@@ -1447,27 +1447,32 @@ class LinuxOperator:
                             or owner_generation_revision(receipt["generation"]) != gate.revision
                         ):
                             raise ValueError("Owner activation changed")
+                        task_scope_verified = self.bridge_mode == "shared"
+                        owner_guard_aliases = None
+                        if receipt["slots"] and self.bridge_mode == "owned":
+                            try:
+                                request = render_request_from_config(
+                                    candidate.workdirs, candidate.settings
+                                )
+                                task_scope_verified = (
+                                    self._owner_worker(
+                                        "verify", {"request": request, "transaction": None}
+                                    )
+                                    == receipt
+                                )
+                                if task_scope_verified:
+                                    # _policy_matches verifies the complete installed Owner
+                                    # workdir list, including Agent-disabled aliases. Only then
+                                    # may this Core candidate supply the inventory scope.
+                                    owner_guard_aliases = tuple(
+                                        workdir.alias for workdir in candidate.workdirs
+                                    )
+                            except Exception:  # noqa: BLE001 - keep Owner scope evidence independent
+                                task_scope_verified = False
                         if receipt["slots"]:
                             result["bridge_process"] = "owner_alive"
                             if ready:
                                 result["bridge_rpc"] = "ready"
-                                # An Owned receipt without a request proves the installed
-                                # attachment, not that edited TOML still describes it.
-                                # Never count only the candidate's narrower alias set.
-                                task_scope_verified = self.bridge_mode == "shared"
-                                if self.bridge_mode == "owned":
-                                    try:
-                                        request = render_request_from_config(
-                                            candidate.workdirs, candidate.settings
-                                        )
-                                        task_scope_verified = (
-                                            self._owner_worker(
-                                                "verify", {"request": request, "transaction": None}
-                                            )
-                                            == receipt
-                                        )
-                                    except Exception:  # noqa: BLE001 - keep RPC evidence independent
-                                        task_scope_verified = False
                                 if task_scope_verified:
                                     aliases = [
                                         workdir.alias
@@ -1503,9 +1508,11 @@ class LinuxOperator:
                                 )
                                 if owner_operator.guard_inventory() != owner_snapshot:
                                     inventory = {"availability": "not_verified"}
+                            elif owner_guard_aliases is None:
+                                inventory = {"availability": "not_verified"}
                             else:
                                 inventory = observe_owner_guard_inventory(
-                                    self.bridge_root / "bridge/locks", tuple(receipt["slots"])
+                                    self.bridge_root / "bridge/locks", owner_guard_aliases
                                 )
                             result["owner_guard_inventory"] = inventory
                         except Exception:  # noqa: BLE001 - independent Owner evidence

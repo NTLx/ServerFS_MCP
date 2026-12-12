@@ -81,19 +81,27 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
 
     active = tmp_path / "bridge/locks/active"
     active.mkdir(mode=0o700, parents=True)
-    guard = active / guard_artifact_name(alias_lease_id("docs"))
-    guard.write_text("private guard payload")
-    guard.chmod(0o600)
+    for alias in ("docs", "idle"):
+        guard = active / guard_artifact_name(alias_lease_id(alias))
+        guard.write_text("private guard payload")
+        guard.chmod(0o600)
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
     candidate = SimpleNamespace(
         workdirs=(
-            (SimpleNamespace(alias="docs", agent_mode="workspace-write"),) if policy_matches else ()
+            (
+                SimpleNamespace(alias="docs", agent_mode="workspace-write"),
+                SimpleNamespace(alias="idle", agent_mode="disabled"),
+            )
+            if policy_matches
+            else ()
         ),
         settings=object(),
     )
     receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
-    request = {"workdirs": [{"alias": "docs"}] if policy_matches else []}
+    request = {
+        "workdirs": [{"alias": "docs"}, {"alias": "idle"}] if policy_matches else []
+    }
     monkeypatch.setattr(module, "render_request_from_config", lambda *args: request)
 
     class Client:
@@ -140,12 +148,20 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
     assert "private guard payload" not in str(result)
     if not policy_matches:
+        assert result["owner_guard_inventory"] == {"availability": "not_verified"}
         assert result["agent_tasks"] == {"availability": "not_verified"}
         assert result["runtime_readiness"] == {
             "availability": "not_verified",
             "runtimes": [],
         }
         return
+    assert result["owner_guard_inventory"] == {
+        "availability": "known",
+        "configured_alias_count": 2,
+        "recognized_guard_artifact_count": 2,
+        "matched_guard_artifact_count": 2,
+        "unmatched_guard_artifact_count": 0,
+    }
     assert result["runtime_readiness"] == {
         "availability": "known",
         "runtimes": [{"name": "codex", "available": True}],
