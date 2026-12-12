@@ -116,6 +116,18 @@ Choose one caller authentication mode:
 
 Explicit Compose Linux defaults both off; the managed direct-HTTP stage generates a unique private bearer key. Do not publish an unauthenticated Core. Native HTTP requires one mode. Local stdio does not use HTTP authentication. Connector credentials are separate; the named OpenAI HTTP Connector requires static bearer admission.
 
+### Optional Tailscale Serve / Funnel
+
+ServerFS does not manage Tailscale or create Tailscale mappings. You can place an **externally managed** Tailscale Serve reverse proxy in front of an existing direct-HTTP Core, using its loopback listener as the backend. Keep the Core's normal Host/Origin checks, DNS-rebinding protection and caller authentication enabled.
+
+- **Serve** exposes the HTTPS endpoint to devices that can reach the same tailnet. It does not make a private tailnet endpoint reachable from a cloud-hosted MCP client that is not on that tailnet.
+- **Funnel** makes the selected endpoint publicly reachable. Treat it as public Internet exposure: use a strong ServerFS API Key or OAuth configuration, admit only the exact public Host and required Origin values, and obtain explicit authorization before enabling it.
+- Configure the Host allowlist for the authority that the Core actually receives through the proxy; configure Origin separately for browser-based callers. Verify both with an authenticated request through the real Tailscale endpoint. Do not assume tailnet membership replaces ServerFS authentication or that a running Serve process proves MCP ingress is healthy.
+- Tailscale terminates external HTTPS; keep the backend bound to loopback where possible. Do not broaden the Core listener to a LAN/public interface merely to make the proxy work.
+- Manage mappings outside ServerFS. Inspect existing Serve/Funnel status before changing them, remove only the mapping owned by this ServerFS endpoint, and avoid global reset operations that could disrupt other applications.
+
+This is deployment guidance only. ServerFS does not install a Tailscale dependency, change firewall rules, provision Serve/Funnel, or claim live endpoint validation. For public Funnel exposure, separately verify authentication, Host/Origin admission and teardown before use.
+
 ## 5. Enable capabilities only when needed
 
 <div class="sf-table-scroll" role="region" aria-label="Capability / Policy and prerequisite" tabindex="0">

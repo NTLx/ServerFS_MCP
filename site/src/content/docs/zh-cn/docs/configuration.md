@@ -116,6 +116,18 @@ Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/
 
 显式 Compose 路径默认关闭两者；managed 直接 HTTP staging 则生成唯一私有 bearer key。不得发布未认证的 Core。原生 HTTP 必须配置一种认证方式。本地 stdio 不使用 HTTP 认证。Connector 凭据独立；命名 OpenAI HTTP Connector 要求静态 bearer 认证。
 
+### 可选的 Tailscale Serve / Funnel
+
+ServerFS 不管理 Tailscale，也不会创建 Tailscale 映射。可以在现有 direct-HTTP Core 前放置**由管理员独立管理**的 Tailscale Serve 反向代理，并将 Core 的 loopback 监听端口作为后端。Core 原有的 Host/Origin 校验、DNS rebinding 防护和调用方认证必须保持开启。
+
+- **Serve** 将 HTTPS 入口提供给能够访问同一 tailnet 的设备。它不会让不在该 tailnet 上的云端 MCP 客户端自动访问私有入口。
+- **Funnel** 会将选定入口公开到互联网。必须按公网暴露处理：配置强度足够的 ServerFS API Key 或 OAuth，仅允许精确的公网 Host 和所需 Origin，并在启用前取得明确授权。
+- Host 白名单应匹配 Core 经代理后实际收到的 authority；浏览器调用方的 Origin 需要单独配置。通过真实 Tailscale 入口执行带认证请求，分别验证两项规则。不要假定 tailnet 成员身份可以替代 ServerFS 认证，也不要把 Serve 进程运行视为 MCP 公网入口健康证明。
+- Tailscale 在外部终止 HTTPS；条件允许时，后端应继续仅绑定 loopback。不要仅为适配代理而将 Core 监听扩大到 LAN 或公网网卡。
+- 映射在 ServerFS 之外管理。修改前检查已有 Serve/Funnel 状态，只移除归属于该 ServerFS 入口的映射；避免可能影响其他应用的全局 reset 操作。
+
+以上仅为部署指引。ServerFS 不安装 Tailscale 依赖、不修改防火墙、不配置 Serve/Funnel，也不宣称已完成真实入口验证。公开 Funnel 投入使用前，必须另行验证认证、Host/Origin 准入及映射清理。
+
 ## 5. 按需启用能力
 
 <div class="sf-table-scroll" role="region" aria-label="能力 / 策略与前提" tabindex="0">
