@@ -775,6 +775,7 @@ def test_runtime_readiness_fails_closed_on_partial_or_conflicting_probes():
         {"docs": GoodClient(), "repo": FailedClient()}, ["docs", "repo"]
     )
     assert partial == {"availability": "not_verified", "runtimes": []}
+
     class ConflictingClient:
         async def call(self, method, params):
             return {"runtimes": [{"name": "codex", "available": False}]}
