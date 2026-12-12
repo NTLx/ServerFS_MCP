@@ -119,11 +119,64 @@ def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(cap
     assert result["connectors"] == {
         "ownership": "independent",
         "availability": "not_checked",
+        "process_inventory": "not_checked",
+        "processes": [],
     }
     assert result["logs"]["status"] == "omitted"
     assert result["configuration_preview"]["target_id"] == "fixture"
     assert REVISION not in json.dumps(result)
     assert backend.calls == ["preview"]
+
+
+def test_support_bundle_separates_connector_process_observations_from_ingress():
+    preview = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    result = support_bundle_result(
+        "fixture",
+        preview,
+        bridge_mode="owned",
+        platform_name="linux",
+        native_observations={
+            "source": "linux_managed",
+            "connector_inventory": "known",
+            "connectors": [{"provider": "cloudflare", "state": "offline"}],
+        },
+    )
+
+    assert result["connectors"] == {
+        "ownership": "independent",
+        "availability": "not_checked",
+        "process_inventory": "known",
+        "processes": [{"provider": "cloudflare", "state": "offline"}],
+    }
+
+
+def test_support_bundle_bounds_connector_process_observations():
+    preview = preview_result(
+        "fixture",
+        {"configuration_state": "unknown", "component_state": "unknown"},
+        container_action="unknown",
+    )
+    result = support_bundle_result(
+        "fixture",
+        preview,
+        bridge_mode="owned",
+        platform_name="linux",
+        native_observations={
+            "source": "windows_task_scheduler",
+            "connector_inventory": "known",
+            "connectors": [
+                {"provider": "openai", "state": "running"} for _ in range(17)
+            ],
+        },
+    )
+
+    assert result["connectors"]["process_inventory"] == "truncated"
+    assert len(result["connectors"]["processes"]) == 16
+    assert result["connectors"]["availability"] == "not_checked"
 
 
 def test_support_bundle_result_does_not_claim_unobserved_bridge_or_connector_health():

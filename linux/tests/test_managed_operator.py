@@ -119,6 +119,8 @@ def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(cap
     assert result["connectors"] == {
         "ownership": "independent",
         "availability": "not_checked",
+        "process_inventory": "not_checked",
+        "processes": [],
     }
     assert result["logs"]["status"] == "omitted"
     assert result["configuration_preview"]["target_id"] == "fixture"

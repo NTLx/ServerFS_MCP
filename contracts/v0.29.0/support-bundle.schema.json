@@ -184,14 +184,36 @@
       "additionalProperties": false,
       "required": [
         "ownership",
-        "availability"
+        "availability",
+        "process_inventory",
+        "processes"
       ],
       "properties": {
-        "ownership": {
-          "const": "independent"
-        },
+        "ownership": {"const": "independent"},
         "availability": {
-          "const": "not_checked"
+          "const": "not_checked",
+          "description": "Public MCP ingress is not probed by this local support bundle."
+        },
+        "process_inventory": {
+          "enum": ["not_checked", "not_verified", "known", "truncated", "not_supported"]
+        },
+        "processes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "state"],
+            "properties": {
+              "provider": {"enum": ["cloudflare", "openai"]},
+              "state": {
+                "enum": [
+                  "not_checked", "not_verified", "not_registered", "needs_approval",
+                  "offline", "owner_alive", "running", "disabled"
+                ]
+              }
+            }
+          }
         }
       }
     },

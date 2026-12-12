@@ -631,7 +631,10 @@ def support_bundle_result(
         },
         "connectors": {
             "ownership": "independent",
+            # Process state is useful local evidence, but never proves public MCP ingress.
             "availability": "not_checked",
+            "process_inventory": native["connector_inventory"],
+            "processes": native["connectors"],
         },
         "configuration_preview": preview,
         "native_observations": native,
