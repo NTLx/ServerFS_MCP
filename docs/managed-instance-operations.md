@@ -84,3 +84,21 @@ The command semantics are common; the implementation remains platform-native.
 - No hot reload, file watcher, central configuration service or remote MCP configuration mutation is part of this design.
 
 If validation or restart refuses, inspect the redacted error and `status`, correct the administrator configuration, and retry. Do not bypass a refusal by weakening Bridge grants or platform-native filesystem isolation.
+
+
+## Safe stop semantics
+
+A task cancellation, Connector stop, Core stop and Bridge Owner stop are different operations. Select the narrowest scope and verify the resulting state.
+
+| Intent | Existing operation | Boundary |
+| --- | --- | --- |
+| Cancel one Agent task | `cancel_agent_task` or the optional Agent Tasks App | Records cancellation and requests a bounded best-effort Provider/process stop. A `cancelled` status is not proof that the process exited or its writer lease/recovery guard was released. Verify cleanup; never clear a guard manually. |
+| Close local ingress | Stop only the selected Connector using its platform-native operation | Stops that local Connector component, not external DNS/Tunnel configuration. Verify public ingress separately. Core and Bridge lifecycle remain independent. |
+| Stop a File-only Core | macOS: named `stop --component core`; Windows: named `core ... stop`; Linux managed: no public stop command in this candidate | A Core stop closes its MCP sessions. It does not prove an Agent Provider process has exited. Managed Linux must not substitute raw Compose or systemd operations for a missing managed stop command. |
+| Stop an Owned pair | macOS: `owned-stop`; Windows: stop the exact Core, then its exact Bridge after Core-offline verification | Stop the selected Connectors first. The Windows Bridge stop requires its dependent Core to be offline. Linux managed Owned currently has no public stop command. |
+| Stop one Shared Core | macOS: `shared-stop --bridge-id <id>`; Windows: stop only the selected `core` component | Stops only that Core. It never stops the Shared Bridge Owner or peer Cores. Linux managed Shared currently has no public stop command. |
+| Stop a Shared Bridge Owner | Owner-level operation only; Windows exposes the named `bridge stop` path after its dependent Core is offline | A Shared Core cannot stop its Owner or another Core. Current Linux and macOS Owner CLIs expose validate/status/restart, not a standalone Owner stop. Do not use raw service-manager commands to bypass this boundary. |
+
+Use the [Linux runbook](../linux/deployment/linux/README.md), [macOS runbook](../macos/deployment/macos/README.md), and [Windows native operations guide](../windows/deployment/windows/native-operations.md) for exact platform command syntax. On Linux, selected-service `docker compose stop` instructions apply only to the explicitly non-managed Compose topology with its complete saved project/env/overlay selection; they do not authorize raw Compose operations against a managed named instance. The Windows legacy `serverfs service stop` is not a substitute for the named-component controller.
+
+Before stopping a Core or Owner, account for active tasks, attached Cores, Connectors, writer leases and recovery guards. Unknown prior Provider execution remains unknown and fail-closed. A service stop is not a task-cancellation acknowledgement, and a task-cancellation acknowledgement is not proof of process exit. No forced kill, global cleanup, guard deletion or recovery mutation is part of this workflow.

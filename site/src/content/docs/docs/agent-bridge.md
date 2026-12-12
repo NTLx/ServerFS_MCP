@@ -44,6 +44,8 @@ Agent delegation is not a shell or arbitrary argv interface. Codex, Claude, Qode
 
 On Hosts that support MCP Apps and server tool calls, the optional Agent Tasks view can request cancellation after re-reading the selected task and requiring explicit confirmation. The returned terminal status does not prove provider-process exit or lease cleanup; verify cleanup before starting another write task.
 
+A task cancellation is not a service stop. Stopping a Connector stops only that local ingress component; external DNS/Tunnel configuration must be checked separately. Stopping a Core closes its MCP sessions but does not prove a Provider process has exited. A Shared Core cannot stop its Bridge Owner or peer Cores. Use the platform-native managed-instance runbook for scoped operations. The current managed Linux candidate does not expose a public Core/Owner stop command; do not substitute raw Compose or systemd operations.
+
 ### Idempotent retry and session continuation
 
 - On v1-compatible attachments, where supported, reuse the same `idempotency_key` and submission to recover the retained task; changed content fails with `AGENT_IDEMPOTENCY_CONFLICT`. Session continuation depends on the runtime and current policy.

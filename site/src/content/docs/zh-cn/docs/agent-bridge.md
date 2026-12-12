@@ -93,3 +93,6 @@ Provider 认证由原生 runtime 管理。Linux Bridge 运行配置包含私有 
 诊断通过私有 RPC 提供有界投影，不新增公开工具，也不是持久化分布式追踪系统。任务诊断可能返回 `available`、`unknown_task`、`not_retained` 或 CLI 的 `bridge_unavailable`。重启不会重建丢失的内存历史。勿对外暴露私有日志或凭据。
 
 委派任务只需写清目标、精确范围、允许变更、停止条件和所需证据；按真实能力边界拆分。ServerFS 原样转发 prompt，不得通过伪装或碎片化指令绕过 Provider 安全检查，也不得削弱授权及审计。
+
+
+任务取消不等于服务停止。停止 Connector 只停止对应的本地入口组件；外部 DNS/Tunnel 配置仍需单独检查。停止 Core 会关闭其 MCP 会话，但不证明 Provider 进程已退出。Shared Core 无权停止 Bridge Owner 或其他 Core。应按平台原生管理实例手册执行精确范围的操作。当前 managed Linux 候选版本尚未提供公开的 Core/Owner stop 命令，不得以原始 Compose/systemd 操作替代。
