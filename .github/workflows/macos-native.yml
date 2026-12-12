@@ -160,6 +160,14 @@ jobs:
           SERVERFS_LAUNCHD_PROCESS_GROUP_ACCEPTANCE: "0"
         run: uv run pytest
 
+      - name: Set up Node.js for MCP App view tests
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Test Agent Tasks MCP App view
+        run: node tests/agent_tasks_app_view.mjs
+
       - name: Verify disposable launchd process-group cleanup and restart ordering
         if: runner.environment == 'github-hosted'
         shell: bash
