@@ -13,7 +13,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from .errors import AgentLeaseError, WorkdirBusyError, WorkdirRecoveryRequiredError
-from .lease_identity import alias_lease_id, guard_artifact_name, lock_artifact_name, validate_lease_id
+from .lease_identity import (
+    alias_lease_id,
+    guard_artifact_name,
+    lock_artifact_name,
+    validate_lease_id,
+)
 
 
 @contextlib.contextmanager

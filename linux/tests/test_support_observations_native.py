@@ -77,6 +77,13 @@ def test_owned_support_uses_installed_host_attachment(
 
 @pytest.mark.parametrize("policy_matches", [True, False])
 def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path, policy_matches):
+    from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
+
+    active = tmp_path / "bridge/locks/active"
+    active.mkdir(mode=0o700, parents=True)
+    guard = active / guard_artifact_name(alias_lease_id("docs"))
+    guard.write_text("private guard payload")
+    guard.chmod(0o600)
     generation = "a" * 32
     gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
     candidate = SimpleNamespace(
@@ -127,6 +134,8 @@ def test_owned_support_reports_redacted_active_task_counts(monkeypatch, tmp_path
     result = module.LinuxOperator.support_observations(backend)
 
     assert result["bridge_rpc"] == "ready"
+    assert result["guard_presence"] == {"availability": "known", "checked": 1, "present": 1}
+    assert "private guard payload" not in str(result)
     if not policy_matches:
         assert result["agent_tasks"] == {"availability": "not_verified"}
         return
