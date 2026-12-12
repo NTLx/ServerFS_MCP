@@ -3,6 +3,8 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+import test_linux_v0250_provision  # noqa: F401 - add the Core source tree to the test path
+
 from serverfs_agent_bridge import (
     linux_managed_owner_process,
     linux_managed_owner_update,
@@ -30,7 +32,6 @@ def test_shared_guard_inventory_includes_agent_disabled_workdirs(monkeypatch, tm
         cgroup_identity=(1, 2),
     )
     service_actions = []
-    captures = []
 
     monkeypatch.setattr(
         linux_managed_shared_update,

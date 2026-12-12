@@ -262,7 +262,7 @@ def observe_owner_guard_inventory(lock_dir: Path, aliases, *, sid: str) -> dict:
 
 
 def observe_bound_guard_inventory(binding, *, sid: str) -> dict:
-    """Use the verified Owner config to inventory every configured Agent/Repo Ops alias."""
+    """Use the verified Owner config to inventory every configured workdir alias."""
     try:
         import json
         import ntpath
