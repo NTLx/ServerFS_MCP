@@ -61,7 +61,7 @@ Where the MCP host supports resources, read `serverfs://capabilities` for a comp
 
 ## 4. macOS and Windows: native stdio or managed HTTP
 
-For a local MCP client, macOS and Windows can run the Core directly over stdio. Start from the [Reader template](./configuration/), replace its example with a native absolute path, and configure the client to launch the matching installed ServerFS Python environment with:
+For a local MCP client, macOS and Windows can run the Core directly over stdio. Start from the [Reader template](../configuration/), replace its example with a native absolute path, and configure the client to launch the matching installed ServerFS Python environment with:
 
 ```text
 serverfs serve --config <absolute-private-config-path>

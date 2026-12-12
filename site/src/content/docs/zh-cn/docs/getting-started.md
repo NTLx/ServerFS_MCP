@@ -61,7 +61,7 @@ Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状
 
 ## 4. macOS 和 Windows：原生 stdio 或托管 HTTP
 
-本地 MCP 客户端可以在 macOS 和 Windows 上直接通过 stdio 运行 Core。先使用[Reader 模板](./configuration/)，将示例路径替换为平台原生绝对路径，再配置客户端，使用匹配版本的 ServerFS Python 环境执行：
+本地 MCP 客户端可以在 macOS 和 Windows 上直接通过 stdio 运行 Core。先使用[Reader 模板](../configuration/)，将示例路径替换为平台原生绝对路径，再配置客户端，使用匹配版本的 ServerFS Python 环境执行：
 
 ```text
 serverfs serve --config <absolute-private-config-path>

@@ -88,9 +88,7 @@ def test_bilingual_starting_templates_are_valid_and_policy_equivalent() -> None:
 
 
 def test_getting_started_pages_document_the_minimal_authenticated_path() -> None:
-    english = (ROOT / "site/src/content/docs/docs/getting-started.md").read_text(
-        encoding="utf-8"
-    )
+    english = (ROOT / "site/src/content/docs/docs/getting-started.md").read_text(encoding="utf-8")
     chinese = (ROOT / "site/src/content/docs/zh-cn/docs/getting-started.md").read_text(
         encoding="utf-8"
     )
