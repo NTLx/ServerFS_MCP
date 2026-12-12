@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .config import BridgeConfig
 from .core_grants_private import _parse_grants
+from .errors import ManagedTaskStateBlocked
 from .leases import hold_existing_owner_leases
 from .linux_managed_owner_process import (
     RunningOwner,
@@ -566,12 +567,13 @@ def prepare_request(
         if observation_only:
             root = config.state_dir.parent.parent
             captured = preflight_owner_update(root, previous=previous, candidate_document=candidate)
-            if TaskStore.inspect_managed_transition_blockers(
+            blockers = TaskStore.inspect_managed_transition_blockers(
                 config.state_dir,
                 core_id=previous.credential.core_id,
                 rebound_aliases=captured.plan.rebound_aliases,
-            ):
-                raise ValueError("owner durable task state is unsafe")
+            )
+            if blockers:
+                raise ManagedTaskStateBlocked(blockers, "owner durable task state is unsafe")
         else:
             _require_idle(config, previous, candidate)
     if inspect_attachment(bridge_id, core_id, None) != old:
@@ -861,6 +863,11 @@ def main() -> int:
                 finally:
                     os.close(fd)
             result = {"state": args.action}
+    except ManagedTaskStateBlocked as exc:
+        if args.action == "preview":
+            return exc.preview_exit_code
+        print("managed owner update refused", file=sys.stderr)
+        return 2
     except Exception:  # noqa: BLE001 - never disclose private configuration
         print("managed owner update refused", file=sys.stderr)
         return 2

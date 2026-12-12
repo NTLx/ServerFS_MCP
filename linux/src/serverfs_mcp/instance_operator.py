@@ -261,11 +261,19 @@ def _installed_owner_worker(bridge_id, module, arguments, payload, *, timeout=25
         cwd=release,
         check=False,
     )
+    if current.resolve(strict=True) != release:
+        raise ValueError
     if (
-        proc.returncode
-        or not 0 < len(proc.stdout) <= 16384
-        or current.resolve(strict=True) != release
+        module == "serverfs_agent_bridge.linux_managed_owner_update"
+        and arguments
+        and arguments[0] == "preview"
     ):
+        from .managed_operator import preview_task_state_refusal
+
+        refusal = preview_task_state_refusal(proc.returncode, proc.stdout)
+        if refusal is not None:
+            raise refusal
+    if proc.returncode or not 0 < len(proc.stdout) <= 16384:
         raise ValueError
     return json.loads(proc.stdout)
 
@@ -476,6 +484,13 @@ class LinuxOperator:
                 ):
                     raise ValueError
             return receipt
+        except OperatorRefusal as exc:
+            if action == "preview" and exc.reason in {
+                "ACTIVE_TASK_CONFLICT",
+                "DURABLE_TASK_STATE_BLOCKED",
+            }:
+                raise
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
         except Exception:  # noqa: BLE001 - no native or private policy diagnostics
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
 

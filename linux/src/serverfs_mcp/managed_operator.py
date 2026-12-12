@@ -27,6 +27,14 @@ class OperatorRefusal(ValueError):
         self.code = code
 
 
+def preview_task_state_refusal(returncode: int, stdout: str) -> OperatorRefusal | None:
+    """Decode only the installed preview worker's fixed refusal exit codes."""
+    if stdout != "":
+        return None
+    reason = {6: "ACTIVE_TASK_CONFLICT", 7: "DURABLE_TASK_STATE_BLOCKED"}.get(returncode)
+    return OperatorRefusal(reason) if reason is not None else None
+
+
 def _envelope(target: str, operation: str, observation: dict, code: int, reason: str | None):
     effective = observation.get("effective_revision")
     configured = observation.get("configured_revision")
@@ -239,6 +247,8 @@ def preview_result(
         "PRIVATE_INPUT_UNSAFE",
         "ROOT_CONFLICT",
         "BUSY",
+        "ACTIVE_TASK_CONFLICT",
+        "DURABLE_TASK_STATE_BLOCKED",
     }
     if reason_code not in allowed_reasons:
         reason_code = "NOT_VERIFIED"
@@ -287,8 +297,10 @@ def preview_result(
     elif reason_code is None and state == "applying":
         reason_code = "BUSY"
 
-    if reason_code == "BUSY":
+    if reason_code in {"BUSY", "ACTIVE_TASK_CONFLICT", "DURABLE_TASK_STATE_BLOCKED"}:
         outcome = "blocked"
+        if reason_code != "BUSY" and state == "invalid":
+            state = "unknown"
     elif reason_code == "CONFIG_CHANGED":
         outcome = "stale"
     elif reason_code == "NOT_VERIFIED":
@@ -343,7 +355,8 @@ def preview_result(
     if bridge_changed and "core" in affected_components:
         affected_components.append("bridge")
     limitations = [
-        "active task and writer-lease conflicts are not checked by this preview",
+        "Durable task refusals are reported when observed; absence is not a quiescence proof. "
+        "Writer-lease conflicts are not checked by this preview",
         "affected_components describes observed capability impact, not a complete "
         "native restart plan; independent Connector and other Bridge policy impact is not checked",
     ]
@@ -368,7 +381,9 @@ def preview_result(
         "container_action": container_action,
         "container_recreation_required": recreation,
         "owner_authorization_required": owner_authorization_required,
-        "active_task_conflicts": "not_checked",
+        "active_task_conflicts": (
+            "detected" if reason_code == "ACTIVE_TASK_CONFLICT" else "not_checked"
+        ),
         "before_after_capability_diff": capability_diff,
         "reason_code": reason_code,
         "limitations": limitations,
