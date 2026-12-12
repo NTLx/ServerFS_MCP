@@ -85,16 +85,12 @@ def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path
         return {"generation": generation, "slots": {"docs": "/workdirs/01"}}
 
     monkeypatch.setattr(module, "read_record", lambda _: gate)
-    monkeypatch.setattr(
-        module.LinuxOperator,
-        "_signed_owner_clients",
-        lambda self, generation, slots, verify_rpc=True: {},
-    )
     backend = SimpleNamespace(
         bridge_root=tmp_path,
         bridge_mode="shared",
         _capture=lambda: candidate,
         _attachment=attachment,
+        _signed_owner_clients=lambda generation, slots, verify_rpc=True: {},
         _network_check=lambda: None,
         _connector_identity=dict,
     )

@@ -20,6 +20,77 @@ from serverfs_mcp.windows_v25 import runtime
         ("managed-shared", "blocked", "not_verified", ["shared"]),
     ],
 )
+
+
+
+def test_owned_support_reports_only_aggregate_active_task_counts(monkeypatch, tmp_path):
+    from serverfs_mcp import managed_activation
+
+    manifest = SimpleNamespace(
+        instance_id="fixture",
+        settings={"policy_mode": "managed-owned"},
+        sid="fixture",
+    )
+    workdir = SimpleNamespace(alias="docs", agent_mode="workspace-write")
+    candidate = SimpleNamespace(
+        settings=SimpleNamespace(log_level="INFO"),
+        workdirs=(workdir,),
+    )
+    bridge = object()
+    gate = SimpleNamespace(phase="applied")
+
+    class Client:
+        async def call(self, method, params):
+            assert method == "task.list"
+            assert params == {"workdir": "docs", "status": "active", "limit": 100}
+            return {
+                "tasks": [
+                    {
+                        "task_id": "private-task-id",
+                        "status": "waiting_for_question",
+                        "pending_interaction": "question",
+                    }
+                ],
+                "next_cursor": None,
+            }
+
+    client = Client()
+    binding = SimpleNamespace(
+        managed_generation="a" * 32,
+        bridge_id="fixture",
+        build_wiring=lambda **kwargs: ("settings", client),
+    )
+    captured = (candidate, {}, binding, bridge, gate)
+
+    monkeypatch.setattr(module, "capture_managed_owned", lambda _: captured)
+    monkeypatch.setattr(module.storage, "load", lambda *args: bridge)
+    monkeypatch.setattr(module.storage, "home", lambda *args: tmp_path)
+    monkeypatch.setattr(module.storage, "component_inventory", lambda _: [])
+    monkeypatch.setattr(
+        runtime, "_require_managed_core_peer_ready", lambda *args: None
+    )
+    monkeypatch.setattr(managed_activation, "read_record", lambda *args, **kwargs: gate)
+    backend = SimpleNamespace(
+        manifest=manifest,
+        scheduler=SimpleNamespace(status=lambda _: {"readiness": "owner_alive"}),
+    )
+
+    result = module.NativeOperator.support_observations(backend)
+
+    assert result["bridge_rpc"] == "ready"
+    assert result["agent_tasks"] == {
+        "availability": "known",
+        "active": 1,
+        "queued": 0,
+        "starting": 0,
+        "running": 0,
+        "waiting_for_approval": 0,
+        "waiting_for_question": 1,
+        "pending_interactions": 1,
+    }
+    assert "private-task-id" not in str(result)
+
+
 def test_support_requires_signed_applied_attachment(
     monkeypatch, tmp_path, mode, scenario, expected, expected_calls
 ):
@@ -29,7 +100,10 @@ def test_support_requires_signed_applied_attachment(
     )
     bridge = object()
     gate = SimpleNamespace(phase="authorized" if scenario == "blocked" else "applied")
-    candidate = SimpleNamespace(settings=SimpleNamespace(log_level="INFO"))
+    candidate = SimpleNamespace(
+        settings=SimpleNamespace(log_level="INFO"),
+        workdirs=(),
+    )
     binding = SimpleNamespace(
         managed_generation=None if scenario == "missing_generation" else "a" * 32,
         bridge_id=owner,

@@ -43,9 +43,18 @@ def test_owned_support_checks_all_aliases(
     core_gate = managed_activation.ActivationRecord("applied", "d" * 64, "b" * 32)
     changed_gate = managed_activation.ActivationRecord("applied", gate.revision, "c" * 32)
     calls = []
-    clients = {
-        name: SimpleNamespace(alias=name, _managed_generation=generation) for name in ("one", "two")
-    }
+    class Client:
+        def __init__(self, alias):
+            self.alias = alias
+            self._managed_generation = generation
+            self.agent_enabled = True
+
+        async def call(self, method, params):
+            assert method == "task.list"
+            assert params["workdir"] == self.alias
+            return {"tasks": [], "next_cursor": None}
+
+    clients = {name: Client(name) for name in ("one", "two")}
 
     def read_record(directory):
         if directory == tmp_path:
@@ -100,18 +109,34 @@ def test_shared_support_uses_existing_live_attachment(monkeypatch, valid):
     captured = SimpleNamespace(
         manifest=document,
         owner_gate=SimpleNamespace(phase="applied" if valid else "authorized"),
+        candidate=SimpleNamespace(workdirs=()),
+        binding=SimpleNamespace(
+            grants=(), grant=SimpleNamespace(workdir_alias="docs")
+        ),
     )
+    clients = {"docs": SimpleNamespace()}
     calls = []
 
     def capture(value):
         assert value == identity
         calls.append("capture")
-        return captured
+        return captured, clients
 
-    monkeypatch.setattr(darwin_managed_shared_core, "capture_installed_shared_core", capture)
+    monkeypatch.setattr(
+        darwin_managed_shared_core,
+        "capture_installed_shared_core_with_clients",
+        capture,
+    )
+    monkeypatch.setattr(
+        darwin_managed_shared_core,
+        "capture_managed_shared_core",
+        lambda *args, **kwargs: captured,
+    )
     backend = SimpleNamespace(identity=identity, document=document)
     result = module.NativeOperator.support_observations(backend)
 
     assert result["bridge_rpc"] == ("ready" if valid else "not_verified")
     assert result["connector_inventory"] == "not_supported"
+    if valid:
+        assert result["agent_tasks"]["availability"] == "not_applicable"
     assert calls == ["capture"]
