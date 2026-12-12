@@ -445,6 +445,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     code, result = invoke(backend, "support-bundle", capsys)
     assert code == 0
     assert result["native_observations"] == {
+        "runtime_readiness": {"availability": "not_checked", "runtimes": []},
         "guard_presence": {"availability": "not_checked", "checked": None, "present": None},
         "source": "linux_managed",
         "bridge_process": "owner_alive",

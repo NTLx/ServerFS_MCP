@@ -340,6 +340,10 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["runtime_readiness"] = {
+                    "availability": "not_verified",
+                    "runtimes": [],
+                }
                 result["guard_presence"] = {"availability": "not_verified"}
             if (
                 result["bridge_process"] in {"offline", "not_registered"}
