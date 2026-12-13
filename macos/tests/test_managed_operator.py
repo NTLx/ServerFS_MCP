@@ -21,9 +21,7 @@ REVISION = "a" * 64
 
 
 def _validate_v029_contract(schema_name: str, document: dict) -> None:
-    contract_root = (
-        Path(__file__).resolve().parents[2] / "contracts" / "v0.29.0"
-    )
+    contract_root = Path(__file__).resolve().parents[2] / "contracts" / "v0.29.0"
     schemas = {
         name: json.loads((contract_root / name).read_text(encoding="utf-8"))
         for name in (
@@ -32,8 +30,7 @@ def _validate_v029_contract(schema_name: str, document: dict) -> None:
         )
     }
     registry = Registry().with_resources(
-        (schema["$id"], Resource.from_contents(schema))
-        for schema in schemas.values()
+        (schema["$id"], Resource.from_contents(schema)) for schema in schemas.values()
     )
     schema = schemas[schema_name]
     Draft202012Validator.check_schema(schema)
