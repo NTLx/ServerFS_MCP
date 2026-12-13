@@ -949,7 +949,7 @@ def _safe_task_diagnostics(raw) -> dict:
     )
     truncated = raw.get("truncated")
     if (
-        any(type(value) is not int or not 0 <= value <= 8 for value in (sampled, available, missing))
+        not all(type(v) is int and 0 <= v <= 8 for v in (sampled, available, missing))
         or available + missing != sampled
         or type(truncated) is not bool
     ):
