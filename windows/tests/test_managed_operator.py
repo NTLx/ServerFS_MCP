@@ -153,6 +153,8 @@ def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(cap
 
 def test_support_bundle_collects_native_observations_when_preview_fails(capsys):
     backend = Backend()
+    backend.bridge_mode = "owned"
+    backend.bridge_id = "owner"
     observed = []
 
     def fail_preview():
@@ -162,7 +164,20 @@ def test_support_bundle_collects_native_observations_when_preview_fails(capsys):
     def support_observations():
         observed.append(True)
         return {
-            "source": "linux_managed",
+            "source": "windows_task_scheduler",
+            "bridge_process": "owner_alive",
+            "bridge_admission": "applied",
+            "bridge_rpc": "ready",
+            "agent_tasks": {
+                "availability": "known",
+                "active": 1,
+                "queued": 0,
+                "starting": 0,
+                "running": 1,
+                "waiting_for_approval": 0,
+                "waiting_for_question": 0,
+                "pending_interactions": 0,
+            },
             "connector_inventory": "known",
             "connectors": [{"provider": "cloudflare", "state": "offline"}],
         }
@@ -174,6 +189,17 @@ def test_support_bundle_collects_native_observations_when_preview_fails(capsys):
     assert code == 4
     assert observed == [True]
     assert backend.calls == ["preview"]
+    assert result["bridge"] == {"mode": "owned", "availability": "ready"}
+    assert result["agent_tasks"] == {
+        "availability": "known",
+        "active": 1,
+        "queued": 0,
+        "starting": 0,
+        "running": 1,
+        "waiting_for_approval": 0,
+        "waiting_for_question": 0,
+        "pending_interactions": 0,
+    }
     assert result["connectors"] == {
         "ownership": "independent",
         "availability": "not_checked",
