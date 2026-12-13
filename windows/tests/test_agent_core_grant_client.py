@@ -120,7 +120,14 @@ def test_scoped_signed_bridge_health_probe_never_downgrades() -> None:
 
 @pytest.mark.parametrize(
     "method",
-    ["task.submit", "task.get", "diagnostics.task", "task.events", "task.result.read", "task.cancel"],
+    [
+        "task.submit",
+        "task.get",
+        "diagnostics.task",
+        "task.events",
+        "task.result.read",
+        "task.cancel",
+    ],
 )
 def test_scoped_task_methods_are_signed_with_explicit_workdir(method: str) -> None:
     result, captured = invoke(client(), method, {"workdir": "Repo", "task_id": "agt_own"})

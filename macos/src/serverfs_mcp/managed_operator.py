@@ -527,16 +527,37 @@ _TASK_DIAGNOSTIC_KINDS = (
 _TASK_DIAGNOSTIC_RUNTIME_FAMILIES = {"codex", "claude", "qoder", "acp", "unknown"}
 _TASK_DIAGNOSTIC_TERMINAL_OUTCOMES = {"succeeded", "failed", "cancelled", "interrupted"}
 _TASK_DIAGNOSTIC_COMPLETENESS = {
-    "complete", "truncated_prefix", "restarted", "restarted_truncated_prefix"
+    "complete",
+    "truncated_prefix",
+    "restarted",
+    "restarted_truncated_prefix",
 }
 _TASK_DIAGNOSTIC_REASON_CODES = {
-    "ok", "safe", "absent", "disabled", "not_applicable", "unsupported",
-    "configured_not_checked", "stale", "probe_failed", "invalid_configuration",
-    "not_ready", "unavailable", "degraded", "unsafe", "busy", "recovery_guard",
-    "stop_unproven", "required_component_missing", "required_component_unavailable",
-    "required_component_degraded", "required_component_unknown",
-    "optional_component_degraded", "optional_component_unknown",
-    "all_required_healthy", "unknown_value",
+    "ok",
+    "safe",
+    "absent",
+    "disabled",
+    "not_applicable",
+    "unsupported",
+    "configured_not_checked",
+    "stale",
+    "probe_failed",
+    "invalid_configuration",
+    "not_ready",
+    "unavailable",
+    "degraded",
+    "unsafe",
+    "busy",
+    "recovery_guard",
+    "stop_unproven",
+    "required_component_missing",
+    "required_component_unavailable",
+    "required_component_degraded",
+    "required_component_unknown",
+    "optional_component_degraded",
+    "optional_component_unknown",
+    "all_required_healthy",
+    "unknown_value",
 }
 
 
