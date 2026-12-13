@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
 from serverfs_mcp.managed_operator import (
@@ -16,6 +18,26 @@ from serverfs_mcp.managed_operator import (
 from serverfs_mcp.native_config import NativeConfigError
 
 REVISION = "a" * 64
+
+
+def _validate_v029_contract(schema_name: str, document: dict) -> None:
+    contract_root = (
+        Path(__file__).resolve().parents[2] / "contracts" / "v0.29.0"
+    )
+    schemas = {
+        name: json.loads((contract_root / name).read_text(encoding="utf-8"))
+        for name in (
+            "configuration-preview.schema.json",
+            "support-bundle.schema.json",
+        )
+    }
+    registry = Registry().with_resources(
+        (schema["$id"], Resource.from_contents(schema))
+        for schema in schemas.values()
+    )
+    schema = schemas[schema_name]
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, registry=registry).validate(document)
 
 
 class Backend:
@@ -70,6 +92,7 @@ def test_preview_is_read_only_and_redacts_revision_values(capsys):
     assert result["affected_components"] == []
     assert backend.calls == ["preview"]
     assert REVISION not in json.dumps(result)
+    _validate_v029_contract("configuration-preview.schema.json", result)
 
 
 def test_preview_reports_known_and_unknown_impact_without_guessing():
@@ -106,6 +129,8 @@ def test_preview_reports_known_and_unknown_impact_without_guessing():
     )
     assert owner["owner_authorization_required"] is True
     assert owner["outcome"] == "refused"
+    for preview in (pending, unknown, owner):
+        _validate_v029_contract("configuration-preview.schema.json", preview)
 
 
 def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(capsys):
@@ -126,6 +151,7 @@ def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(cap
     assert result["configuration_preview"]["target_id"] == "fixture"
     assert REVISION not in json.dumps(result)
     assert backend.calls == ["preview"]
+    _validate_v029_contract("support-bundle.schema.json", result)
 
 
 def test_support_bundle_separates_connector_process_observations_from_ingress():
@@ -553,6 +579,7 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
     assert "SECRET_TOKEN" not in json.dumps(result)
     assert "/private/secret" not in json.dumps(result)
     assert result["connectors"]["availability"] == "not_checked"
+    _validate_v029_contract("support-bundle.schema.json", result)
     assert result["bridge"]["availability"] == "ready"
     assert result["agent_tasks"]["availability"] == "not_checked"
 
