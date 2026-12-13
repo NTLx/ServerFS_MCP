@@ -658,9 +658,7 @@ def observe_task_diagnostics(clients, aliases, *, max_tasks: int = 8) -> dict:
                     )
                 return task_id, result
 
-            projections = await asyncio.gather(
-                *(read_diagnostics(item) for item in selected_tasks)
-            )
+            projections = await asyncio.gather(*(read_diagnostics(item) for item in selected_tasks))
 
         operation_counts = {kind: 0 for kind in _TASK_DIAGNOSTIC_KINDS}
         operation_durations = {kind: 0.0 for kind in _TASK_DIAGNOSTIC_KINDS}
@@ -682,8 +680,15 @@ def observe_task_diagnostics(clients, aliases, *, max_tasks: int = 8) -> dict:
                 partial = True
                 continue
             required = {
-                "catalog_version", "disposition", "task_id", "runtime_family",
-                "status", "completeness", "operations", "terminal_seal", "rollups",
+                "catalog_version",
+                "disposition",
+                "task_id",
+                "runtime_family",
+                "status",
+                "completeness",
+                "operations",
+                "terminal_seal",
+                "rollups",
             }
             if disposition != "available" or set(raw) != required:
                 raise ValueError("task diagnostic disposition is invalid")
@@ -710,7 +715,10 @@ def observe_task_diagnostics(clients, aliases, *, max_tasks: int = 8) -> dict:
                     raise ValueError("task diagnostic operation is invalid")
                 required_operation = {"kind", "duration_seconds", "sequence"}
                 optional_operation = {
-                    "outcome", "reason_code", "runtime_family", "interaction_class"
+                    "outcome",
+                    "reason_code",
+                    "runtime_family",
+                    "interaction_class",
                 }
                 if (
                     not required_operation.issubset(operation)
@@ -935,14 +943,13 @@ def _safe_task_diagnostics(raw) -> dict:
     if availability not in {"known", "partial", "truncated"}:
         return _empty_task_diagnostics("not_verified")
     sampled, available, missing = (
-        raw.get("tasks_sampled"), raw.get("tasks_available"), raw.get("tasks_not_retained")
+        raw.get("tasks_sampled"),
+        raw.get("tasks_available"),
+        raw.get("tasks_not_retained"),
     )
     truncated = raw.get("truncated")
     if (
-        any(
-            type(value) is not int or not 0 <= value <= 8
-            for value in (sampled, available, missing)
-        )
+        any(type(value) is not int or not 0 <= value <= 8 for value in (sampled, available, missing))
         or available + missing != sampled
         or type(truncated) is not bool
     ):

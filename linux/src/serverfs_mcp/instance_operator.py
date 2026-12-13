@@ -1499,9 +1499,7 @@ class LinuxOperator:
                         else:
                             result["bridge_rpc"] = "not_applicable"
                             result["agent_tasks"] = observe_active_tasks({}, [])
-                            result["agent_diagnostics"] = {
-                                "availability": "not_applicable"
-                            }
+                            result["agent_diagnostics"] = {"availability": "not_applicable"}
                             result["runtime_readiness"] = {
                                 "availability": "not_applicable",
                                 "runtimes": [],

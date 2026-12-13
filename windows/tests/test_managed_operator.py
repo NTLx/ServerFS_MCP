@@ -754,11 +754,13 @@ def test_task_diagnostics_are_core_scoped_bounded_and_redacted():
             self.calls.append((method, params))
             if method == "task.list":
                 return {
-                    "tasks": [{
-                        "task_id": "agt_private_1",
-                        "workdir": "Repo",
-                        "created_at": "2026-12-13T10:00:00+00:00",
-                    }],
+                    "tasks": [
+                        {
+                            "task_id": "agt_private_1",
+                            "workdir": "Repo",
+                            "created_at": "2026-12-13T10:00:00+00:00",
+                        }
+                    ],
                     "next_cursor": None,
                 }
             return {
@@ -804,9 +806,7 @@ def test_task_diagnostics_are_core_scoped_bounded_and_redacted():
     assert result["operation_duration_seconds"]["agent.execution"] == 3.0
     assert result["lease_outcomes"]["acquired"] == 1
     assert result["terminal_outcomes"]["succeeded"] == 1
-    assert client.calls[1] == (
-        "diagnostics.task", {"task_id": "agt_private_1", "workdir": "Repo"}
-    )
+    assert client.calls[1] == ("diagnostics.task", {"task_id": "agt_private_1", "workdir": "Repo"})
     assert "agt_private_1" not in json.dumps(result)
     assert "Repo" not in json.dumps(result)
 
@@ -816,11 +816,13 @@ def test_task_diagnostics_partial_and_truncated_states_are_distinct():
         async def call(self, method, params):
             if method == "task.list":
                 return {
-                    "tasks": [{
-                        "task_id": "agt_private_1",
-                        "workdir": "Repo",
-                        "created_at": "2026-12-13T10:00:00+00:00",
-                    }],
+                    "tasks": [
+                        {
+                            "task_id": "agt_private_1",
+                            "workdir": "Repo",
+                            "created_at": "2026-12-13T10:00:00+00:00",
+                        }
+                    ],
                     "next_cursor": "opaque-cursor",
                 }
             return {
@@ -843,11 +845,13 @@ def test_task_diagnostics_rejects_malformed_remote_projection():
         async def call(self, method, params):
             if method == "task.list":
                 return {
-                    "tasks": [{
-                        "task_id": "agt_private_1",
-                        "workdir": "Repo",
-                        "created_at": "2026-12-13T10:00:00+00:00",
-                    }],
+                    "tasks": [
+                        {
+                            "task_id": "agt_private_1",
+                            "workdir": "Repo",
+                            "created_at": "2026-12-13T10:00:00+00:00",
+                        }
+                    ],
                     "next_cursor": None,
                 }
             return {
