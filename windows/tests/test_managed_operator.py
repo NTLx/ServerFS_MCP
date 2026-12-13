@@ -962,6 +962,41 @@ def test_support_bundle_rejects_unrecognized_bridge_rpc_status(capsys) -> None:
     assert "private-path" not in str(result)
 
 
+def test_preview_refuses_conflicting_revision_and_capability_evidence():
+    revision = "a" * 64
+    capability_diff = {
+        "status": "available",
+        "change_count": 1,
+        "changes": [{
+            "scope": "capability",
+            "field": "capabilities.filesystem.write",
+            "before": False,
+            "after": True,
+        }],
+    }
+    result = preview_result(
+        "blue",
+        {
+            "configuration_state": "applied",
+            "component_state": "ready",
+            "configured_revision": revision,
+            "effective_revision": revision,
+        },
+        container_action="restart",
+        capability_diff=capability_diff,
+    )
+    assert result["outcome"] == "unknown"
+    assert result["reason_code"] == "NOT_VERIFIED"
+    assert result["configuration_state"] == "unknown"
+    assert result["configured_matches_effective"] is None
+    assert result["change_detected"] is None
+    assert result["restart_required"] is None
+    assert result["impact_known"] is False
+    assert result["container_action"] == "unknown"
+    assert result["container_recreation_required"] is None
+    assert result["affected_components"] == ["core"]
+
+
 def test_preview_task_state_refusal_is_distinct_from_authorization_and_quiescence():
     from serverfs_mcp.managed_operator import preview_task_state_refusal
 

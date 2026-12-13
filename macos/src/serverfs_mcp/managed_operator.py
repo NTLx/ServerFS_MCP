@@ -324,6 +324,23 @@ def preview_result(
     elif reason_code is None and state == "applying":
         reason_code = "BUSY"
 
+    if reason_code in {"CONFIG_CHANGED", "BUSY", "ACTIVATION_FAILED"}:
+        capability_diff = None
+    capability_diff = capability_diff or _unavailable_capability_diff()
+    revision_projection_conflict = (
+        reason_code is None
+        and restart_required is False
+        and capability_diff.get("status") == "available"
+        and type(capability_diff.get("change_count")) is int
+        and capability_diff["change_count"] > 0
+    )
+    if revision_projection_conflict:
+        state = "unknown"
+        matches = None
+        change_detected = None
+        restart_required = None
+        reason_code = "NOT_VERIFIED"
+
     if reason_code in {"BUSY", "ACTIVE_TASK_CONFLICT", "DURABLE_TASK_STATE_BLOCKED"}:
         outcome = "blocked"
         if reason_code != "BUSY" and state == "invalid":
@@ -351,9 +368,6 @@ def preview_result(
         else None
     )
     owner_authorization_required = True if reason_code == "OWNER_AUTH_REQUIRED" else None
-    if reason_code in {"CONFIG_CHANGED", "BUSY", "ACTIVATION_FAILED"}:
-        capability_diff = None
-    capability_diff = capability_diff or _unavailable_capability_diff()
     bridge_changed = any(
         _bridge_capability_changed(item) for item in capability_diff.get("changes", [])
     )
@@ -370,6 +384,11 @@ def preview_result(
         "affected_components describes observed capability impact, not a complete "
         "native restart plan; independent Connector and other Bridge policy impact is not checked",
     ]
+    if revision_projection_conflict:
+        limitations.insert(
+            0,
+            "matching revisions conflict with observed capability changes; restart impact is unknown",
+        )
     if capability_diff["status"] != "available":
         limitations.insert(
             0,
