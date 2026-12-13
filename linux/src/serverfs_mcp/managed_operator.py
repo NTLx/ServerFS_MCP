@@ -329,7 +329,10 @@ def preview_result(
     capability_diff = capability_diff or _unavailable_capability_diff()
     revision_projection_conflict = (
         reason_code is None
-        and restart_required is False
+        and component_state == "ready"
+        and isinstance(configured, str)
+        and isinstance(effective, str)
+        and configured == effective
         and capability_diff.get("status") == "available"
         and type(capability_diff.get("change_count")) is int
         and capability_diff["change_count"] > 0

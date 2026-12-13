@@ -1053,6 +1053,22 @@ def test_preview_refuses_conflicting_revision_and_capability_evidence():
     assert result["container_recreation_required"] is None
     assert result["affected_components"] == ["core"]
 
+    pending = preview_result(
+        "blue",
+        {
+            "configuration_state": "pending",
+            "component_state": "ready",
+            "configured_revision": revision,
+            "effective_revision": revision,
+        },
+        container_action="restart",
+        capability_diff=capability_diff,
+    )
+    assert pending["outcome"] == "unknown"
+    assert pending["reason_code"] == "NOT_VERIFIED"
+    assert pending["restart_required"] is None
+    assert pending["impact_known"] is False
+
 
 def test_preview_task_state_refusal_is_distinct_from_authorization_and_quiescence():
     from serverfs_mcp.managed_operator import preview_task_state_refusal
