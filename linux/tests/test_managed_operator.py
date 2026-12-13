@@ -151,6 +151,39 @@ def test_support_bundle_is_redacted_and_keeps_independent_components_unknown(cap
     _validate_v029_contract("support-bundle.schema.json", result)
 
 
+def test_support_bundle_collects_native_observations_when_preview_fails(capsys):
+    backend = Backend()
+    observed = []
+
+    def fail_preview():
+        backend.calls.append("preview")
+        raise RuntimeError("private preview failure")
+
+    def support_observations():
+        observed.append(True)
+        return {
+            "source": "linux_managed",
+            "connector_inventory": "known",
+            "connectors": [{"provider": "cloudflare", "state": "offline"}],
+        }
+
+    backend.preview = fail_preview
+    backend.support_observations = support_observations
+    code, result = invoke(backend, "support-bundle", capsys)
+
+    assert code == 4
+    assert observed == [True]
+    assert backend.calls == ["preview"]
+    assert result["connectors"] == {
+        "ownership": "independent",
+        "availability": "not_checked",
+        "process_inventory": "known",
+        "processes": [{"provider": "cloudflare", "state": "offline"}],
+    }
+    assert "private preview failure" not in json.dumps(result)
+    _validate_v029_contract("support-bundle.schema.json", result)
+
+
 def test_support_bundle_separates_connector_process_observations_from_ingress():
     preview = preview_result(
         "fixture",

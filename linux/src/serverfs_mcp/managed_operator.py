@@ -861,6 +861,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
     target, operation = args.instance, args.operation
     backend = None
     observation = {}
+    native_observations = None
     code, reason = 0, None
     try:
         valid_id(target)
@@ -875,6 +876,8 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
             return 0
         if operation in {"preview", "support-bundle"}:
             preview = backend.preview()
+            if operation == "support-bundle":
+                native_observations = _observe_native(backend)
             observation = (
                 preview
                 if operation == "preview"
@@ -883,7 +886,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                     preview,
                     bridge_mode=_bridge_mode(backend),
                     platform_name=sys.platform,
-                    native_observations=_observe_native(backend),
+                    native_observations=native_observations,
                 )
             )
             print(json.dumps(observation, sort_keys=True))
@@ -909,6 +912,9 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 code, reason = 4, "GENERATION_MISMATCH"
     except Exception as exc:  # noqa: BLE001 - redact all native diagnostics
         code, reason = _error(exc)
+        if backend is not None and operation == "support-bundle" and native_observations is None:
+            # A failed Core preview must not discard independently available Bridge/Connector evidence.
+            native_observations = _observe_native(backend)
         if backend is not None and operation not in {"config-path", "preview", "support-bundle"}:
             try:
                 observation = backend.status()
@@ -929,6 +935,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
                 preview,
                 bridge_mode=_bridge_mode(backend),
                 platform_name=sys.platform,
+                native_observations=native_observations,
             )
         )
         print(json.dumps(result, sort_keys=True))
