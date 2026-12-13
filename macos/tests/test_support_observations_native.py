@@ -379,15 +379,11 @@ def test_owned_guard_inventory_rejects_owner_config_drift_after_scan(monkeypatch
         "bridge_id": "owner",
         "lock_dir": str(locks),
         "managed_generation": generation,
-        "workdirs": [
-            {"alias": "docs", "agent_mode": "disabled", "repo_ops_enabled": False}
-        ],
+        "workdirs": [{"alias": "docs", "agent_mode": "disabled", "repo_ops_enabled": False}],
     }
     changed = {
         **owner,
-        "workdirs": [
-            {"alias": "renamed", "agent_mode": "disabled", "repo_ops_enabled": False}
-        ],
+        "workdirs": [{"alias": "renamed", "agent_mode": "disabled", "repo_ops_enabled": False}],
     }
     reads = 0
     observed = []

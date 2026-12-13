@@ -420,9 +420,7 @@ def test_owner_guard_inventory_fails_closed_when_artifact_acl_is_unverifiable(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
-def test_bound_owner_guard_inventory_rejects_owner_config_drift_after_scan(
-    tmp_path, monkeypatch
-):
+def test_bound_owner_guard_inventory_rejects_owner_config_drift_after_scan(tmp_path, monkeypatch):
     import json
 
     from serverfs_mcp import agent_leases
