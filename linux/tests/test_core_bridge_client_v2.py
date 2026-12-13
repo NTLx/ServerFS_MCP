@@ -197,7 +197,11 @@ def test_diagnostics_task_is_signed_for_the_bound_workdir(
         request = json.loads(encoded)
         captured.append(request)
         return json.dumps(
-            {"request_id": request["request_id"], "ok": True, "result": {"disposition": "unknown_task"}}
+            {
+                "request_id": request["request_id"],
+                "ok": True,
+                "result": {"disposition": "unknown_task"},
+            }
         ).encode()
 
     client._exchange = exchange  # type: ignore[method-assign]

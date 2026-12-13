@@ -918,7 +918,10 @@ def _safe_task_diagnostics(raw) -> dict:
     )
     truncated = raw.get("truncated")
     if (
-        any(type(value) is not int or not 0 <= value <= 8 for value in (sampled, available, missing))
+        any(
+            type(value) is not int or not 0 <= value <= 8
+            for value in (sampled, available, missing)
+        )
         or available + missing != sampled
         or type(truncated) is not bool
     ):
@@ -1157,8 +1160,8 @@ def support_bundle_result(
                 "authentication or model availability"
             ),
             "Connector process observations do not establish public ingress readiness",
-            "Task counts and diagnostic summaries are bounded point-in-time Core-owned observations; "
-            "task IDs, aliases, prompts, results and provider payloads are omitted",
+            "Task counts and diagnostic summaries are bounded point-in-time Core-owned "
+            "observations; task IDs, aliases, prompts, results and provider payloads are omitted",
             "Writer-lease liveness is not checked; guard presence is attachment-scoped "
             "metadata only, not a recovery or quiescence determination",
             "Raw log records, file contents, credentials and grants are omitted",

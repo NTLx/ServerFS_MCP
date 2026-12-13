@@ -377,7 +377,11 @@ class CoreGrantVerifier:
         # The redacted task diagnostic projection is a strict read-only subset
         # of task.get; it inherits that existing grant rather than widening it.
         grant_method = "task.get" if method == "diagnostics.task" else method
-        if grant is None or grant_method not in grant.methods or grant.revision_for(workdir) != revision:
+        if (
+            grant is None
+            or grant_method not in grant.methods
+            or grant.revision_for(workdir) != revision
+        ):
             raise _deny()
         signature = _sha256(request["signature"])
         unsigned = {key: value for key, value in request.items() if key != "signature"}

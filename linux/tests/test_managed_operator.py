@@ -745,6 +745,121 @@ def test_active_task_observation_fails_closed_on_partial_or_invalid_pages():
     assert result["availability"] == "not_verified"
 
 
+def test_task_diagnostics_are_core_scoped_bounded_and_redacted():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def call(self, method, params):
+            self.calls.append((method, params))
+            if method == "task.list":
+                return {
+                    "tasks": [{
+                        "task_id": "agt_private_1",
+                        "workdir": "Repo",
+                        "created_at": "2026-12-13T10:00:00+00:00",
+                    }],
+                    "next_cursor": None,
+                }
+            return {
+                "catalog_version": 1,
+                "disposition": "available",
+                "task_id": "agt_private_1",
+                "runtime_family": "codex",
+                "status": "succeeded",
+                "completeness": "complete",
+                "operations": [
+                    {"kind": "agent.queue_wait", "duration_seconds": 0.5, "sequence": 0},
+                    {
+                        "kind": "agent.lease_acquire",
+                        "duration_seconds": 0.2,
+                        "sequence": 1,
+                        "outcome": "acquired",
+                    },
+                    {"kind": "agent.execution", "duration_seconds": 3.0, "sequence": 2},
+                ],
+                "terminal_seal": {
+                    "outcome": "succeeded",
+                    "reason_code": "ok",
+                    "wall_clock_seconds": 3.7,
+                    "terminal_completed_at": 123.0,
+                    "completeness": "complete",
+                },
+                "rollups": {
+                    "wall_clock_seconds": 3.7,
+                    "accounted_seconds": 3.7,
+                    "unaccounted_seconds": 0.0,
+                    "active_execution_seconds": 3.0,
+                    "external_wait_seconds": 0.0,
+                    "acquired_lease_wait_seconds": 0.2,
+                },
+            }
+
+    client = Client()
+    result = observe_task_diagnostics({"Repo": client}, ["Repo"])
+    assert result["availability"] == "known"
+    assert result["tasks_sampled"] == result["tasks_available"] == 1
+    assert result["tasks_not_retained"] == 0
+    assert result["operation_counts"]["agent.execution"] == 1
+    assert result["operation_duration_seconds"]["agent.execution"] == 3.0
+    assert result["lease_outcomes"]["acquired"] == 1
+    assert result["terminal_outcomes"]["succeeded"] == 1
+    assert client.calls[1] == (
+        "diagnostics.task", {"task_id": "agt_private_1", "workdir": "Repo"}
+    )
+    assert "agt_private_1" not in json.dumps(result)
+    assert "Repo" not in json.dumps(result)
+
+
+def test_task_diagnostics_partial_and_truncated_states_are_distinct():
+    class Client:
+        async def call(self, method, params):
+            if method == "task.list":
+                return {
+                    "tasks": [{
+                        "task_id": "agt_private_1",
+                        "workdir": "Repo",
+                        "created_at": "2026-12-13T10:00:00+00:00",
+                    }],
+                    "next_cursor": "opaque-cursor",
+                }
+            return {
+                "catalog_version": 1,
+                "disposition": "not_retained",
+                "reason": "evicted",
+            }
+
+    result = observe_task_diagnostics({"Repo": Client()}, ["Repo"])
+    assert result["availability"] == "partial"
+    assert result["tasks_sampled"] == 1
+    assert result["tasks_available"] == 0
+    assert result["tasks_not_retained"] == 1
+    assert result["truncated"] is True
+    assert result["operation_counts"] is not None
+
+
+def test_task_diagnostics_rejects_malformed_remote_projection():
+    class Client:
+        async def call(self, method, params):
+            if method == "task.list":
+                return {
+                    "tasks": [{
+                        "task_id": "agt_private_1",
+                        "workdir": "Repo",
+                        "created_at": "2026-12-13T10:00:00+00:00",
+                    }],
+                    "next_cursor": None,
+                }
+            return {
+                "catalog_version": 1,
+                "disposition": "available",
+                "task_id": "agt_private_1",
+            }
+
+    result = observe_task_diagnostics({"Repo": Client()}, ["Repo"])
+    assert result == _empty_task_diagnostics("not_verified")
+
+
 def test_support_bundle_exposes_only_aggregate_agent_task_counts(capsys):
     backend = Backend()
     backend.bridge_mode = "owned"
