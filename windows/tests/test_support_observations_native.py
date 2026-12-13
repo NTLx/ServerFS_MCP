@@ -417,3 +417,64 @@ def test_owner_guard_inventory_fails_closed_when_artifact_acl_is_unverifiable(
     assert agent_leases.observe_owner_guard_inventory(locks, ["docs"], sid=sid) == {
         "availability": "not_verified"
     }
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows")
+def test_bound_owner_guard_inventory_rejects_owner_config_drift_after_scan(
+    tmp_path, monkeypatch
+):
+    import json
+
+    from serverfs_mcp import agent_leases
+    from serverfs_mcp.native_endpoint import current_user_sid
+    from serverfs_mcp.windows_private_artifacts import protect_new_file
+
+    sid = current_user_sid()
+    root = tmp_path.resolve() / "owner"
+    locks = root / "locks"
+    active = locks / "active"
+    for directory in (root, locks, active):
+        directory.mkdir()
+        protect_new_file(directory, sid)
+    owner = {
+        "bridge_id": "owner",
+        "managed_generation": "f" * 32,
+        "lease_key": "alias",
+        "lock_dir": str(locks),
+        "workdirs": [
+            {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+            {"alias": "idle", "agent_mode": "disabled", "repo_ops_enabled": False},
+        ],
+    }
+    config = root / "bridge.json"
+    config.write_text(json.dumps(owner))
+    protect_new_file(config, sid)
+    binding = SimpleNamespace(
+        bridge_id="owner",
+        managed_generation="f" * 32,
+        lock_dir=locks,
+    )
+
+    def scan(_lock_dir, aliases, *, sid):
+        assert tuple(aliases) == ("docs", "idle")
+        changed = {
+            **owner,
+            "workdirs": [
+                {"alias": "docs", "agent_mode": "workspace-write", "repo_ops_enabled": False},
+                {"alias": "renamed", "agent_mode": "disabled", "repo_ops_enabled": False},
+            ],
+        }
+        config.write_text(json.dumps(changed))
+        return {
+            "availability": "known",
+            "configured_alias_count": 2,
+            "recognized_guard_artifact_count": 2,
+            "matched_guard_artifact_count": 2,
+            "unmatched_guard_artifact_count": 0,
+        }
+
+    monkeypatch.setattr(agent_leases, "observe_owner_guard_inventory", scan)
+
+    result = agent_leases.observe_bound_guard_inventory(binding, sid=sid)
+
+    assert result == {"availability": "not_verified"}

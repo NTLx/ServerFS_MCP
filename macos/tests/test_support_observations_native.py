@@ -362,3 +362,56 @@ def test_owner_guard_inventory_rejects_changing_directory_snapshot(tmp_path, mon
         "availability": "not_verified"
     }
     assert calls == 2
+
+
+def test_owned_guard_inventory_rejects_owner_config_drift_after_scan(monkeypatch, tmp_path):
+    from serverfs_mcp import agent_leases
+
+    generation = "e" * 32
+    locks = tmp_path.resolve() / "locks"
+    resources = SimpleNamespace(
+        bridge_id="owner",
+        lock_dir=locks,
+        config_path=tmp_path / "bridge.json",
+    )
+    owner = {
+        "lease_key": "alias",
+        "bridge_id": "owner",
+        "lock_dir": str(locks),
+        "managed_generation": generation,
+        "workdirs": [
+            {"alias": "docs", "agent_mode": "disabled", "repo_ops_enabled": False}
+        ],
+    }
+    changed = {
+        **owner,
+        "workdirs": [
+            {"alias": "renamed", "agent_mode": "disabled", "repo_ops_enabled": False}
+        ],
+    }
+    reads = 0
+    observed = []
+
+    def read_owner(*args, **kwargs):
+        nonlocal reads
+        reads += 1
+        return owner if reads == 1 else changed
+
+    def inventory(lock_dir, aliases):
+        observed.append((lock_dir, tuple(aliases)))
+        return {
+            "availability": "known",
+            "configured_alias_count": 1,
+            "recognized_guard_artifact_count": 1,
+            "matched_guard_artifact_count": 1,
+            "unmatched_guard_artifact_count": 0,
+        }
+
+    monkeypatch.setattr(darwin_owned_v2_bootstrap, "_read_private_json", read_owner)
+    monkeypatch.setattr(agent_leases, "observe_owner_guard_inventory", inventory)
+
+    result = agent_leases.observe_owned_guard_inventory(resources, {})
+
+    assert reads == 2
+    assert observed == [(locks, ("docs",))]
+    assert result == {"availability": "not_verified"}
