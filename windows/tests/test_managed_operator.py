@@ -967,12 +967,14 @@ def test_preview_refuses_conflicting_revision_and_capability_evidence():
     capability_diff = {
         "status": "available",
         "change_count": 1,
-        "changes": [{
-            "scope": "capability",
-            "field": "capabilities.filesystem.write",
-            "before": False,
-            "after": True,
-        }],
+        "changes": [
+            {
+                "scope": "capability",
+                "field": "capabilities.filesystem.write",
+                "before": False,
+                "after": True,
+            }
+        ],
     }
     result = preview_result(
         "blue",
