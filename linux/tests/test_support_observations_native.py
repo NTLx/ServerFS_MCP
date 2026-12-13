@@ -206,6 +206,88 @@ def test_shared_support_reuses_observation_only_attachment(monkeypatch, tmp_path
     assert calls == ["inspect", "inspect"]
 
 
+@pytest.mark.parametrize("owner_changed", [False, True])
+def test_shared_support_revalidates_owner_wide_guard_scope(monkeypatch, tmp_path, owner_changed):
+    from serverfs_mcp import agent_leases, linux_shared_owner_operator
+
+    generation = "c" * 32
+    invocation = "d" * 32
+    owner_snapshot = {
+        "generation": generation,
+        "invocation": invocation,
+        "aliases": ("docs", "idle"),
+    }
+    changed_snapshot = {
+        **owner_snapshot,
+        "aliases": ("docs", "renamed"),
+    }
+    snapshots = iter([owner_snapshot, changed_snapshot if owner_changed else owner_snapshot])
+
+    class Owner:
+        def __init__(self, bridge_id):
+            assert bridge_id == tmp_path.name
+
+        def guard_inventory(self):
+            return next(snapshots)
+
+    monkeypatch.setattr(linux_shared_owner_operator, "LinuxSharedOwnerOperator", Owner)
+    gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
+    candidate = SimpleNamespace(workdirs=(), settings=object())
+    receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
+    attachments = []
+    inventory_scopes = []
+
+    def attachment(value, *, observation_only):
+        assert value is candidate
+        assert observation_only is True
+        attachments.append(True)
+        return receipt
+
+    def inventory(lock_dir, aliases):
+        inventory_scopes.append((lock_dir, tuple(aliases)))
+        return {
+            "availability": "known",
+            "configured_alias_count": 2,
+            "recognized_guard_artifact_count": 2,
+            "matched_guard_artifact_count": 2,
+            "unmatched_guard_artifact_count": 0,
+        }
+
+    monkeypatch.setattr(module, "read_record", lambda _: gate)
+    monkeypatch.setattr(agent_leases, "observe_guard_presence", lambda *args: {
+        "availability": "known",
+        "checked": 1,
+        "present": 0,
+    })
+    monkeypatch.setattr(agent_leases, "observe_owner_guard_inventory", inventory)
+    backend = SimpleNamespace(
+        bridge_root=tmp_path,
+        bridge_mode="shared",
+        _capture=lambda: candidate,
+        _attachment=attachment,
+        _signed_owner_clients=lambda *args, **kwargs: {},
+        _network_check=lambda: None,
+        _connector_identity=dict,
+    )
+
+    result = module.LinuxOperator.support_observations(backend)
+
+    assert attachments == [True, True]
+    assert inventory_scopes == [(tmp_path / "bridge/locks", ("docs", "idle"))]
+    assert result["bridge_rpc"] == "ready"
+    assert result["owner_guard_inventory"] == (
+        {"availability": "not_verified"}
+        if owner_changed
+        else {
+            "availability": "known",
+            "configured_alias_count": 2,
+            "recognized_guard_artifact_count": 2,
+            "matched_guard_artifact_count": 2,
+            "unmatched_guard_artifact_count": 0,
+        }
+    )
+
+
 def test_guard_presence_scoped_and_read_only(tmp_path, monkeypatch):
     from serverfs_mcp import agent_leases
     from serverfs_mcp.lease_identity import alias_lease_id, guard_artifact_name
