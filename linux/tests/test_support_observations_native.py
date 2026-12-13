@@ -350,3 +350,62 @@ def test_owner_guard_inventory_rejects_changing_directory_snapshot(tmp_path, mon
         "availability": "not_verified"
     }
     assert calls == 2
+
+
+def test_owned_guard_inventory_revalidates_full_owner_policy_after_scan(monkeypatch, tmp_path):
+    from serverfs_mcp import agent_leases
+
+    generation = "a" * 32
+    gate = ActivationRecord("applied", owner_generation_revision(generation), "b" * 32)
+    candidate = SimpleNamespace(
+        workdirs=(SimpleNamespace(alias="docs", agent_mode="disabled"),),
+        settings=object(),
+    )
+    receipt = {"generation": generation, "slots": {"docs": "/workdirs/01"}}
+    request = {"workdirs": [{"alias": "docs"}]}
+    worker_payloads = []
+
+    def worker(action, payload):
+        assert action == "verify"
+        worker_payloads.append(payload)
+        if len(worker_payloads) == 3:
+            return {"generation": "d" * 32, "slots": receipt["slots"]}
+        return receipt
+
+    monkeypatch.setattr(module, "read_record", lambda _: gate)
+    monkeypatch.setattr(module, "render_request_from_config", lambda *args: request)
+    monkeypatch.setattr(
+        agent_leases,
+        "observe_guard_presence",
+        lambda *args: {"availability": "known", "checked": 1, "present": 0},
+    )
+    monkeypatch.setattr(
+        agent_leases,
+        "observe_owner_guard_inventory",
+        lambda *args: {
+            "availability": "known",
+            "configured_alias_count": 1,
+            "recognized_guard_artifact_count": 1,
+            "matched_guard_artifact_count": 1,
+            "unmatched_guard_artifact_count": 0,
+        },
+    )
+    backend = SimpleNamespace(
+        bridge_root=tmp_path,
+        bridge_mode="owned",
+        _capture=lambda: candidate,
+        _owner_worker=worker,
+        _signed_owner_clients=lambda *args, **kwargs: {},
+        _network_check=lambda: None,
+        _connector_identity=dict,
+    )
+
+    result = module.LinuxOperator.support_observations(backend)
+
+    assert worker_payloads == [
+        {"request": None, "transaction": None},
+        {"request": request, "transaction": None},
+        {"request": request, "transaction": None},
+    ]
+    assert result["bridge_rpc"] == "not_verified"
+    assert result["owner_guard_inventory"] == {"availability": "not_verified"}
