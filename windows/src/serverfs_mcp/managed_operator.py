@@ -913,7 +913,7 @@ def run_operator(factory, argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - redact all native diagnostics
         code, reason = _error(exc)
         if backend is not None and operation == "support-bundle" and native_observations is None:
-            # A failed Core preview must not discard independently available Bridge/Connector evidence.
+            # Preserve independent Bridge/Connector evidence when Core preview fails.
             native_observations = _observe_native(backend)
         if backend is not None and operation not in {"config-path", "preview", "support-bundle"}:
             try:
