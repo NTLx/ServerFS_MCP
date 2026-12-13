@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
 from mcp import Client
 
 from serverfs_mcp.config import Settings
@@ -71,9 +72,21 @@ async def _read_capabilities_resource() -> tuple[set[str], str]:
     return {str(item.uri) for item in resources}, contents[0].content
 
 
+def _validate_capabilities_contract(document: dict) -> None:
+    schema_path = (
+        Path(__file__).resolve().parents[2]
+        / "contracts"
+        / "v0.29.0"
+        / "capabilities-resource.schema.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    Draft202012Validator(schema).validate(document)
+
+
 def test_capabilities_resource_is_available_without_adding_tools() -> None:
     uris, content = asyncio.run(_read_capabilities_resource())
     document = json.loads(content)
+    _validate_capabilities_contract(document)
 
     assert "serverfs://capabilities" in uris
     assert document["schema_version"] == 1
@@ -114,6 +127,7 @@ def test_capabilities_document_is_redacted_and_tracks_workdir_policy() -> None:
         WorkdirRegistry([workdir]),
         Settings(agent_bridge_enabled=True),
     )
+    _validate_capabilities_contract(document)
 
     assert document["capabilities"]["filesystem"] == {
         "read": True,
