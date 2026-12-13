@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
 import pytest
+from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
