@@ -233,9 +233,7 @@ def capability_diff_result(candidate, effective: dict) -> dict:
     # Preserve a witness for Bridge capability impact even when the detail list is bounded.
     # The preview derives affected_components from this same redacted list.
     if len(changes) > 128 and not any(_bridge_capability_changed(item) for item in visible):
-        witness = next(
-            (item for item in changes[128:] if _bridge_capability_changed(item)), None
-        )
+        witness = next((item for item in changes[128:] if _bridge_capability_changed(item)), None)
         if witness is not None:
             visible[-1] = witness
     return {

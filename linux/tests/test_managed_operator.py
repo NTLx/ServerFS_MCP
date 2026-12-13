@@ -468,9 +468,7 @@ def test_preview_preserves_bridge_impact_when_diff_is_bounded(count, runtime_cha
         container_action="restart",
         capability_diff=diff,
     )
-    assert result["affected_components"] == (
-        ["core", "bridge"] if runtime_changed else ["core"]
-    )
+    assert result["affected_components"] == (["core", "bridge"] if runtime_changed else ["core"])
     if runtime_changed:
         assert {
             "scope": "workdir",
