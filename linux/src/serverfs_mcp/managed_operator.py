@@ -953,8 +953,10 @@ def _safe_active_task_summary(raw) -> dict:
 
 
 def _safe_task_diagnostics(raw) -> dict:
-    if not isinstance(raw, dict):
+    if raw is None:
         return _empty_task_diagnostics("not_checked")
+    if not isinstance(raw, dict):
+        return _empty_task_diagnostics("not_verified")
     availability = raw.get("availability")
     if not isinstance(availability, str):
         return _empty_task_diagnostics("not_verified")
@@ -974,6 +976,13 @@ def _safe_task_diagnostics(raw) -> dict:
         or type(truncated) is not bool
     ):
         return _empty_task_diagnostics("not_verified")
+    if availability == "known" and (missing != 0 or truncated):
+        return _empty_task_diagnostics("not_verified")
+    if availability == "truncated" and (missing != 0 or not truncated or sampled == 0):
+        return _empty_task_diagnostics("not_verified")
+    if availability == "partial" and sampled == 0:
+        return _empty_task_diagnostics("not_verified")
+
     count_fields = {
         "operation_counts": _TASK_DIAGNOSTIC_KINDS,
         "lease_outcomes": ("acquired", "busy", "failure"),
@@ -990,6 +999,15 @@ def _safe_task_diagnostics(raw) -> dict:
         ):
             return _empty_task_diagnostics("not_verified")
         clean[field] = dict(values)
+    operation_counts = clean["operation_counts"]
+    if (
+        sum(operation_counts.values()) > available * 64
+        or sum(clean["lease_outcomes"].values()) > operation_counts["agent.lease_acquire"]
+        or sum(clean["recovery_outcomes"].values()) > operation_counts["agent.recovery"]
+        or sum(clean["terminal_outcomes"].values()) > available
+    ):
+        return _empty_task_diagnostics("not_verified")
+
     durations = raw.get("operation_duration_seconds")
     if (
         not isinstance(durations, dict)
@@ -1015,7 +1033,6 @@ def _safe_task_diagnostics(raw) -> dict:
             name: round(float(durations[name]), 3) for name in _TASK_DIAGNOSTIC_KINDS
         },
     }
-
 
 def _safe_guard_presence(raw) -> dict:
     """Keep only counts of observed guard artifacts, not their content or meaning."""

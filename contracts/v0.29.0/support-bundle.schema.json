@@ -535,6 +535,72 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "known"
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tasks_not_retained": {
+                "const": 0
+              },
+              "truncated": {
+                "const": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "truncated"
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tasks_sampled": {
+                "minimum": 1
+              },
+              "tasks_not_retained": {
+                "const": 0
+              },
+              "truncated": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "partial"
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tasks_sampled": {
+                "minimum": 1
+              }
+            }
+          }
         }
       ]
     }

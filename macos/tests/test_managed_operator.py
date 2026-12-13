@@ -850,6 +850,9 @@ def test_task_diagnostics_partial_and_truncated_states_are_distinct():
     assert result["tasks_not_retained"] == 1
     assert result["truncated"] is True
     assert result["operation_counts"] is not None
+    sanitized = _safe_task_diagnostics(result)
+    assert sanitized["availability"] == "partial"
+    assert sanitized["truncated"] is True
 
 
 def test_task_diagnostics_rejects_malformed_remote_projection():
