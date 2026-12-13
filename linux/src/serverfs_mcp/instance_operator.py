@@ -1522,12 +1522,15 @@ class LinuxOperator:
                         if self.bridge_mode == "shared":
                             if self._attachment(candidate, observation_only=True) != receipt:
                                 raise ValueError("Shared attachment changed")
-                        elif self._owner_worker(
-                            "verify",
-                            {"request": request, "transaction": None}
-                            if owner_guard_aliases is not None
-                            else payload,
-                        ) != receipt:
+                        elif (
+                            self._owner_worker(
+                                "verify",
+                                {"request": request, "transaction": None}
+                                if owner_guard_aliases is not None
+                                else payload,
+                            )
+                            != receipt
+                        ):
                             raise ValueError("Owner attachment changed")
                         if read_record(directory) != gate:
                             raise ValueError("Owner activation changed")
