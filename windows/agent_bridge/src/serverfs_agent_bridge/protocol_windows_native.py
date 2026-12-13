@@ -46,9 +46,8 @@ class BridgeProtocolServer:
         self._pipe: Any = None
         self.allowed_peer_sid = allowed_peer_sid
         self._pipe_name = pipe_name
-        # Opt-in v2: when provided, the old unscoped v1 envelope is refused.
-        # No production deployment passes grants; private owner configuration
-        # and independent v2 Bridge lifecycle are still pending.
+        # The managed Shared Owner supplies private grants and generation identity.
+        # When present, the old unscoped v1 envelope is refused.
         self._core_grants = core_grants
         if socket_path is not None:
             raise ValueError("Windows Bridge requires a Named Pipe endpoint")

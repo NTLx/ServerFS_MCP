@@ -549,6 +549,12 @@ _TASK_DIAGNOSTIC_KINDS = (
 )
 _TASK_DIAGNOSTIC_RUNTIME_FAMILIES = {"codex", "claude", "qoder", "acp", "unknown"}
 _TASK_DIAGNOSTIC_TERMINAL_OUTCOMES = {"succeeded", "failed", "cancelled", "interrupted"}
+_TASK_DIAGNOSTIC_SEAL_REASONS = {
+    "succeeded": "ok",
+    "failed": "degraded",
+    "cancelled": "safe",
+    "interrupted": "unavailable",
+}
 _TASK_DIAGNOSTIC_COMPLETENESS = {
     "complete",
     "truncated_prefix",
@@ -726,9 +732,35 @@ def observe_task_diagnostics(clients, aliases, *, max_tasks: int = 8) -> dict:
             ):
                 raise ValueError("task diagnostic fields are invalid")
             seal = raw["terminal_seal"]
-            if (raw["status"] == "active") != (seal is None):
-                raise ValueError("task diagnostic terminal state is inconsistent")
-            if raw["status"] != "active":
+            if raw["status"] == "active":
+                if seal is not None:
+                    raise ValueError("active task diagnostic has a terminal seal")
+            else:
+                seal_fields = {
+                    "outcome",
+                    "reason_code",
+                    "wall_clock_seconds",
+                    "terminal_completed_at",
+                    "completeness",
+                }
+                if not isinstance(seal, dict) or set(seal) != seal_fields:
+                    raise ValueError("terminal task diagnostic seal is invalid")
+                if (
+                    seal["outcome"] != raw["status"]
+                    or seal["reason_code"] != _TASK_DIAGNOSTIC_SEAL_REASONS[raw["status"]]
+                    or seal["completeness"] != raw["completeness"]
+                ):
+                    raise ValueError("terminal task diagnostic seal is inconsistent")
+                for field in ("wall_clock_seconds", "terminal_completed_at"):
+                    value = seal[field]
+                    if (
+                        isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(value)
+                        or value < 0
+                        or value > 1_000_000_000_000
+                    ):
+                        raise ValueError("terminal task diagnostic seal value is invalid")
                 terminal_outcomes[raw["status"]] += 1
             if raw["completeness"] != "complete":
                 partial = True

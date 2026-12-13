@@ -881,6 +881,42 @@ def test_task_diagnostics_rejects_malformed_remote_projection():
     assert result == _empty_task_diagnostics("not_verified")
 
 
+def test_task_diagnostics_rejects_mismatched_terminal_seal():
+    class Client:
+        async def call(self, method, params):
+            if method == "task.list":
+                return {
+                    "tasks": [
+                        {
+                            "task_id": "agt_private_1",
+                            "workdir": "Repo",
+                            "created_at": "2026-12-13T10:00:00+00:00",
+                        }
+                    ],
+                    "next_cursor": None,
+                }
+            return {
+                "catalog_version": 1,
+                "disposition": "available",
+                "task_id": "agt_private_1",
+                "runtime_family": "codex",
+                "status": "succeeded",
+                "completeness": "complete",
+                "operations": [],
+                "terminal_seal": {
+                    "outcome": "failed",
+                    "reason_code": "degraded",
+                    "wall_clock_seconds": 1.0,
+                    "terminal_completed_at": 123.0,
+                    "completeness": "complete",
+                },
+                "rollups": {},
+            }
+
+    result = observe_task_diagnostics({"Repo": Client()}, ["Repo"])
+    assert result == _empty_task_diagnostics("not_verified")
+
+
 def test_task_diagnostics_sanitizer_rejects_inconsistent_aggregates():
     from serverfs_mcp.managed_operator import _safe_task_diagnostics
 

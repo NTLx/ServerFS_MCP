@@ -1,10 +1,10 @@
-"""Pure v0.25 per-Core Bridge authorization contract; NOT activated.
+"""Signed-v2 per-Core Bridge authorization for managed Shared attachments.
 
-A shared Bridge must authenticate a Core's distinct identity and bind each
-request to an explicit workdir/policy grant. Legacy v1 clients are unchanged.
-Task-ID RPCs require durable originating-Core ownership in the Bridge store.
-The deployment owner, protected grant configuration and native v2 lifecycle
-are still pending; nothing enables this protocol in production.
+The native Owner lifecycle provisions private Core grants and binds managed
+attachments to their installed generation. Each request authenticates a
+distinct Core identity and binds it to a workdir/policy revision. Task-ID
+methods additionally require durable originating-Core ownership. Legacy v1
+admission remains a separate path.
 """
 
 from __future__ import annotations
@@ -191,7 +191,7 @@ def sign_core_request(envelope: Mapping[str, Any], secret: bytes) -> str:
 
 
 class CoreGrantVerifier:
-    """One request at a time; no active RPC path uses this yet."""
+    """Verify signed Core requests with bounded replay and current policy scope."""
 
     def __init__(
         self,
