@@ -90,8 +90,7 @@ def test_shared_guard_inventory_rejects_owner_scope_drift(monkeypatch, tmp_path)
 
     def make_config(aliases):
         policies = {
-            alias: SimpleNamespace(mode="disabled", repo_ops_enabled=False)
-            for alias in aliases
+            alias: SimpleNamespace(mode="disabled", repo_ops_enabled=False) for alias in aliases
         }
         return SimpleNamespace(
             state_dir=tmp_path / "state",
