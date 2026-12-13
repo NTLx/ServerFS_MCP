@@ -281,7 +281,7 @@ async def test_v2_task_diagnostics_inherits_task_get_and_checks_core_owner(tmp_p
         ),
     )
     assert foreign["ok"] is False
-    assert foreign["error"]["code"] == "CORE_NOT_AUTHORIZED"
+    assert foreign["error"]["code"] == "CORE_TASK_NOT_FOUND"
 
 
 @pytest.mark.asyncio

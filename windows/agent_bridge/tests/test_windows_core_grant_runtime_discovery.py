@@ -139,7 +139,7 @@ def test_signed_task_diagnostics_inherits_task_get_and_checks_owner(monkeypatch)
         if task_id != "owned":
             from serverfs_agent_bridge.errors import BridgeError
 
-            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+            raise BridgeError("CORE_TASK_NOT_FOUND", "Task is not available to this Core")
 
     server.service.require_current_core_task_owner = require_owner
     result = _send(
@@ -154,7 +154,7 @@ def test_signed_task_diagnostics_inherits_task_get_and_checks_owner(monkeypatch)
         server,
         _request("diagnostics.task", {"workdir": "Repo", "task_id": "foreign"}, "8" * 32),
     )
-    assert denied["error"]["code"] == "CORE_NOT_AUTHORIZED"
+    assert denied["error"]["code"] == "CORE_TASK_NOT_FOUND"
     assert len(calls) == 1
 
 

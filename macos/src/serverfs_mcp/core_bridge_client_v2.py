@@ -118,6 +118,8 @@ class CoreBridgeClientV2:
             raise ValueError("Core Bridge params are invalid")
         if method in {"task.list", "diagnostics.task"}:
             if "workdir" in params and params["workdir"] != self._workdir_alias:
+                if method == "task.list":
+                    raise ValueError("task discovery requires the configured workdir alias")
                 raise ValueError("Core Bridge workdir does not match the bound alias")
             params = {key: value for key, value in params.items() if key != "workdir"}
         elif "workdir" in params:

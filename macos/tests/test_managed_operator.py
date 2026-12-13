@@ -633,6 +633,18 @@ def test_support_bundle_captures_only_allowlisted_native_evidence(capsys):
             "waiting_for_question": None,
             "pending_interactions": None,
         },
+        "agent_diagnostics": {
+            "availability": "not_checked",
+            "tasks_sampled": None,
+            "tasks_available": None,
+            "tasks_not_retained": None,
+            "truncated": False,
+            "operation_counts": None,
+            "operation_duration_seconds": None,
+            "lease_outcomes": None,
+            "recovery_outcomes": None,
+            "terminal_outcomes": None,
+        },
     }
     assert "SECRET_TOKEN" not in json.dumps(result)
     assert "/private/secret" not in json.dumps(result)
