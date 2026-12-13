@@ -99,7 +99,9 @@
         "properties": {
           "alias": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
           },
           "access": {
             "enum": [
@@ -131,8 +133,13 @@
               },
               "runtimes": {
                 "type": "array",
+                "maxItems": 19,
+                "uniqueItems": true,
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32,
+                  "pattern": "^(codex|claude|qoder|acp-[a-z][a-z0-9_-]{0,27})$"
                 }
               },
               "enabled": {
@@ -141,7 +148,8 @@
             }
           }
         }
-      }
+      },
+      "maxItems": 64
     },
     "discovery": {
       "type": "object",
