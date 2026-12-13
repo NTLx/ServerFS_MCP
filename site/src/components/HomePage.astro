@@ -1,0 +1,852 @@
+---
+import '@fontsource-variable/noto-sans-sc/wght.css';
+import '../styles/home.css';
+
+interface Props {
+  locale: 'en' | 'zh-cn';
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh-cn';
+
+const copy = {
+  en: {
+    lang: 'en',
+    title: 'ServerFS MCP — Controlled filesystem access for AI on Linux, Windows, and macOS',
+    description:
+      'Named MCP Core, independent Connectors and optional host Agent Bridge for secure workdir access on Linux, macOS and Windows.',
+    nav: { docs: 'Docs', connect: 'Connect', architecture: 'Architecture', security: 'Security' },
+    languageSwitch: '简中',
+    languageLabel: '切换到简体中文',
+    themeToLight: 'Switch to light theme',
+    themeToDark: 'Switch to dark theme',
+    release: 'v0.28.0',
+    heroEyebrow: 'A CONTROLLED INTERFACE FOR AI AGENTS',
+    headline: ['ServerFS MCP', 'Controlled filesystem access for AI.'],
+    lede:
+      'A Model Context Protocol (MCP) server that gives AI tools safe, scoped, and predictable access to your local filesystem — read-only by default, with explicit security boundaries.',
+    getStarted: 'Get started',
+    viewSource: 'View source',
+    guaranteesShort: ['No generic shell', 'Scoped workdirs', 'Guarded writes', 'MIT licensed'],
+    diagramLabel: 'CONTROLLED DATA PATH',
+    mcpClient: 'MCP client',
+    outboundOnly: 'direct HTTP or optional Connector',
+    serverRows: [
+      ['FILESYSTEM', 'scoped workdirs'],
+      ['MUTATIONS', 'revision guarded'],
+      ['BINARY I/O', 'bounded · optional'],
+      ['REPO OPS', 'independently gated'],
+      ['BRIDGE IPC', 'optional attachment'],
+    ],
+    workdirs: 'Scoped Workdirs',
+    workdirDefault: 'read-only by default',
+    userSocket: 'authorized local IPC',
+    internalNetwork: 'Linux: explicit publication or internal-only',
+    noPorts: 'Native: local stdio or authenticated HTTP',
+    connectEyebrow: 'STANDARD MCP CONNECTIVITY',
+    connectTitle: 'Connect your way. Keep one policy boundary.',
+    connectBody:
+      'Use the transport and authentication model that fits the host. ServerFS keeps filesystem authorization separate from ingress choice.',
+    connectionModes: [
+      ['stdio', 'Native local', 'Windows / macOS native MCP without a network listener'],
+      ['Streamable HTTP', 'Standard remote MCP', 'Named Core: explicit publication and caller admission; use TLS for remote access'],
+      ['Static API Key', 'Lightweight auth', 'One high-entropy secret for simple remote deployments'],
+      ['OAuth 2.1', 'Identity-aware auth', 'Linux auth service; native Core uses an independent authorization service'],
+      ['OpenAI Tunnel', 'Optional ChatGPT ingress', 'Optional outbound HTTP Connector; static Core bearer required'],
+      ['Cloudflare Tunnel', 'Optional Connector', 'Independent ingress to the selected HTTP Core'],
+    ],
+    exploreHttp: 'HTTP setup',
+    exploreApiKey: 'API Key',
+    exploreOAuth: 'OAuth 2.1',
+    surfacesLabel: 'Capability surfaces',
+    capabilityEyebrow: 'PROGRESSIVE CAPABILITY',
+    capabilityTitle: 'Start narrow. Expand deliberately.',
+    capabilityBody:
+      'Optional tool groups add to the 11-tool base independently; counts below are examples, not a cumulative sequence. Actual availability depends on workdir policy and platform attachment.',
+    surfaces: [
+      { count: '11', label: 'Filesystem', detail: 'safe read + guarded mutation surface' },
+      { count: '13', label: 'Base + Binary', detail: 'bounded whole-file transfer' },
+      { count: '15', label: 'Base + Repo Ops', detail: 'independently gated' },
+      { count: '22', label: 'Base + Agent', detail: 'native delegation + scoped task discovery on signed v2' },
+      { count: '28', label: 'Combined', detail: 'where all three groups are supported' },
+    ],
+    platformEyebrow: 'THREE DEPLOYMENT SHAPES',
+    platformTitle: 'One contract. Native boundaries on every platform.',
+    platformBody:
+      'Three independent platform implementations share the MCP contract. Deployment, filesystem containment, transport and lifecycle follow each operating system.',
+    platformScrollHint: 'Scroll vertically to move across platforms · or choose a tab',
+    platformPathLabel: 'NATIVE EXECUTION PATH',
+    platformWhyLabel: 'WHY THIS SHAPE',
+    platforms: [
+      {
+        id: 'linux',
+        name: 'Linux',
+        kicker: 'DOCKER-NATIVE SERVER DEPLOYMENT',
+        title: 'Containers define the outer boundary.',
+        body: 'Use a separate Compose project for each Core. Choose direct HTTP or independent OpenAI / Cloudflare Connectors. Optional Agent Bridge remains a user-scoped host service, with up to 16 explicitly granted workdirs per Core.',
+        path: [
+          ['01', 'INGRESS', 'Streamable HTTP', 'Direct HTTP · optional OpenAI / Cloudflare'],
+          ['02', 'RUNTIME', 'ServerFS container', 'Policy-bound MCP · no generic shell'],
+          ['03', 'BOUNDARY', 'Bind-mounted workdirs', 'Only explicitly configured paths are visible'],
+          ['04', 'HOST BRIDGE', 'Optional host capability', 'Agent and Repo Ops run on the host'],
+        ],
+        insights: [
+          ['Container boundary', 'Compose makes runtime and filesystem mounts explicit, so adding capability never silently expands host access.'],
+          ['Remote by design', 'Linux HTTP uses explicit exposure, independent authentication and optional provider overlays; the external reverse proxy remains operator-managed.'],
+        ],
+        commands: [
+          'serverfs instance config-path --instance blue',
+          'serverfs instance status --instance blue',
+        ],
+        href: 'docs/getting-started/',
+        cta: 'Linux deployment guide',
+      },
+      {
+        id: 'macos',
+        name: 'macOS',
+        kicker: 'APPLE-NATIVE USER DEPLOYMENT',
+        title: 'Darwin-native semantics, owned by the current user.',
+        body: 'Apple Silicon, native arm64, macOS 27 and local APFS. Signed SMAppService jobs manage named file-only/owned instances and Connectors. Shared Core uses an independently provisioned owner with 1–16 authorized workdirs; no Shared Repo Ops or Connector staging. Managed Shared has fixed discovery/readiness scope. New Owned instances may opt into signed v2.',
+        path: [
+          ['01', 'LIFECYCLE', 'SMAppService', 'Current-user persistence · no LaunchDaemon'],
+          ['02', 'TRANSPORT', 'Native stdio / HTTP', 'Named HTTP Core or local stdio'],
+          ['03', 'FILESYSTEM', 'Darwin FD backend', 'Descriptor-relative traversal · symlinks fail closed'],
+          ['04', 'WORKDIR', 'Local APFS', 'TCC and user permissions remain authoritative'],
+        ],
+        insights: [
+          ['Current-user ownership', 'Persistence uses Apple’s user-level service model instead of root daemons or hand-installed LaunchAgents.'],
+          ['Native containment', 'ServerFS follows Darwin file-descriptor semantics and never bypasses macOS privacy controls.'],
+        ],
+        commands: [
+          'python -m serverfs_mcp.darwin_instance_cli --instance blue status',
+        ],
+        href: 'docs/macos-native/',
+        cta: 'macOS native guide',
+      },
+      {
+        id: 'windows',
+        name: 'Windows',
+        kicker: 'WINDOWS-NATIVE USER DEPLOYMENT',
+        title: 'NTFS-native semantics without administrator privileges.',
+        body: 'Windows 11 x64 and local NTFS, with a HANDLE-relative Rust kernel. Current-user Task Scheduler and Job Objects isolate component lifecycles. Named Bridge owners support explicit per-runtime proxy policy.',
+        path: [
+          ['01', 'LIFECYCLE', 'Task Scheduler', 'Independent component owners · least privilege'],
+          ['02', 'TRANSPORT', 'Native stdio / HTTP', 'Named HTTP Core or local stdio'],
+          ['03', 'FILESYSTEM', 'Rust NTFS kernel', 'HANDLE-relative traversal · reparse points blocked'],
+          ['04', 'WORKDIR', 'Local NTFS', 'No network shares · no elevation'],
+        ],
+        insights: [
+          ['No administrator path', 'Install, run, recover and remove stay current-user operations: no SCM, LocalSystem or stored account password.'],
+          ['Measured native boundary', 'The prebuilt abi3 kernel enforces NTFS-specific containment instead of emulating POSIX filesystem semantics.'],
+        ],
+        commands: [
+          'python -I -B -m serverfs_mcp.windows_v25.cli core --instance blue status',
+        ],
+        href: 'docs/windows-native/',
+        cta: 'Windows native guide',
+      },
+    ],
+    architectureEyebrow: 'ARCHITECTURE',
+    architectureTitle: 'Capability, not ambient authority.',
+    architectureBody:
+      'Core, Connectors and Bridge have distinct identities and scoped lifecycles, with dependency and stop guards. File and optional Bridge operations are separate capability paths.',
+    layers: [
+      ['01', 'MCP hosts', 'Claude Code · Codex · Qoder · ChatGPT · harnesses'],
+      ['02', 'Ingress', 'stdio · Streamable HTTP · optional OpenAI / Cloudflare Tunnel'],
+      ['03', 'ServerFS MCP Core', 'Policy, path confinement, revisions, audit'],
+      ['04', 'Direct file operations', 'Scoped workdirs · read-only by default'],
+      ['05', 'Optional Agent Bridge', 'Owned or explicitly authorized shared attachment'],
+    ],
+    bound: 'BOUND',
+    principleLabel: 'DESIGN PRINCIPLE',
+    principle:
+      '“Give the model the smallest useful primitive — never a general-purpose escape hatch.”',
+    securityEyebrow: 'SECURITY BY CONSTRUCTION',
+    securityTitle: 'Security is the shape of the interface.',
+    securityBody:
+      'ServerFS does not rely on one sandbox or one network assumption. Filesystem policy, transport validation, deployment isolation, and Agent boundaries reinforce each other.',
+    securityStatement: 'Narrow primitives. Explicit boundaries. No ambient authority.',
+    guarantees: [
+      'Read-only by default',
+      'No generic shell in MCP Core',
+      'Scoped workdir boundary',
+      'Revision-guarded mutation',
+      'No recursive delete',
+      'Transport Host / Origin validation',
+      'Explicit HTTP publication',
+      'Agent Bridge is opt-in',
+    ],
+    agentEyebrow: 'OPTIONAL AGENT BRIDGE',
+    agentTitle: 'Native agents stay on the host.',
+    agentBody:
+      'Run Codex, Claude, Qoder or configured ACP profiles on the host. Read committed partial-result snapshots; signed-v2 retry is limited to negotiated, verified managed Codex on Linux/macOS. Scoped task discovery and per-Core grants preserve isolation. Shared Cores cannot operate their owners; recognized outside-workdir write approvals are blocked. Repo Ops is independent; Jev is optional external advice.',
+    exploreAgent: 'Explore Agent Bridge',
+    exploreAcp: 'ACP Guide',
+    exploreJev: 'Explore Jev Advisors',
+    mcpContainer: 'MCP CORE',
+    hostService: 'HOST USER SERVICE',
+    advisoryOnly: 'ADVISORY ONLY',
+    policyDecides: 'policy decides',
+    quickStartBar: 'serverfs · quick start',
+    selfHosted: 'SELF-HOSTED',
+    quickTitleLine1: 'One controlled service.',
+    quickTitleLine2: 'Your machine. Your policy.',
+    quickBody:
+      'After provisioning a managed instance with verified v0.28.0 artifacts, locate its authoritative TOML, edit only the intended policy, validate, restart and verify that instance. Follow the platform guide for initial installation and separate ingress or owner operations.',
+    readDeployment: 'Read the deployment guide',
+    finalTitleLine1: 'Make your server legible to AI.',
+    finalTitleLine2: 'Keep the boundary explicit.',
+    readDocs: 'Read the docs',
+    skillsEyebrow: 'PORTABLE AGENT SKILLS',
+    skillsTitle: 'Operational knowledge ships with the project.',
+    skillsBody:
+      'Seven operational Skills guide component-scoped installation, configuration, upgrade, diagnosis, ingress, auth and Bridge operations. Load one matching Skill and reference; the portable Plugin contains no MCP connection or credentials.',
+    exploreSkills: 'Explore Agent Skills',
+    footer: 'Secure MCP access to explicitly configured workdirs on Linux, Windows, and macOS.',
+    footerDocs: 'Docs',
+    footerSource: 'Source',
+    footerReleases: 'Releases',
+  },
+  'zh-cn': {
+    lang: 'zh-CN',
+    title: 'ServerFS MCP — 让 AI 在 Linux、Windows 和 macOS 上受控访问文件系统',
+    description:
+      '面向 Linux、macOS 与 Windows 的安全 Workdir 访问，支持独立 MCP Core、Connector 与可选宿主机 Agent Bridge。',
+    nav: { docs: '文档', connect: '接入', architecture: '架构', security: '安全' },
+    languageSwitch: 'EN',
+    languageLabel: 'Switch to English',
+    themeToLight: '切换到浅色主题',
+    themeToDark: '切换到深色主题',
+    release: 'v0.28.0',
+    heroEyebrow: '面向 AI 智能体的基础设施',
+    headline: ['ServerFS MCP', '面向 AI 的可控文件系统访问'],
+    lede:
+      '一个基于 Model Context Protocol（MCP）的服务器，让 AI 工具能够以安全、限定范围、可预测的方式访问你的本地文件系统——默认只读，并具备明确的安全边界。',
+    getStarted: '快速开始',
+    viewSource: '查看源码',
+    guaranteesShort: ['无通用 Shell', '限定 Workdir', '受控写入', 'MIT 许可'],
+    diagramLabel: '受控数据路径',
+    mcpClient: 'MCP 客户端',
+    outboundOnly: '直接 HTTP 或可选 Connector',
+    serverRows: [
+      ['文件系统', '限定 workdir'],
+      ['写入操作', 'revision 保护'],
+      ['二进制 I/O', '有界 · 可选'],
+      ['REPO OPS', '独立门控'],
+      ['BRIDGE IPC', '可选接入'],
+    ],
+    workdirs: '限定 Workdirs',
+    workdirDefault: '默认只读',
+    userSocket: '授权本地 IPC',
+    internalNetwork: 'Linux：显式发布或仅内部网络',
+    noPorts: '原生：本地 stdio 或带认证 HTTP',
+    connectEyebrow: '标准 MCP 接入',
+    connectTitle: '按需选择接入方式，始终保持同一策略边界。',
+    connectBody:
+      '根据宿主选择合适的传输与认证方式。ServerFS 将文件系统授权与入口方式分离，不因接入方式扩大权限。',
+    connectionModes: [
+      ['stdio', '原生本地', 'Windows / macOS 原生 MCP，不开放网络监听端口'],
+      ['Streamable HTTP', '标准远程 MCP', '命名 Core：显式发布和调用方认证；远程使用 TLS'],
+      ['Static API Key', '轻量认证', '使用单个高熵密钥满足简单远程部署'],
+      ['OAuth 2.1', '身份感知认证', 'Linux auth service；原生 Core 使用独立授权服务'],
+      ['OpenAI Tunnel', '可选 ChatGPT 入口', '可选出站 HTTP Connector；需要静态 Core bearer'],
+      ['Cloudflare Tunnel', '可选 Connector', '独立入口，转发到指定 HTTP Core'],
+    ],
+    exploreHttp: 'HTTP 配置',
+    exploreApiKey: 'API Key',
+    exploreOAuth: 'OAuth 2.1',
+    surfacesLabel: '能力面',
+    capabilityEyebrow: '渐进式能力',
+    capabilityTitle: '从最小能力开始，按需扩展。',
+    capabilityBody:
+      '可选工具组分别在 11 个基础工具上独立增加；以下为组合示例而非累加顺序，实际可用能力取决于 workdir 策略和平台接入。',
+    surfaces: [
+      { count: '11', label: '文件系统', detail: '安全读取 + 受控写入能力面' },
+      { count: '13', label: '基础 + 二进制', detail: '有界的整文件传输' },
+      { count: '15', label: '基础 + Repo Ops', detail: '独立门控' },
+      { count: '22', label: '基础 + Agent', detail: '原生委派 + 签名 v2 范围内任务发现' },
+      { count: '28', label: '组合能力', detail: '支持全部三个可选工具组时' },
+    ],
+    platformEyebrow: '三种部署形态',
+    platformTitle: '同一套能力契约，各自遵循平台原生边界。',
+    platformBody:
+      '三个独立平台实现共享 MCP 契约；部署、文件系统约束、传输与生命周期遵循各自操作系统。',
+    platformScrollHint: '继续向下滚动即可横向浏览 · 也可以直接点击标签',
+    platformPathLabel: '原生执行路径',
+    platformWhyLabel: '为什么采用这种形态',
+    platforms: [
+      {
+        id: 'linux',
+        name: 'Linux',
+        kicker: 'DOCKER 原生服务器部署',
+        title: '用容器定义外层边界。',
+        body: '每个 Core 使用独立 Compose project。选择直接 HTTP 或独立 OpenAI / Cloudflare Connector。可选 Agent Bridge 仍由宿主机当前用户管理，每个 Core 最多支持 16 个显式授权 Workdir。',
+        path: [
+          ['01', '入口', 'Streamable HTTP', '直接 HTTP · 可选 OpenAI / Cloudflare'],
+          ['02', '运行时', 'ServerFS 容器', '策略约束的 MCP · 无通用 Shell'],
+          ['03', '边界', 'Bind mount Workdir', '仅能看到显式配置的路径'],
+          ['04', 'HOST BRIDGE', '可选宿主机能力', 'Agent 与 Repo Ops 留在宿主机'],
+        ],
+        insights: [
+          ['容器就是外层边界', 'Compose 将运行时与文件系统挂载显式化，增加能力时不会悄悄扩大宿主机访问范围。'],
+          ['天然面向远程服务', 'Linux HTTP 使用显式发布、独立认证和可选 Provider overlay；外部反向代理由运维者管理。'],
+        ],
+        commands: [
+          'serverfs instance config-path --instance blue',
+          'serverfs instance status --instance blue',
+        ],
+        href: 'docs/getting-started/',
+        cta: 'Linux 部署指南',
+      },
+      {
+        id: 'macos',
+        name: 'macOS',
+        kicker: 'APPLE 原生用户级部署',
+        title: '使用原生 Darwin 语义，由当前用户管理。',
+        body: 'Apple Silicon、原生 arm64、macOS 27 和本地 APFS。签名 SMAppService jobs 管理命名纯文件/owned 实例和 Connector。Shared Core 需要独立配置的 owner，支持 1–16 个授权 Workdir，不支持 Shared Repo Ops 或 Connector staging。Managed Shared 仅有固定发现与就绪范围；新建 Owned 实例可显式选择签名 v2。',
+        path: [
+          ['01', '生命周期', 'SMAppService', '当前用户持久化 · 无 LaunchDaemon'],
+          ['02', '传输', '原生 stdio / HTTP', '命名 HTTP Core 或本地 stdio'],
+          ['03', '文件系统', 'Darwin FD backend', 'Descriptor-relative 遍历 · 符号链接 fail closed'],
+          ['04', 'Workdir', '本地 APFS', 'TCC 与当前用户权限继续生效'],
+        ],
+        insights: [
+          ['由当前用户拥有', '持久化采用 Apple 的用户级 ServiceManagement 模型，而不是 root daemon 或手工安装的 LaunchAgent。'],
+          ['遵循 Darwin 原生约束', 'ServerFS 使用 Darwin 文件描述符语义，并且不会绕过 macOS 的隐私与 TCC 控制。'],
+        ],
+        commands: [
+          'python -m serverfs_mcp.darwin_instance_cli --instance blue status',
+        ],
+        href: 'docs/macos-native/',
+        cta: 'macOS 原生部署指南',
+      },
+      {
+        id: 'windows',
+        name: 'Windows',
+        kicker: 'WINDOWS 原生用户级部署',
+        title: '使用原生 NTFS 语义，无需管理员权限。',
+        body: 'Windows 11 x64 与本地 NTFS、HANDLE-relative Rust 内核。当前用户 Task Scheduler 与 Job Object 隔离组件生命周期。命名 Bridge 支持按 Runtime 显式配置代理。',
+        path: [
+          ['01', '生命周期', 'Task Scheduler', '独立组件 owner · 最小权限'],
+          ['02', '传输', '原生 stdio / HTTP', '命名 HTTP Core 或本地 stdio'],
+          ['03', '文件系统', 'Rust NTFS kernel', 'HANDLE-relative 遍历 · 拒绝 reparse point'],
+          ['04', 'Workdir', '本地 NTFS', '不支持网络共享 · 无需提权'],
+        ],
+        insights: [
+          ['没有管理员路径', '安装、运行、恢复与卸载都保持当前用户权限：不用 SCM、LocalSystem，也不保存账户密码。'],
+          ['真实的 Windows 原生边界', '预编译 abi3 内核直接执行 NTFS 专用约束，而不是把 POSIX 文件系统语义硬套到 Windows 上。'],
+        ],
+        commands: [
+          'python -I -B -m serverfs_mcp.windows_v25.cli core --instance blue status',
+        ],
+        href: 'docs/windows-native/',
+        cta: 'Windows 原生部署指南',
+      },
+    ],
+    architectureEyebrow: '架构',
+    architectureTitle: '提供能力，而不是环境权限。',
+    architectureBody:
+      'Core、Connector 与 Bridge 具有独立身份和限定范围的生命周期，受依赖与停止保护约束。文件操作和可选 Bridge 操作是不同能力路径。',
+    layers: [
+      ['01', 'MCP 宿主', 'Claude Code · Codex · Qoder · ChatGPT · harness'],
+      ['02', '入口', 'stdio · Streamable HTTP · 可选 OpenAI / Cloudflare Tunnel'],
+      ['03', 'ServerFS MCP Core', '策略、路径约束、revision 与审计'],
+      ['04', '直接文件操作', '限定 Workdir · 默认只读'],
+      ['05', '可选 Agent Bridge', 'Owned 或显式授权的 shared 接入'],
+    ],
+    bound: '受控',
+    principleLabel: '设计原则',
+    principle: '“只给模型完成任务所需的最小能力，而不是一个通用逃生口。”',
+    securityEyebrow: '构造即安全',
+    securityTitle: '安全由接口形态决定。',
+    securityBody:
+      'ServerFS 不依赖单一 sandbox 或单一网络假设。文件系统策略、传输校验、部署隔离和 Agent 边界相互加固。',
+    securityStatement: '最小能力。显式边界。无环境权限。',
+    guarantees: [
+      '默认只读',
+      'MCP Core 无通用 Shell',
+      'Workdir 边界约束',
+      '基于 revision 的写入保护',
+      '无递归删除',
+      'Host / Origin 传输校验',
+      '显式 HTTP 发布',
+      'Agent Bridge 按需启用',
+    ],
+    agentEyebrow: '可选 AGENT BRIDGE',
+    agentTitle: '原生 Agent 留在宿主机。',
+    agentBody:
+      '在宿主机运行 Codex、Claude、Qoder 或配置的 ACP profile。可读取已提交的部分结果快照；签名 v2 重试仅限声明支持且已验收的 Linux/macOS 受管 Codex。按授权别名发现任务，逐 Core grant 保持隔离。Shared Core 不能管理 owner；识别出的 Workdir 外写入审批会被阻止。Repo Ops 独立启用；Jev 是可选外部建议。',
+    exploreAgent: '了解 Agent Bridge',
+    exploreAcp: 'ACP 指南',
+    exploreJev: '了解 Jev Advisors',
+    mcpContainer: 'MCP CORE',
+    hostService: '宿主机用户服务',
+    advisoryOnly: '仅提供建议',
+    policyDecides: '策略决定',
+    quickStartBar: 'serverfs · 快速开始',
+    selfHosted: '自托管',
+    quickTitleLine1: '一个受控服务。',
+    quickTitleLine2: '你的机器，你的策略。',
+    quickBody:
+      '使用经过验证的 v0.28.0 产物完成 managed 实例安装后，定位权威 TOML，修改指定策略，再校验、重启并验收该实例。初始安装、独立入口与 owner 操作遵循平台手册。',
+    readDeployment: '阅读部署指南',
+    finalTitleLine1: '让 AI 理解你的服务器。',
+    finalTitleLine2: '让边界始终清晰。',
+    readDocs: '阅读文档',
+    skillsEyebrow: '可移植 AGENT SKILLS',
+    skillsTitle: '让运维知识随项目一起交付。',
+    skillsBody:
+      '七个运维 Skills 指导组件级安装、配置、升级、诊断、接入、认证与 Bridge 操作。按需加载一个匹配的 Skill 与 Reference；可移植 Plugin 不含 MCP 连接或凭据。',
+    exploreSkills: '了解 Agent Skills',
+    footer: '让 MCP 在 Linux、Windows 和 macOS 上安全访问你明确配置的 workdir。',
+    footerDocs: '文档',
+    footerSource: '源码',
+    footerReleases: '版本',
+  },
+} as const;
+
+const c = copy[locale];
+const base = import.meta.env.BASE_URL;
+const localePrefix = isZh ? 'zh-cn/' : '';
+const local = (path = '') => `${base}${localePrefix}${path.replace(/^\/+/, '')}`;
+const languageUrl = isZh ? base : `${base}zh-cn/`;
+const canonicalUrl = isZh
+  ? 'https://ntlx.github.io/ServerFS_MCP/zh-cn/'
+  : 'https://ntlx.github.io/ServerFS_MCP/';
+---
+
+<!doctype html>
+<html lang={c.lang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="description" content={c.description} />
+    <meta name="theme-color" content="#f3efe6" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={c.title} />
+    <meta property="og:description" content={c.description} />
+    <link rel="icon" type="image/svg+xml" href={base + 'favicon.svg'} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="en" href="https://ntlx.github.io/ServerFS_MCP/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://ntlx.github.io/ServerFS_MCP/zh-cn/" />
+    <link rel="alternate" hreflang="x-default" href="https://ntlx.github.io/ServerFS_MCP/" />
+    <title>{c.title}</title>
+    <script is:inline>
+      document.documentElement.dataset.theme = 'light';
+      document.documentElement.classList.add('motion-ready');
+    </script>
+  </head>
+  <body class:list={['site-home', isZh ? 'locale-zh' : 'locale-en']}>
+    <div class="paper-grain" aria-hidden="true"></div>
+
+    <header class="site-header shell">
+      <a class="brand" href={local()} aria-label="ServerFS MCP home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">SERVERFS <small>MCP</small></span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <a href={local('docs/')}>{c.nav.docs}</a>
+        <a href="#platforms">{isZh ? '平台' : 'Platforms'}</a>
+        <a href="#architecture">{c.nav.architecture}</a>
+        <a href="#security">{c.nav.security}</a>
+        <a class="language-link" href={languageUrl} aria-label={c.languageLabel}>{c.languageSwitch}</a>
+        <a class="github-link" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">
+          GitHub <span aria-hidden="true">↗</span>
+        </a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero shell" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="hero-meta">
+            <span class="plate-index">{isZh ? '图版 01' : 'PLATE 01'}</span>
+            <a class="release-pill" href="https://github.com/NTLx/ServerFS_MCP/releases" target="_blank" rel="noreferrer">
+              <span class="release-mark" aria-hidden="true"></span>
+              {c.release} <span class="release-state">{isZh ? '版本说明' : 'Release notes'}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          <p class="eyebrow">{c.heroEyebrow}</p>
+          <h1 id="hero-title">
+            {c.headline.map((line, index) => (
+              <span class:list={['headline-line', { 'headline-muted': index > 0 }]}>{line}</span>
+            ))}
+          </h1>
+          <p class="hero-lede">{c.lede}</p>
+
+          <div class="hero-actions">
+            <a class="button primary" href={local('docs/getting-started/')}>{c.getStarted}<span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">
+              {c.viewSource}<span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          <div class="trust-line" aria-label="Core guarantees">
+            {c.guaranteesShort.map((item, index) => (
+              <span><i aria-hidden="true">{String(index + 1).padStart(2, '0')}</i>{item}</span>
+            ))}
+          </div>
+        </div>
+
+        <div class="hero-plate" data-reveal-item>
+          <div class="plate-caption">
+            <span>{isZh ? '系统结构 · 受控数据路径' : 'SYSTEM STUDY · CONTROLLED DATA PATH'}</span>
+            <span>{isZh ? '示意图 01 / 03' : 'FIGURE 01 / 03'}</span>
+          </div>
+
+          <div class="hero-system" aria-label="ServerFS architecture overview">
+            <div class="system-label"><span>01</span>{c.diagramLabel}</div>
+            <div class="system-diagram">
+              <div class="node client-node">
+                <span class="node-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h9" /></svg>
+                </span>
+                <div>
+                  <small>{isZh ? '输入 / MCP 客户端' : 'INPUT / MCP CLIENT'}</small>
+                  <strong>{isZh ? 'AI 工具' : 'AI tools'}</strong>
+                  <span>{c.mcpClient}</span>
+                </div>
+                <span class="node-index">01</span>
+              </div>
+
+              <div class="flow-line">
+                <span></span>
+                <small>{isZh ? '标准协议传输' : 'STANDARD MCP TRANSPORT'}</small>
+              </div>
+
+              <div class="node tunnel-node">
+                <span class="node-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M7 8h10M14 5l3 3-3 3M17 16H7M10 13l-3 3 3 3" /></svg>
+                </span>
+                <div>
+                  <small>{isZh ? '连接层' : 'CONNECTION LAYER'}</small>
+                  <strong>HTTP / Connector</strong>
+                  <span>{c.outboundOnly}</span>
+                </div>
+                <span class="node-index">02</span>
+              </div>
+
+              <div class="flow-line">
+                <span></span>
+                <small>{isZh ? '策略边界' : 'POLICY BOUNDARY'}</small>
+              </div>
+
+              <div class="server-card">
+                <div class="server-head">
+                  <div class="server-identity">
+                    <span class="server-led"></span>
+                    <div><small>CORE / 03</small><strong>ServerFS MCP Core</strong></div>
+                  </div>
+                  <code>{c.release}</code>
+                </div>
+                <div class="server-rows">
+                  {c.serverRows.map(([label, detail]) => (
+                    <div class="server-row"><span>{label}</span><em>{detail}</em></div>
+                  ))}
+                </div>
+              </div>
+
+              <div class="branch-grid">
+                <div class="branch-card workdir-card">
+                  <div class="branch-title">
+                    <span class="branch-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M4 7.5h6l2 2h8v8.5H4zM4 7.5V6h7l2 2h7" /></svg>
+                    </span>
+                    <strong>{c.workdirs}</strong>
+                    <span class="branch-number">04A</span>
+                  </div>
+                  <code>{isZh ? '显式配置路径' : 'configured paths only'}</code>
+                  <small>{c.workdirDefault}</small>
+                </div>
+
+                <div class="branch-card agent-card">
+                  <div class="branch-title">
+                    <span class="branch-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M7 12h10M9 8l-4 4 4 4M15 8l4 4-4 4" /></svg>
+                    </span>
+                    <strong>Agent Bridge</strong>
+                    <span class="branch-number">04B</span>
+                  </div>
+                  <code>{c.userSocket}</code>
+                  <div class="branch-runtimes">
+                    <span>Codex</span><span>Claude</span><span>ACP</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="system-footer">
+                <span><i aria-hidden="true"></i>{c.internalNetwork}</span>
+                <span><i aria-hidden="true"></i>{c.noPorts}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="plate-foot">
+            <span>{isZh ? '图示为概念结构，具体能力由平台与授权策略决定。' : 'Conceptual view. Availability follows platform support and explicit grants.'}</span>
+            <span>NTLX / SERVERFS</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section shell connect-section" id="connect" data-reveal>
+        <div class="section-heading split-heading">
+          <div>
+            <p class="eyebrow">{c.connectEyebrow}</p>
+            <h2>{c.connectTitle}</h2>
+          </div>
+          <p>{c.connectBody}</p>
+        </div>
+
+        <div class="connection-grid">
+          {c.connectionModes.map(([name, label, detail], index) => (
+            <article class="connection-card" data-reveal-item>
+              <div class="card-topline"><code>{name}</code><span>{String(index + 1).padStart(2, '0')}</span></div>
+              <h3>{label}</h3>
+              <p>{detail}</p>
+            </article>
+          ))}
+        </div>
+        <div class="connection-links">
+          <a class="text-link" href={local('docs/getting-started/')}>{c.exploreHttp}<span aria-hidden="true">→</span></a>
+          <a class="text-link" href={local('docs/api-key/')}>{c.exploreApiKey}<span aria-hidden="true">→</span></a>
+          <a class="text-link" href={local('docs/oauth/')}>{c.exploreOAuth}<span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="capability-section section shell" data-reveal aria-labelledby="capability-title">
+        <div class="section-heading capability-heading">
+          <p class="eyebrow">{c.capabilityEyebrow}</p>
+          <h2 id="capability-title">{c.capabilityTitle}</h2>
+          <p>{c.capabilityBody}</p>
+        </div>
+
+        <div class="capability-strip" aria-label={c.surfacesLabel}>
+          {c.surfaces.map((surface, index) => (
+            <article class:list={['cap-card', { active: index === c.surfaces.length - 1 }]} data-reveal-item>
+              <div class="cap-top"><strong>{surface.count}</strong><span>{String(index + 1).padStart(2, '0')}</span></div>
+              <h3>{surface.label}</h3>
+              <p>{surface.detail}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section class="platform-section section" id="platforms" data-reveal>
+        <div class="shell">
+          <div class="section-heading split-heading platform-heading">
+            <div>
+              <p class="eyebrow">{c.platformEyebrow}</p>
+              <h2>{c.platformTitle}</h2>
+            </div>
+            <p>{c.platformBody}</p>
+          </div>
+
+          <div class="platform-grid">
+            {c.platforms.map((platform, index) => (
+              <article class="platform-card" data-reveal-item>
+                <div class="platform-card-head">
+                  <span class="platform-number">{String(index + 1).padStart(2, '0')}</span>
+                  <div><strong>{platform.name}</strong><small>{platform.kicker}</small></div>
+                </div>
+
+                <div class="platform-panel-copy">
+                  <h3>{platform.title}</h3>
+                  <p>{platform.body}</p>
+                  <a class="text-link" href={local(platform.href)}>{platform.cta}<span aria-hidden="true">→</span></a>
+                </div>
+
+                <div class="platform-spec">
+                  <div class="platform-architecture">
+                    <div class="platform-architecture-head">
+                      <span>{c.platformPathLabel}</span><strong>{platform.name}</strong>
+                    </div>
+                    <div class="platform-path" aria-label={platform.name + ' native execution path'}>
+                      {platform.path.map(([number, label, title, detail]) => (
+                        <div class="platform-path-step">
+                          <span class="path-number">{number}</span>
+                          <div><small>{label}</small><strong>{title}</strong><p>{detail}</p></div>
+                        </div>
+                      ))}
+                    </div>
+                    <div class="platform-value">
+                      <span class="platform-value-label">{c.platformWhyLabel}</span>
+                      <div class="platform-insights">
+                        {platform.insights.map(([title, detail]) => (
+                          <div class="platform-insight"><strong>{title}</strong><p>{detail}</p></div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="platform-terminal" aria-label={platform.name + ' command example'}>
+                    <div class="terminal-bar">
+                      <span class="terminal-dots"><i></i><i></i><i></i></span>
+                      <span>{platform.name.toLowerCase()} · serverfs</span>
+                      <span>CLI</span>
+                    </div>
+                    <pre><code>{platform.commands.map((command) => <span><b>$</b> {command}</span>)}</code></pre>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section shell architecture-section" id="architecture" data-reveal>
+        <div class="section-heading">
+          <p class="eyebrow">{c.architectureEyebrow}</p>
+          <h2>{c.architectureTitle}</h2>
+          <p>{c.architectureBody}</p>
+        </div>
+
+        <div class="architecture-layout">
+          <div class="layer-stack">
+            {c.layers.map(([number, title, detail]) => (
+              <div class="layer-row" data-reveal-item>
+                <span class="layer-number">{number}</span>
+                <div><strong>{title}</strong><small>{detail}</small></div>
+                <span class="layer-state">{c.bound}</span>
+              </div>
+            ))}
+          </div>
+
+          <aside class="principle-card" data-reveal-item>
+            <p class="mini-label">{c.principleLabel}</p>
+            <blockquote>{c.principle}</blockquote>
+            <div class="principle-tags">
+              <span>POSIX FD</span><span>NTFS HANDLE</span><span>Atomic publish</span><span>Revision CAS</span>
+            </div>
+            <span class="principle-index">N° 02</span>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section shell security-section" id="security" data-reveal>
+        <div class="section-heading split-heading">
+          <div><p class="eyebrow">{c.securityEyebrow}</p><h2>{c.securityTitle}</h2></div>
+          <p>{c.securityBody}</p>
+        </div>
+
+        <div class="security-layout">
+          <p class="security-statement" data-reveal-item>{c.securityStatement}</p>
+          <div class="security-grid">
+            {c.guarantees.map((item, index) => (
+              <div class="security-item" data-reveal-item>
+                <span>{String(index + 1).padStart(2, '0')}</span>
+                <p>{item}</p>
+                <i aria-hidden="true">✓</i>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section shell agent-section" data-reveal>
+        <div class="agent-copy" data-reveal-item>
+          <p class="eyebrow">{c.agentEyebrow}</p>
+          <h2>{c.agentTitle}</h2>
+          <p>{c.agentBody}</p>
+          <div class="agent-links">
+            <a class="text-link" href={local('docs/agent-bridge/')}>{c.exploreAgent}<span aria-hidden="true">→</span></a>
+            <a class="text-link" href={local('docs/acp/')}>{c.exploreAcp}<span aria-hidden="true">→</span></a>
+            <a class="text-link" href={local('docs/jev-advisors/')}>{c.exploreJev}<span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+
+        <div class="agent-diagram" data-reveal-item aria-label="Agent Bridge data path">
+          <div class="agent-figure-head"><span>{isZh ? '可选宿主机能力' : 'OPTIONAL HOST CAPABILITY'}</span><span>FIG. 03</span></div>
+          <div class="agent-box muted-box">
+            <small>{c.mcpContainer}</small><strong>ServerFS Core</strong>
+          </div>
+          <div class="agent-link"><span></span><code>{c.userSocket}</code></div>
+          <div class="agent-box bridge-box">
+            <small>{c.hostService}</small>
+            <strong>Agent Bridge</strong>
+            <div class="runtime-list"><span>Codex</span><span>Claude</span><span>Qoder</span><span>ACP</span></div>
+            <div class="advisor-row"><span class="advisor-name">Jev</span><span class="advisor-arrow" aria-hidden="true">→</span><span>{c.advisoryOnly}</span></div>
+            <div class="policy-line">{c.policyDecides}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section shell quickstart-section" data-reveal>
+        <div class="terminal quickstart-terminal" data-reveal-item>
+          <div class="terminal-bar">
+            <span class="terminal-dots"><i></i><i></i><i></i></span>
+            <span>{c.quickStartBar}</span><span>INSTANCE / BLUE</span>
+          </div>
+          <pre><code><span><b>$</b> serverfs instance config-path --instance blue</span><span><b>$</b> serverfs instance validate --instance blue</span><span><b>$</b> serverfs instance restart --instance blue</span><span><b>$</b> serverfs instance status --instance blue</span><span class="success">{isZh ? '重启后验证实际 MCP 授权与可用性' : 'Verify live MCP authorization and readiness'}</span></code></pre>
+        </div>
+
+        <div class="quickstart-copy" data-reveal-item>
+          <p class="eyebrow">{c.selfHosted}</p>
+          <h2>{c.quickTitleLine1}<br />{c.quickTitleLine2}</h2>
+          <p>{c.quickBody}</p>
+          <a class="button secondary" href={local('docs/getting-started/')}>{c.readDeployment}<span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+
+      <section class="section shell skills-section" data-reveal>
+        <div class="section-heading split-heading">
+          <div><p class="eyebrow">{c.skillsEyebrow}</p><h2>{c.skillsTitle}</h2></div>
+          <div><p>{c.skillsBody}</p><a class="text-link" href={local('docs/agent-skills/')}>{c.exploreSkills}<span aria-hidden="true">→</span></a></div>
+        </div>
+      </section>
+
+      <section class="final-cta shell" data-reveal>
+        <div data-reveal-item>
+          <p class="eyebrow">{isZh ? '开始使用' : 'START WITH SERVERFS'}</p>
+          <h2>{c.finalTitleLine1}<br /><span>{c.finalTitleLine2}</span></h2>
+          <p>{isZh ? '为 AI 智能体提供范围明确、默认安全的文件系统访问能力。' : 'Give AI agents filesystem access with a clear scope and safer defaults.'}</p>
+        </div>
+        <div class="cta-actions" data-reveal-item>
+          <a class="button primary" href={local('docs/')}>{c.readDocs}<span aria-hidden="true">→</span></a>
+          <a class="button light-outline" href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">GitHub<span aria-hidden="true">↗</span></a>
+        </div>
+        <span class="cta-figure" aria-hidden="true">SERVERFS / 028</span>
+      </section>
+    </main>
+
+    <footer class="site-footer shell">
+      <a class="brand footer-brand" href={local()} aria-label="ServerFS MCP home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">SERVERFS <small>MCP</small></span>
+      </a>
+      <p>{c.footer}</p>
+      <div class="footer-links">
+        <a href={local('docs/')}>{c.footerDocs}</a>
+        <a href="https://github.com/NTLx/ServerFS_MCP" target="_blank" rel="noreferrer">{c.footerSource}</a>
+        <a href="https://github.com/NTLx/ServerFS_MCP/releases" target="_blank" rel="noreferrer">{c.footerReleases}</a>
+        <a href={languageUrl}>{c.languageSwitch}</a>
+      </div>
+      <span class="footer-note">© NTLX · SERVERFS MCP</span>
+    </footer>
+
+    <script is:inline>
+      (() => {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const sections = document.querySelectorAll('[data-reveal]');
+        const revealAll = () => sections.forEach((section) => section.classList.add('is-visible'));
+
+        if (reducedMotion.matches || !('IntersectionObserver' in window)) {
+          revealAll();
+          return;
+        }
+
+        const observer = new IntersectionObserver((entries, instance) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entry.target.classList.add('is-visible');
+            instance.unobserve(entry.target);
+          }
+        }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+
+        sections.forEach((section) => observer.observe(section));
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,284 @@
+name: Windows Agent
+
+# Windows-owned Agent Bridge and runtime packaging; all source inputs
+# come from windows/. Shared release metadata tooling is product-level only.
+
+on:
+  workflow_call:
+
+  push:
+    branches:
+      - main
+      - feat/v0.27.0-platform-split
+      - feat/v0.27.0-windows
+      - feat/v0.28.0-contract
+      - feat/v0.28.0-windows
+      - integration/v0.29.0
+    paths:
+      - "windows/**"
+      - "contracts/**"
+      - "deployment/native/wheel_release.py"
+      - "deployment/native/check_mcp_contract.py"
+      - "deployment/native/platform_isolation.py"
+      - "deployment/native/capture_v026_contract.py"
+      - ".github/workflows/windows-agent.yml"
+  pull_request:
+    branches:
+      - main
+      - feat/v0.27.0-platform-split
+      - integration/v0.27.0
+      - integration/v0.28.0
+    paths:
+      - "windows/**"
+      - "contracts/**"
+      - "deployment/native/wheel_release.py"
+      - "deployment/native/check_mcp_contract.py"
+      - "deployment/native/platform_isolation.py"
+      - "deployment/native/capture_v026_contract.py"
+      - ".github/workflows/windows-agent.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-agent-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-agent:
+    name: Windows Agent
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Rust toolchain (runner-provided, versions reported for evidence)
+        run: |
+          cargo --version
+          rustc --version
+        shell: pwsh
+
+      - name: build the three release wheels (maturin native + hatchling product + hatchling Agent Bridge)
+        run: |
+          uv tool run --from maturin==1.8.2 maturin build --release --features pyo3 --locked -m native/windows/Cargo.toml
+          uv build --wheel -o dist
+          uv build --wheel -o ../dist --directory agent_bridge
+        shell: pwsh
+
+      - name: three-wheel version gate (METADATA is authoritative)
+        run: |
+          $native = (Get-ChildItem native/windows/target/wheels/*.whl).FullName
+          $product = (Get-ChildItem dist/serverfs_mcp-*.whl).FullName
+          $bridge = (Get-ChildItem dist/serverfs_agent_bridge-*.whl).FullName
+          uv run --no-project --python 3.12 python ../deployment/native/wheel_release.py version-gate `
+            --tag "v$(uv run --no-project --python 3.12 python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")" `
+            --platform windows --wheel $native --wheel $product --wheel $bridge
+        shell: pwsh
+
+      # The same split-environment acceptance the tag workflow runs: two
+      # isolated clean venvs matching the frozen ServerFS/Agent-Bridge process
+      # boundary, no editable checkout, no PYTHONPATH, provenance checked from
+      # outside the checkout, and the cross-environment supervisor chain via
+      # SERVERFS_BRIDGE_PYTHON.
+      - name: three-wheel split-environment clean-install acceptance (packaging gate + doctor smoke)
+        run: |
+          $native = (Get-ChildItem native/windows/target/wheels/*.whl).FullName
+          $product = (Get-ChildItem dist/serverfs_mcp-*.whl).FullName
+          $bridge = (Get-ChildItem dist/serverfs_agent_bridge-*.whl).FullName
+          uv venv --python 3.12 .venv-serverfs
+          $serverfsPy = ".venv-serverfs/Scripts/python.exe"
+          uv pip install --python $serverfsPy $native $product pytest
+          uv venv --python 3.12 .venv-bridge
+          $bridgePy = ".venv-bridge/Scripts/python.exe"
+          uv pip install --python $bridgePy $bridge
+          if (Test-Path Env:PYTHONPATH) { Remove-Item Env:PYTHONPATH }
+          $probe = Join-Path $env:RUNNER_TEMP "wheel-acceptance-probe.py"
+          Set-Content -Encoding utf8NoBOM $probe @'
+          import importlib.metadata as md
+          from importlib.util import find_spec
+          import sys
+
+          side = sys.argv[1]
+          if side == "serverfs":
+              import serverfs_mcp, serverfs_windows_native as native
+              assert find_spec("serverfs_agent_bridge") is None, "product env must not contain the Bridge package"
+              locs = [serverfs_mcp.__file__, native.__file__]
+              assert all(".venv-serverfs" in x.replace(chr(92), "/").lower() for x in locs), locs
+              versions = {n: md.version(n) for n in ("serverfs-mcp", "serverfs-windows-native")}
+          elif side == "bridge":
+              import serverfs_agent_bridge
+              assert find_spec("serverfs_mcp") is None, "bridge env must not contain the product package"
+              assert find_spec("serverfs_windows_native") is None, "bridge env must not contain the native package"
+              locs = [serverfs_agent_bridge.__file__]
+              assert all(".venv-bridge" in x.replace(chr(92), "/").lower() for x in locs), locs
+              versions = {"serverfs-agent-bridge": md.version("serverfs-agent-bridge"),
+                          "qoder-agent-sdk": md.version("qoder-agent-sdk"),
+                          "claude-agent-sdk": md.version("claude-agent-sdk")}
+          else:
+              raise SystemExit(f"unknown side {side!r}")
+          print(f"{side} env provenance ok:", *locs, sep=" ")
+          print(f"{side} env versions:", versions, sep=" ")
+          '@
+          & $serverfsPy $probe serverfs
+          & $bridgePy $probe bridge
+          .venv-serverfs/Scripts/serverfs.exe --version
+          # Agent-disabled doctor smoke on the wheel-only install: a minimal
+          # filesystem-only config (no [agent] section at all) must pass with
+          # the native backend, a real NTFS workdir, and no mutation -- doctor
+          # is read-only.
+          $workdir = Join-Path $env:RUNNER_TEMP "doctor-smoke-workdir"
+          New-Item -ItemType Directory -Force -Path $workdir | Out-Null
+          $escaped = $workdir.Replace('\', '/')
+          $lines = @(
+            'log_level = "INFO"'
+            ''
+            '[[workdirs]]'
+            'alias = "smoke"'
+            "path = `"$escaped`""
+            'read_only = true'
+          )
+          $disabledConfig = Join-Path $env:RUNNER_TEMP "doctor-smoke.toml"
+          $lines | Set-Content -Encoding utf8NoBOM -LiteralPath $disabledConfig
+          $disabledOut = .venv-serverfs/Scripts/serverfs.exe doctor --config $disabledConfig
+          # stdout is reserved for MCP frames; doctor reports on stderr only.
+          if ($disabledOut) {
+            Write-Output "agent-disabled doctor wrote to stdout:"
+            $disabledOut
+            exit 1
+          }
+          # Agent-enabled static doctor across the real boundary (H4): a config
+          # that actually enables the agent -- proxy disabled (source env), all
+          # three runtimes disabled, same read-only NTFS workdir. The doctor
+          # runs in the ServerFS env while SERVERFS_BRIDGE_PYTHON points at the
+          # Bridge clean venv: it must report the Bridge package importable by
+          # that interpreter, proxy and runtimes disabled, and private state
+          # safe-where-present -- without starting a Bridge or a provider,
+          # without printing an endpoint or credential, and without creating
+          # state (asserted by the clean-surface step that follows).
+          $enabledLines = @(
+            'log_level = "INFO"'
+            ''
+            '[agent]'
+            'enabled = true'
+            ''
+            '[agent.proxy]'
+            'enabled = false'
+            'source = "env"'
+            ''
+            '[agent.codex]'
+            'enabled = false'
+            ''
+            '[agent.claude]'
+            'enabled = false'
+            ''
+            '[agent.qoder]'
+            'enabled = false'
+            ''
+            '[[workdirs]]'
+            'alias = "smoke"'
+            "path = `"$escaped`""
+            'read_only = true'
+          )
+          $enabledConfig = Join-Path $env:RUNNER_TEMP "doctor-enabled.toml"
+          $enabledLines | Set-Content -Encoding utf8NoBOM -LiteralPath $enabledConfig
+          $env:SERVERFS_BRIDGE_PYTHON = (Resolve-Path $bridgePy).Path
+          $enabledOut = .venv-serverfs/Scripts/serverfs.exe doctor --config $enabledConfig
+          $env:SERVERFS_BRIDGE_PYTHON = $null
+          if ($enabledOut) {
+            Write-Output "agent-enabled doctor wrote to stdout:"
+            $enabledOut
+            exit 1
+          }
+        shell: pwsh
+
+      # Deterministic suites must start from a known-clean surface. GitHub-hosted
+      # runners are fresh VMs per job, and the doctor/acceptance steps above are
+      # read-only (verified locally: neither creates agent-bridge state nor
+      # leaves a process), so anything found here is a lifecycle leak from an
+      # earlier step in *this* job. The gate fails with the leak listed instead
+      # of silently deleting it -- a cleanup here would only mask the leak.
+      - name: assert the agent-bridge state surface is clean before the suites
+        run: |
+          $state = Join-Path $env:LOCALAPPDATA "ServerFS/agent-bridge"
+          if (Test-Path $state) {
+            Write-Output "lifecycle leak: agent-bridge state exists before any suite ran:"
+            Get-ChildItem -Recurse $state |
+              Select-Object -First 20 -ExpandProperty FullName |
+              ForEach-Object { Write-Output "  $_" }
+            exit 1
+          }
+          $leaked = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
+            Where-Object { $_.CommandLine -match 'serverfs_mcp|serverfs_agent_bridge' }
+          if ($leaked) {
+            Write-Output "lifecycle leak: serverfs processes alive before any suite ran:"
+            $leaked | ForEach-Object { Write-Output "  pid $($_.ProcessId)" }
+            exit 1
+          }
+        shell: pwsh
+
+      - name: Agent Bridge suite on Windows (the full Windows-executed Bridge suite)
+        working-directory: windows/agent_bridge
+        run: |
+          uv sync --frozen
+          uv run pytest
+        shell: pwsh
+
+      - name: agent-related platform tests on Windows (wheel-built native, repo tests)
+        run: |
+          # The agent tests render Bridge configs with Codex enabled, whose
+          # default codex_home (~/.codex) only needs to exist for the config
+          # validation to pass -- no Codex auth or binary is involved.
+          New-Item -ItemType Directory -Force -Path "$env:USERPROFILE/.codex" | Out-Null
+          uv sync --frozen
+          uv pip install --python .venv/Scripts/python.exe (Get-ChildItem native/windows/target/wheels/*.whl).FullName
+          $env:SERVERFS_BRIDGE_PYTHON = "$PWD/agent_bridge/.venv/Scripts/python.exe"
+          if (-not (Test-Path -LiteralPath $env:SERVERFS_BRIDGE_PYTHON)) { throw "Separate Bridge worker environment missing" }
+          uv run --no-project --python .venv/Scripts/python.exe -m pytest `
+            tests/test_agent_tools.py `
+            tests/test_agent_client.py `
+            tests/test_agent_proxy.py `
+            tests/test_agent_proxy_ambient_url.py `
+            tests/test_doctor_agent.py `
+            tests/test_doctor_agent_followup.py `
+            tests/test_d9_native_lifecycle.py `
+            tests/test_import_safety.py `
+            tests/test_native_tunnel.py `
+            tests/test_supervisor_agent.py `
+            tests/test_tunnel_bootstrap.py `
+            tests/test_windows_agent_lease.py `
+            tests/test_windows_agent_pipe.py `
+            tests/test_windows_job.py `
+            tests/test_windows_job_cleanup.py `
+            tests/test_windows_v25_bridge_v2_real_worker.py `
+            tests/test_windows_v026_named_proxy_live.py `
+            tests/test_windows_mcp_agent_e2e.py -q
+        shell: pwsh
+
+      - name: Compare frozen v0.26.0 MCP contract
+        run: .venv/Scripts/python.exe -I -B ../deployment/native/check_mcp_contract.py ..
+        shell: pwsh
+
+      - name: Verify standalone platform source and installed wheels
+        run: .venv/Scripts/python.exe -I -B ../deployment/native/platform_isolation.py . --online
+        shell: pwsh
+
+      - name: Retain verified Windows wheels
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-agent-wheels-${{ github.sha }}
+          path: |
+            windows/native/windows/target/wheels/*.whl
+            windows/dist/serverfs_mcp-*.whl
+            windows/dist/serverfs_agent_bridge-*.whl
+          if-no-files-found: error

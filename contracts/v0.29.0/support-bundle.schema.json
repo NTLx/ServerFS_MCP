@@ -1,0 +1,442 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/support-bundle.schema.json",
+  "title": "ServerFS Core support bundle v1",
+  "description": "Redacted, Core-scoped report. Signed Bridge RPC is a bounded local ping; runtime availability is a local adapter probe; agent task counts contain no task content. Connector process state does not establish public ingress readiness.",
+  "$defs": {
+    "runtime_readiness_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["availability", "runtimes"],
+      "properties": {
+        "availability": {
+          "enum": ["not_checked", "not_verified", "not_applicable", "known"]
+        },
+        "runtimes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "available"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+              },
+              "available": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {"availability": {"const": "known"}},
+        "required": ["availability"]
+      },
+      "else": {
+        "properties": {"runtimes": {"maxItems": 0}}
+      }
+    },
+    "agent_task_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "availability",
+        "active",
+        "queued",
+        "starting",
+        "running",
+        "waiting_for_approval",
+        "waiting_for_question",
+        "pending_interactions"
+      ],
+      "properties": {
+        "availability": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_applicable",
+            "known",
+            "truncated"
+          ]
+        },
+        "active": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "queued": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "starting": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "running": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "waiting_for_approval": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        },
+        "waiting_for_question": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        },
+        "pending_interactions": {
+          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "availability": {"enum": ["known", "truncated"]}
+            },
+            "required": ["availability"]
+          },
+          "then": {
+            "properties": {
+              "active": {"type": "integer"},
+              "queued": {"type": "integer"},
+              "starting": {"type": "integer"},
+              "running": {"type": "integer"},
+              "waiting_for_approval": {"type": "integer"},
+              "waiting_for_question": {"type": "integer"},
+              "pending_interactions": {"type": "integer"}
+            }
+          },
+          "else": {
+            "properties": {
+              "active": {"type": "null"},
+              "queued": {"type": "null"},
+              "starting": {"type": "null"},
+              "running": {"type": "null"},
+              "waiting_for_approval": {"type": "null"},
+              "waiting_for_question": {"type": "null"},
+              "pending_interactions": {"type": "null"}
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "server_version",
+    "platform",
+    "target_kind",
+    "target_id",
+    "core",
+    "bridge",
+    "connectors",
+    "configuration_preview",
+    "logs",
+    "limitations",
+    "native_observations",
+    "agent_tasks"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_kind": {
+      "const": "core"
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "core": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component_state",
+        "configuration_state",
+        "change_detected",
+        "restart_required",
+        "reason_code"
+      ],
+      "properties": {
+        "component_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configuration_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "change_detected": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "restart_required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "availability"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "disabled",
+            "owned",
+            "shared",
+            "unknown"
+          ]
+        },
+        "availability": {
+          "enum": [
+            "disabled",
+            "not_checked",
+            "not_applicable",
+            "not_verified",
+            "unavailable",
+            "ready"
+          ]
+        }
+      }
+    },
+    "connectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ownership",
+        "availability",
+        "process_inventory",
+        "processes"
+      ],
+      "properties": {
+        "ownership": {"const": "independent"},
+        "availability": {
+          "const": "not_checked",
+          "description": "Public MCP ingress is not probed by this local support bundle."
+        },
+        "process_inventory": {
+          "enum": ["not_checked", "not_verified", "known", "truncated", "not_supported"]
+        },
+        "processes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "state"],
+            "properties": {
+              "provider": {"enum": ["cloudflare", "openai"]},
+              "state": {
+                "enum": [
+                  "not_checked", "not_verified", "not_registered", "needs_approval",
+                  "offline", "owner_alive", "running", "disabled"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "configuration_preview": {
+      "$ref": "configuration-preview.schema.json"
+    },
+    "logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reason"
+      ],
+      "properties": {
+        "status": {
+          "const": "omitted"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "server_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent_tasks": {
+      "$ref": "#/$defs/agent_task_summary"
+    },
+    "native_observations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "bridge_process",
+        "bridge_admission",
+        "bridge_rpc",
+        "connector_inventory",
+        "connectors",
+        "agent_tasks",
+        "runtime_readiness",
+        "guard_presence",
+        "owner_guard_inventory"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "none",
+            "linux_managed",
+            "macos_service_manager",
+            "windows_task_scheduler"
+          ]
+        },
+        "bridge_process": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_registered",
+            "needs_approval",
+            "offline",
+            "owner_alive",
+            "running",
+            "disabled"
+          ]
+        },
+        "bridge_admission": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "blocked",
+            "authorized",
+            "applied",
+            "failed"
+          ]
+        },
+        "connector_inventory": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "known",
+            "truncated",
+            "not_supported"
+          ]
+        },
+        "agent_tasks": {
+          "$ref": "#/$defs/agent_task_summary"
+        },
+        "runtime_readiness": {
+          "$ref": "#/$defs/runtime_readiness_summary"
+        },
+        "guard_presence": {
+          "description": "Attachment-scoped guard artifact metadata only, not a lease or recovery proof.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["availability", "checked", "present"],
+          "properties": {
+            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
+            "checked": {"type": ["integer", "null"], "minimum": 1, "maximum": 16},
+            "present": {"type": ["integer", "null"], "minimum": 0, "maximum": 16}
+          },
+          "if": {"properties": {"availability": {"const": "known"}}},
+          "then": {"properties": {"checked": {"type": "integer"}, "present": {"type": "integer"}}},
+          "else": {"properties": {"checked": {"type": "null"}, "present": {"type": "null"}}}
+        },
+        "owner_guard_inventory": {
+          "description": "Owner-wide counts from a bounded, stable metadata-only snapshot. Only alias-hash artifacts matching configured Owner aliases are matched; legacy slot artifacts and stale alias hashes are unmatched. No names, paths or payloads are exposed. Not a lease-liveness or recovery proof.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "configured_alias_count",
+            "recognized_guard_artifact_count",
+            "matched_guard_artifact_count",
+            "unmatched_guard_artifact_count"
+          ],
+          "properties": {
+            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
+            "configured_alias_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
+            "recognized_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512},
+            "matched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
+            "unmatched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512}
+          },
+          "if": {"properties": {"availability": {"const": "known"}}},
+          "then": {
+            "properties": {
+              "configured_alias_count": {"type": "integer"},
+              "recognized_guard_artifact_count": {"type": "integer"},
+              "matched_guard_artifact_count": {"type": "integer"},
+              "unmatched_guard_artifact_count": {"type": "integer"}
+            }
+          },
+          "else": {
+            "properties": {
+              "configured_alias_count": {"type": "null"},
+              "recognized_guard_artifact_count": {"type": "null"},
+              "matched_guard_artifact_count": {"type": "null"},
+              "unmatched_guard_artifact_count": {"type": "null"}
+            }
+          }
+        },
+        "connectors": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provider",
+              "state"
+            ],
+            "properties": {
+              "provider": {
+                "enum": [
+                  "cloudflare",
+                  "openai"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "not_checked",
+                  "not_verified",
+                  "not_registered",
+                  "needs_approval",
+                  "offline",
+                  "owner_alive",
+                  "running",
+                  "disabled"
+                ]
+              }
+            }
+          }
+        },
+        "bridge_rpc": {
+          "enum": [
+            "not_checked",
+            "not_applicable",
+            "not_verified",
+            "unavailable",
+            "ready"
+          ]
+        }
+      }
+    }
+  }
+}

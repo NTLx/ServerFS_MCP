@@ -1,0 +1,65 @@
+name: Release asset gate
+
+# Assemble only the platform wheels retained by this exact run and SHA.
+# No tag, release, image or Pages mutation is permitted in this gate.
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  assemble:
+    name: Assemble and verify all eight release assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Download exact-run wheels and build versioned Plugin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version="$(uv run --no-project --python 3.12 python -c 'import tomllib; print(tomllib.load(open("linux/pyproject.toml", "rb"))["project"]["version"])')"
+          tag="v$version"
+          test -z "$REQUESTED_TAG" || test "$REQUESTED_TAG" = "$tag"
+          uv run --no-project --python 3.12 python deployment/native/release_metadata.py --root . --tag "$tag"
+          incoming="$RUNNER_TEMP/serverfs-release-input"
+          bundle="$RUNNER_TEMP/serverfs-release-bundle"
+          mkdir -p "$incoming" "$bundle/assets"
+          for artifact in linux-core-wheel linux-bridge-wheel macos-core-wheel macos-bridge-wheel windows-agent-wheels; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "$artifact-$GITHUB_SHA" --dir "$incoming/$artifact"
+          done
+          mapfile -d '' -t wheels < <(find "$incoming" -type f -name '*.whl' -print0)
+          test "${#wheels[@]}" -eq 7
+          cp -- "${wheels[@]}" "$bundle/assets/"
+          uv run --no-project --python 3.12 python deployment/plugin/package_plugin.py build \
+            --output-dir "$bundle/assets" --tag "$tag"
+          uv run --no-project --python 3.12 python deployment/native/wheel_release.py bundle-gate \
+            --tag "$tag" --directory "$bundle/assets"
+          (
+            cd "$bundle/assets"
+            sha256sum -- *.whl *.zip > ../SHA256SUMS
+            sha256sum --strict -c ../SHA256SUMS
+          )
+          printf '%s\n' "$GITHUB_SHA" > "$bundle/COMMIT"
+
+      - name: Retain verified eight-asset release bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-bundle-${{ github.sha }}
+          path: ${{ runner.temp }}/serverfs-release-bundle/
+          if-no-files-found: error

@@ -1,0 +1,54 @@
+# ServerFS — Linux managed named Core policy (v0.28.0)
+# Reference only. Replace active paths with existing absolute Linux host roots.
+# Follow deployment/linux/README.md and docs/managed-instance-operations.md.
+# Keep the policy directory mode 0700 and serverfs.toml mode 0600, owned by
+# the local operator, outside all exposed workdirs. No secrets in TOML.
+# .env and Compose select deployment, image, HTTP admission and connectors.
+# For an existing managed Core, locate the policy with:
+#   serverfs instance config-path --instance <id>
+# After editing, optionally validate, then restart the selected instance:
+#   serverfs instance validate --instance <id>
+#   serverfs instance restart --instance <id>
+#   serverfs instance status --instance <id>
+# A legacy env-slot deployment must use its explicit migration procedure.
+
+[server]
+log_level = "INFO"
+
+# Defaults for managed workdirs. Individual workdirs may override these
+# values; extra_deny_globs is additive, not a replacement for global denies.
+[defaults]
+max_read_bytes = 524288
+max_read_lines = 500
+max_write_bytes = 1048576
+allow_hidden = false
+binary_transfer_enabled = false
+max_binary_transfer_bytes = 8388608
+disable_default_deny = false
+extra_deny_globs = []
+
+# One to sixteen explicitly selected roots; aliases start with a letter,
+# followed by letters, digits, underscores or hyphens (max 32 characters).
+# Paths must be existing host directories without symlink traversal or '..'.
+# Actual host permissions and container mount flags also apply.
+[[workdirs]]
+alias = "docs"
+path = "/srv/serverfs-example/docs"
+description = "Documentation tree, offered read-only"
+read_only = true
+
+# Optional additional root (remove comments only when needed and authorized).
+# [[workdirs]]
+# alias = "workspace"
+# path = "/srv/serverfs-example/workspace"
+# description = "Writable scratch area"
+# read_only = false
+# max_read_lines = 250
+# extra_deny_globs = ["*.private"]
+
+# Optional Repo Ops and Agent: follow the installed Owned/Shared topology
+# and explicit owner authorization. They are independent capabilities.
+# Repo Ops actions require integrity pins and a writer lease; Agent
+# workspace-write requires read_only=false and an authorized runtime.
+# Do not edit generated bindings or grants, or enable an uninstalled Bridge.
+# Use the version-matched platform runbook for provider/runtime settings.

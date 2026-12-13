@@ -1,0 +1,482 @@
+name: Container
+
+on:
+  workflow_call:
+
+  push:
+    branches:
+      - main
+      - feat/v0.27.0-platform-split
+      - feat/v0.27.0-linux
+      - feat/v0.28.0-contract
+      - feat/v0.28.0-linux
+      - integration/v0.29.0
+    paths:
+      - "linux/**"
+      - "contracts/**"
+      - "deployment/plugin/**"
+      - "deployment/registry/**"
+      - "deployment/native/wheel_release.py"
+      - "deployment/native/check_mcp_contract.py"
+      - "deployment/native/check_distribution.py"
+      - "deployment/native/platform_isolation.py"
+      - "deployment/native/capture_v026_contract.py"
+      - "deployment/native/release_metadata.py"
+      - "tests/test_agent_skills.py"
+      - "tests/test_registry_manifest.py"
+      - "tests/test_release_metadata.py"
+      - "tests/test_release_workflow.py"
+      - "tests/test_wheel_release.py"
+      - "tests/e2e/test_v026_site_static_acceptance.py"
+      - "skills/**"
+      - "plugin.json"
+      - "server.json"
+      - ".github/workflows/container.yml"
+      - ".github/workflows/container-publish.yml"
+  pull_request:
+    branches:
+      - main
+      - feat/v0.27.0-platform-split
+      - integration/v0.27.0
+      - integration/v0.28.0
+    paths:
+      - "linux/**"
+      - "contracts/**"
+      - "deployment/plugin/**"
+      - "deployment/registry/**"
+      - "deployment/native/wheel_release.py"
+      - "deployment/native/check_mcp_contract.py"
+      - "deployment/native/check_distribution.py"
+      - "deployment/native/platform_isolation.py"
+      - "deployment/native/capture_v026_contract.py"
+      - "deployment/native/release_metadata.py"
+      - "tests/test_agent_skills.py"
+      - "tests/test_registry_manifest.py"
+      - "tests/test_release_metadata.py"
+      - "tests/test_release_workflow.py"
+      - "tests/test_wheel_release.py"
+      - "tests/e2e/test_v026_site_static_acceptance.py"
+      - "skills/**"
+      - "plugin.json"
+      - "server.json"
+      - ".github/workflows/container.yml"
+      - ".github/workflows/container-publish.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ghcr.io/ntlx/serverfs_mcp
+
+jobs:
+  test:
+    name: Linux Core test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linux
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Ensure ripgrep
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v rg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+          rg --version
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Validate Agent Skills and Plugin
+        run: uv run python ../deployment/plugin/package_plugin.py validate
+
+      - name: Validate MCP Registry metadata (offline)
+        run: uv run python ../deployment/registry/validate.py
+
+      - name: Validate Compose shapes
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose -f compose.yml -f compose.http.yml config --quiet
+          docker compose -f compose.yml -f compose.http.yml -f compose.oauth.yml config --quiet
+          docker compose -f compose.yml -f compose.http.yml -f compose.oauth.yml -f compose.agent.yml config --quiet
+          docker compose -f compose.yml -f compose.http.yml -f compose.oauth.yml --profile file-ingress config --quiet
+
+          base_services="$(docker compose config --services | sort)"
+          test "$base_services" = $'openai-tunnel\nserverfs-mcp'
+
+          generic_services="$(docker compose -f compose.yml -f compose.http.yml config --services | sort)"
+          test "$generic_services" = 'serverfs-mcp'
+
+          dual_services="$(docker compose -f compose.yml -f compose.http.yml --profile openai-tunnel config --services | sort)"
+          test "$dual_services" = $'openai-tunnel\nserverfs-mcp'
+
+          oauth_services="$(docker compose -f compose.yml -f compose.http.yml -f compose.oauth.yml config --services | sort)"
+          test "$oauth_services" = $'serverfs-auth\nserverfs-mcp'
+
+          oauth_file_services="$(docker compose -f compose.yml -f compose.http.yml -f compose.oauth.yml --profile file-ingress config --services | sort)"
+          test "$oauth_file_services" = $'serverfs-auth\nserverfs-file-ingress\nserverfs-mcp'
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Compare frozen v0.26.0 MCP contract
+        run: uv run --frozen python -I -B ../deployment/native/check_mcp_contract.py ..
+
+      - name: Verify standalone platform source and installed wheels
+        run: uv run --frozen python -I -B ../deployment/native/platform_isolation.py . --online
+
+      - name: Test Linux Core
+        run: uv run pytest
+
+      - name: Set up Node.js for MCP App view tests
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+
+      - name: Test Agent Tasks MCP App view
+        run: node tests/agent_tasks_app_view.mjs
+
+      - name: Build and verify platform-local Linux Core wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/serverfs-linux-core-wheels"
+          uv build --wheel --out-dir "$dist"
+          version="$(uv run --frozen python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          uv run --no-project --python 3.12 python ../deployment/native/wheel_release.py version-gate \
+            --tag "v$version" --platform "linux-$(uname -m)" --wheel "$dist"/serverfs_mcp-*.whl
+
+      - name: Retain verified Linux core wheel
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-core-wheel-${{ github.sha }}
+          path: ${{ runner.temp }}/serverfs-linux-core-wheels/*.whl
+          if-no-files-found: error
+
+      - name: Test shared product distribution
+        run: uv run --frozen python -I -B ../deployment/native/check_distribution.py
+
+  mcp-conformance:
+    name: MCP conformance
+    needs:
+      - test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linux
+
+    steps:
+      - name: Checkout ServerFS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout MCP conformance
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: modelcontextprotocol/conformance
+          ref: 232a9014457eaf4c59559916e3d616d2f7f28f05
+          path: .mcp-conformance
+          persist-credentials: false
+
+      - name: Verify conformance revision
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          actual="$(git -C .mcp-conformance rev-parse HEAD)"
+          test "$actual" = "232a9014457eaf4c59559916e3d616d2f7f28f05"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: .mcp-conformance/package-lock.json
+
+      - name: Build conformance CLI
+        working-directory: .mcp-conformance
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - name: Run full reports and frozen hard gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_conformance() {
+            node "${GITHUB_WORKSPACE}/.mcp-conformance/dist/index.js" "$@"
+          }
+          results="${RUNNER_TEMP}/mcp-conformance-results"
+          mkdir -p "$results"
+          uv run python deployment/conformance_target.py --host 127.0.0.1 --port 8765 --path /mcp &
+          target_pid=$!
+          cleanup() {
+            kill "$target_pid" 2>/dev/null || true
+            wait "$target_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$target_pid" 2>/dev/null; then
+              echo "Conformance target exited before becoming ready" >&2
+              exit 1
+            fi
+            if python -c 'import socket; s=socket.socket(); s.settimeout(0.2); result=s.connect_ex(("127.0.0.1", 8765)); s.close(); raise SystemExit(result)' 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Timed out waiting for conformance target TCP readiness" >&2
+            exit 1
+          fi
+
+          full_run_failed=0
+          for revision in 2025-11-25 2026-07-28; do
+            output="$results/full-$revision"
+            mkdir -p "$output"
+            set +e
+            run_conformance server --url http://127.0.0.1:8765/mcp --requirements "$revision" --output-dir "$output"
+            exit_code=$?
+            set -e
+            printf '%s\n' "$exit_code" > "$output/exit-code.txt"
+            if ! find "$output" -name checks.json -type f -print -quit | grep -q .; then
+              echo "Full run $revision produced no checks.json" >&2
+              full_run_failed=1
+            fi
+          done
+
+          hard_gate_failed=0
+          run_hard_gate() {
+            revision="$1"
+            scenario="$2"
+            output="$results/hard-gate-$revision-$scenario"
+            mkdir -p "$output"
+            set +e
+            run_conformance server --url http://127.0.0.1:8765/mcp --scenario "$scenario" --spec-version "$revision" --output-dir "$output"
+            exit_code=$?
+            set -e
+            printf '%s\n' "$exit_code" > "$output/exit-code.txt"
+            if [ "$exit_code" -ne 0 ]; then
+              echo "Hard-gate scenario $scenario ($revision) exited $exit_code" >&2
+              hard_gate_failed=1
+            fi
+            if ! find "$output" -name checks.json -type f -print -quit | grep -q .; then
+              echo "Hard-gate scenario $scenario ($revision) is not measured: no checks.json" >&2
+              hard_gate_failed=1
+            fi
+          }
+
+          for scenario in server-initialize ping tools-list tools-call-simple-text tools-call-error server-sse-multiple-streams resources-list dns-rebinding-protection; do
+            run_hard_gate 2025-11-25 "$scenario"
+          done
+          for scenario in tools-list tools-call-simple-text tools-call-error server-sse-multiple-streams resources-list sep-2164-resource-not-found caching input-required-result-missing-input-response input-required-result-unsupported-methods input-required-result-ignore-extra-params input-required-result-validate-input dns-rebinding-protection; do
+            run_hard_gate 2026-07-28 "$scenario"
+          done
+
+          if [ "$full_run_failed" -ne 0 ] || [ "$hard_gate_failed" -ne 0 ]; then
+            echo "Conformance requirement report or hard-gate scenario failed" >&2
+            exit 1
+          fi
+
+      - name: Upload conformance reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mcp-conformance-results
+          path: ${{ runner.temp }}/mcp-conformance-results
+          if-no-files-found: warn
+
+  # The root pytest configuration does not collect agent_bridge/tests, so the
+  # standalone Bridge gate runs as its own job (see AGENTS.md → Change protocol).
+  bridge-test:
+    name: Agent Bridge test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: linux/agent_bridge
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Build and verify platform-local Linux Bridge wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/serverfs-linux-bridge-wheels"
+          uv build --wheel --out-dir "$dist"
+          version="$(uv run --frozen python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          uv run --no-project --python 3.12 python ../../deployment/native/wheel_release.py version-gate \
+            --tag "v$version" --platform "linux-$(uname -m)" --wheel "$dist"/serverfs_agent_bridge-*.whl
+
+      - name: Retain verified Linux bridge wheel
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-bridge-wheel-${{ github.sha }}
+          path: ${{ runner.temp }}/serverfs-linux-bridge-wheels/*.whl
+          if-no-files-found: error
+
+  container-check:
+    name: Container check
+    # Also hard-gate the reusable Release workflow before it can create a tag.
+    needs:
+      - test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: linux
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./linux
+          file: ./linux/Dockerfile
+          push: false
+          load: true
+          pull: true
+          platforms: linux/amd64
+          tags: serverfs-mcp:phase-d-scratch
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=serverfs-mcp
+
+      - name: Verify OCI ownership label
+        run: >-
+          test "$(docker image inspect serverfs-mcp:phase-d-scratch
+          --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}')"
+          = "io.github.NTLx/serverfs-mcp"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Verify installed image and isolated Docker topologies
+        shell: bash
+        env:
+          SERVERFS_LINUX_DOCKER_TEST_IMAGE: serverfs-mcp:phase-d-scratch
+        run: |
+          set -euo pipefail
+          unset SERVERFS_LINUX_DOCKER_TEST_USE_SOURCE
+          test "$(id -u)" -ne 0
+          image_id="$(docker image inspect "$SERVERFS_LINUX_DOCKER_TEST_IMAGE" --format '{{.Id}}')"
+          expected="$(uv run --frozen python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          installed="$(docker run --rm --network none --entrypoint python "$image_id" -I -c 'import importlib.metadata; print(importlib.metadata.version("serverfs-mcp"))')"
+          test "$installed" = "$expected"
+          printf 'Installed candidate: %s (%s)\n' "$installed" "$image_id"
+          uv run --frozen pytest -o addopts='' -q \
+            tests/test_linux_v0250_file_only_docker.py \
+            tests/test_linux_v0250_docker_e2e.py \
+            tests/test_linux_v0250_dual_connector_lifecycle.py \
+            --junitxml="$RUNNER_TEMP/linux-docker-topologies.xml"
+          # Require each live topology, including the new Repo-only scenario.
+          # A skipped opt-in test must never satisfy the publication gate.
+          uv run --frozen python - "$RUNNER_TEMP/linux-docker-topologies.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cases = list(ET.parse(sys.argv[1]).iter("testcase"))
+          expected_cases = {
+              "test_bridge_disabled_direct_and_internal_http",
+              "test_docker_core_with_host_v2_bridge[owned]",
+              "test_docker_core_with_host_v2_bridge[shared-multi-workdir]",
+              "test_docker_core_with_host_v2_bridge[repo-only-four-tools]",
+              "test_two_offline_connectors_are_lifecycle_independent",
+          }
+          observed_cases = {case.attrib["name"] for case in cases}
+          assert len(cases) == len(expected_cases) and observed_cases == expected_cases, (
+              f"Unexpected isolated Docker topology cases: {sorted(observed_cases)}"
+          )
+          assert all(
+              case.find(outcome) is None
+              for case in cases
+              for outcome in ("failure", "error", "skipped")
+          ), "A required isolated Docker topology did not pass"
+          PY
+
+      - name: Upload isolated Docker acceptance report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-docker-topologies
+          path: ${{ runner.temp }}/linux-docker-topologies.xml
+          if-no-files-found: warn
+
+  publish:
+    name: Publish edge container
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - test
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container-publish.yml

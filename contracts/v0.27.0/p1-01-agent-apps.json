@@ -1,0 +1,101 @@
+{
+  "format_version": 1,
+  "status": "opt-in engineering prototype; actual Host acceptance pending",
+  "baseline": {
+    "path": "../v0.26.0/mcp-tools.json",
+    "sha256": "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
+  },
+  "operator_setting": {
+    "name": "SERVERFS_AGENT_APPS_ENABLED",
+    "default": false,
+    "native_toml": {
+      "platforms": ["macos", "windows"],
+      "key": "server.agent_apps_enabled",
+      "strict_boolean": true,
+      "precedence": "nonblank explicit environment value overrides TOML; missing/blank environment falls back to TOML"
+    },
+    "requires_agent_bridge_and_enabled_workdir": true
+  },
+  "registration_delta": {
+    "default_unchanged": true,
+    "tool": "list_agent_tasks",
+    "metadata": {
+      "ui": {
+        "resourceUri": "ui://serverfs/agent-tasks.html"
+      }
+    },
+    "resource": {
+      "uri": "ui://serverfs/agent-tasks.html",
+      "mime_type": "text/html;profile=mcp-app",
+      "csp": {
+        "connectDomains": [],
+        "resourceDomains": [],
+        "frameDomains": [],
+        "baseUriDomains": []
+      }
+    },
+    "unchanged_names_inputs_outputs_annotations": true
+  },
+  "supported_actions": [
+    "list_agent_tasks",
+    "get_agent_task",
+    "read_agent_task_events",
+    "read_agent_task_result",
+    "respond_agent_approval"
+  ],
+  "approval_decisions": [
+    "approve_once",
+    "deny"
+  ],
+  "security": {
+    "new_authority": false,
+    "backend_authorization_required": true,
+    "no_network_or_external_resources": true,
+    "explicit_user_consent": true,
+    "refresh_exact_request_before_consent": true,
+    "no_automatic_mutation_retry": true
+  },
+  "fallback": "Original MCP tool content/structuredContent remains available; question, complex permission and continuation stay on existing tools.",
+  "sdk_observation": {
+    "version": "2.3.0",
+    "modern_discover_advertisement": true,
+    "legacy_initialize_advertisement": false,
+    "forced_modern_client_synthesized_capabilities": true
+  },
+  "vectors": [
+    {
+      "id": "P101-01",
+      "expected": "default registration unchanged; opt-in adds exactly UI metadata and static resource only in Agent-enabled variants"
+    },
+    {
+      "id": "P101-02",
+      "expected": "legacy and modern protocol clients receive original tool result and resource MIME; auto discovery advertises extension"
+    },
+    {
+      "id": "P101-03",
+      "expected": "no call on initial rendering, wrong sender/origin, unsupported host, synthetic click or unconfirmed consent"
+    },
+    {
+      "id": "P101-04",
+      "expected": "exact pending approval rechecked; changed request never resolved; duplicate click sends at most one resolution"
+    },
+    {
+      "id": "P101-05",
+      "expected": "foreign workdir response and stale result snapshot fail closed; original backend denial propagates"
+    },
+    {
+      "id": "P101-06",
+      "expected": "native wheel contains exact static HTML asset"
+    },
+    {
+      "id": "P101-07",
+      "expected": "actual desktop/mobile Host, real authorized Bridge IPC, and native installer opt-in/lifecycle acceptance",
+      "status": "pending",
+      "partial_native_evidence": "macOS named owned-v2 SMAppService Core, native TOML opt-in, actual authenticated SDK resource read and ordinary task-list fallback before and after independent Core restart; same Bridge supervisor/child PIDs, synthetic empty task store, production baseline unchanged and cleanup passed",
+      "report": "scratchpad/v0270-live-owned-core-metrics-report.json",
+      "installed_macos_evidence": "scratchpad/v0270-live-installed-owned-core-report.json; independently installed Core/Bridge pair, same native lifecycle and wire behavior verified",
+      "current_wire_evidence": "scratchpad/v0270-final-protocol-wire-report-v2.json on each host; actual Apps resource, extension discovery, authorized list/get/result/event tools, signed IPC, cross-Core denial, approval and restart; SDK client and synthetic provider, not actual Host view",
+      "remaining": "actual Host rendering/actions, mobile, provider interaction, managed installer acceptance on applicable platforms"
+    }
+  ]
+}

@@ -1,0 +1,362 @@
+name: Release
+
+# v0.23.3+ stable publication is deliberately dispatch-first rather than tag-first.
+# The exact main SHA must pass every reusable release gate before this workflow may
+# create the lightweight tag. Wheels, Plugin, GitHub Release and stable GHCR tags are
+# downstream of that tag creation. A red gate therefore cannot become a published
+# stable release merely because a maintainer pushed a tag too early.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate release candidate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate tag, versions and current main
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main" || {
+            echo "Stable releases must be dispatched from main" >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Invalid stable release tag: $RELEASE_TAG" >&2
+            exit 1
+          }
+          test -f "docs/releases/$RELEASE_TAG.md" || {
+            echo "Missing release notes: docs/releases/$RELEASE_TAG.md" >&2
+            exit 1
+          }
+          uv run --no-project --python 3.12 python deployment/native/release_metadata.py --root . --tag "$RELEASE_TAG"
+          git fetch --prune origin main --tags
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA" || {
+            echo "origin/main does not equal the dispatched candidate SHA" >&2
+            exit 1
+          }
+          remote_tag="$(git ls-remote origin "refs/tags/$RELEASE_TAG" | awk '{print $1}')"
+          if [ -n "$remote_tag" ] && [ "$remote_tag" != "$GITHUB_SHA" ]; then
+            echo "Existing remote tag points to another commit" >&2
+            exit 1
+          fi
+
+  linux-gate:
+    name: Linux / Container gate
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container.yml
+
+  windows-native-gate:
+    name: Windows Native gate
+    needs: prepare
+    uses: ./.github/workflows/windows-native.yml
+
+  windows-agent-gate:
+    name: Windows Agent gate
+    needs: prepare
+    uses: ./.github/workflows/windows-agent.yml
+
+  macos-gate:
+    name: macOS Native gate
+    needs: prepare
+    uses: ./.github/workflows/macos-native.yml
+
+  pages-gate:
+    name: Documentation site gate
+    needs: prepare
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      deploy_pages: false
+
+  release-assets:
+    name: Release asset gate
+    needs: [linux-gate, windows-native-gate, windows-agent-gate, macos-gate]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-assets.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
+
+  create-tag:
+    name: Create immutable release tag
+    needs:
+      - prepare
+      - linux-gate
+      - windows-native-gate
+      - windows-agent-gate
+      - macos-gate
+      - pages-gate
+      - release-assets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact validated candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Compare-and-create lightweight tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          git fetch --prune origin main --tags
+          head="$(git rev-parse HEAD)"
+          remote_main="$(git rev-parse origin/main)"
+          if [ "$head" != "$GITHUB_SHA" ] || [ "$remote_main" != "$GITHUB_SHA" ]; then
+            echo "main advanced or candidate SHA changed while release gates were running" >&2
+            exit 1
+          fi
+
+          ref="refs/tags/$RELEASE_TAG"
+          remote_tag="$(git ls-remote origin "$ref" | awk '{print $1}')"
+          if [ -n "$remote_tag" ] && [ "$remote_tag" != "$GITHUB_SHA" ]; then
+            echo "Remote release tag conflict" >&2
+            exit 1
+          fi
+
+          if git show-ref --verify --quiet "$ref"; then
+            test "$(git rev-parse "$ref^{commit}")" = "$GITHUB_SHA" || {
+              echo "Local release tag conflict" >&2
+              exit 1
+            }
+          else
+            git update-ref "$ref" "$GITHUB_SHA" "0000000000000000000000000000000000000000"
+          fi
+
+          if [ -z "$remote_tag" ]; then
+            git push --porcelain --no-verify origin "$GITHUB_SHA:$ref"
+          fi
+          verified="$(git ls-remote origin "$ref" | awk '{print $1}')"
+          test "$verified" = "$GITHUB_SHA" || {
+            echo "Remote release tag verification failed" >&2
+            exit 1
+          }
+
+  wheel:
+    name: Publish verified wheels, Plugin and GitHub Release
+    needs: create-tag
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Retrieve the exact gated release bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/serverfs-release-bundle"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "release-bundle-$GITHUB_SHA" --dir "$bundle"
+          test "$(cat "$bundle/COMMIT")" = "$GITHUB_SHA"
+          uv run --no-project --python 3.12 python deployment/native/wheel_release.py bundle-gate \
+            --tag "$RELEASE_TAG" --directory "$bundle/assets"
+          (
+            cd "$bundle/assets"
+            sha256sum --strict -c ../SHA256SUMS
+            sha256sum -- *.whl *.zip | cmp - ../SHA256SUMS
+          )
+
+      - name: Publish the eight verified assets without rebuilding or overwriting
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          bundle="$RUNNER_TEMP/serverfs-release-bundle"
+          test "$(git ls-remote origin "refs/tags/$tag" | awk '{print $1}')" = "$GITHUB_SHA"
+          # The first publication uses the version-specific notes and the exact
+          # eight artifacts gated before tag creation. Never replace a previously
+          # published asset with a new build of the same filename.
+          notes="$RUNNER_TEMP/serverfs-release-notes.md"
+          cp "docs/releases/$tag.md" "$notes"
+          {
+            printf '\n## Verified release assets\n\n| File | SHA-256 |\n| --- | --- |\n'
+            while read -r digest name; do
+              printf '| [%s](%s/%s/releases/download/%s/%s) | `%s` |\n' \
+                "$name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" "$name" "$digest"
+            done < "$bundle/SHA256SUMS"
+          } >> "$notes"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$bundle"/assets/* --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --target "$GITHUB_SHA" --title "ServerFS $tag" --notes-file "$notes"
+          else
+            # A retry may fill missing assets of the same candidate. Fail closed
+            # on a different tag target, pre-release, extra or changed bytes.
+            release_id="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)"
+            release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
+            jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+              '.tag_name == $tag and .target_commitish == $sha and .prerelease == false' \
+              <<<"$release_json" >/dev/null
+            while IFS=$'\t' read -r name digest; do
+              expected="$(awk -v name="$name" '$2 == name {print $1}' "$bundle/SHA256SUMS")"
+              test -n "$expected"
+              test "$digest" = "sha256:$expected"
+            done < <(jq -r '.assets[] | [.name, .digest] | @tsv' <<<"$release_json")
+            while read -r digest name; do
+              if ! jq -e --arg name "$name" '.assets | any(.name == $name)' <<<"$release_json" >/dev/null; then
+                gh release upload "$tag" "$bundle/assets/$name" --repo "$GITHUB_REPOSITORY"
+              fi
+            done < "$bundle/SHA256SUMS"
+            # Existing published notes belong to the maintainer. Only finish a
+            # draft created by an interrupted release.
+            if jq -e '.draft == true' <<<"$release_json" >/dev/null; then
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+            fi
+          fi
+          published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")"
+          jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+            '.tag_name == $tag and .target_commitish == $sha and .draft == false and .prerelease == false' \
+            <<<"$published" >/dev/null
+          test "$(jq '.assets | length' <<<"$published")" -eq 8
+          while read -r digest name; do
+            jq -e --arg name "$name" --arg digest "sha256:$digest" \
+              '.assets | any(.name == $name and .digest == $digest and .state == "uploaded")' \
+              <<<"$published" >/dev/null
+          done < "$bundle/SHA256SUMS"
+
+  container-release:
+    name: Publish stable container
+    needs: wheel
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container-publish.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
+
+  verify-publication:
+    name: Verify stable publication
+    needs:
+      - wheel
+      - container-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Verify immutable tag and exact GitHub Release asset set
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          ref_sha="$(gh api "repos/$REPO/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')"
+          test "$ref_sha" = "$GITHUB_SHA" || {
+            echo "Published tag does not point to the gated release SHA" >&2
+            exit 1
+          }
+
+          release_json="$(gh api "repos/$REPO/releases/tags/$RELEASE_TAG")"
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$GITHUB_SHA" '
+            .tag_name == $tag
+            and .target_commitish == $sha
+            and .draft == false
+            and .prerelease == false
+          ' <<<"$release_json" >/dev/null
+
+          version="${RELEASE_TAG#v}"
+          expected="$(printf '%s\n' \
+            "serverfs_agent_bridge-$version-py3-none-linux_x86_64.whl" \
+            "serverfs_mcp-$version-py3-none-linux_x86_64.whl" \
+            "serverfs_agent_bridge-$version-py3-none-macosx_27_0_arm64.whl" \
+            "serverfs_mcp-$version-py3-none-macosx_27_0_arm64.whl" \
+            "serverfs_agent_bridge-$version-py3-none-win_amd64.whl" \
+            "serverfs-plugin-v$version.zip" \
+            "serverfs_mcp-$version-py3-none-win_amd64.whl" \
+            "serverfs_windows_native-$version-cp312-abi3-win_amd64.whl" | sort)"
+          actual="$(jq -r '.assets[].name' <<<"$release_json" | sort)"
+          test "$actual" = "$expected" || {
+            echo "Unexpected GitHub Release asset set" >&2
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || true
+            exit 1
+          }
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR for verification
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify stable GHCR tags resolve to one dual-architecture OCI index
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          IMAGE: ghcr.io/ntlx/serverfs_mcp
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          minor="${version%.*}"
+          expected_hash=""
+          for label in "$version" "$minor" latest; do
+            raw="$(docker buildx imagetools inspect "$IMAGE:$label" --raw)"
+            printf '%s' "$raw" | jq -e '
+              [.manifests[]
+               | select(.platform.os == "linux")
+               | .platform.architecture] as $arch
+              | (($arch | index("amd64")) != null)
+                and
+                (($arch | index("arm64")) != null)
+            ' >/dev/null
+            hash="$(printf '%s' "$raw" | sha256sum | awk '{print $1}')"
+            if [ -z "$expected_hash" ]; then
+              expected_hash="$hash"
+            else
+              test "$hash" = "$expected_hash" || {
+                echo "Stable GHCR tags do not resolve to the same OCI index" >&2
+                exit 1
+              }
+            fi
+          done

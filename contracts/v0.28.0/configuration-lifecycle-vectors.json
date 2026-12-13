@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "release": "v0.28.0",
+  "baseline": "666cc04e015ae2cca908cfbf1a6008fbda046d17",
+  "status": "unexecuted",
+  "contract": "configuration-lifecycle.md",
+  "fixture_rules": {
+    "roots": "Use disposable existing native roots, never production data; substitute actual OS paths.",
+    "evidence": "Record exact SHA, OS/runtime/image, native identities before/after, authenticated allowed and denied operations, durable state and redacted errors.",
+    "result_states": [
+      "PASS",
+      "FAIL",
+      "BLOCKED",
+      "NOT_APPLICABLE"
+    ]
+  },
+  "policy_fixtures": [
+    {
+      "id": "valid-file-only",
+      "toml": "[defaults]\nallow_hidden = false\n[[workdirs]]\nalias = \"docs\"\npath = \"ROOT_A\"\nread_only = true\n",
+      "expected": "valid after substituting existing native root"
+    },
+    {
+      "id": "invalid-agent-ro",
+      "toml": "[[workdirs]]\nalias = \"docs\"\npath = \"ROOT_A\"\nread_only = true\nagent_mode = \"workspace-write\"\n",
+      "expected": "INVALID_CONFIG"
+    },
+    {
+      "id": "invalid-duplicate-alias",
+      "toml": "[[workdirs]]\nalias = \"docs\"\npath = \"ROOT_A\"\n[[workdirs]]\nalias = \"docs\"\npath = \"ROOT_B\"\n",
+      "expected": "INVALID_CONFIG"
+    },
+    {
+      "id": "invalid-unknown-key",
+      "toml": "[[workdirs]]\nalias = \"docs\"\npath = \"ROOT_A\"\nunknown_key = true\n",
+      "expected": "INVALID_CONFIG"
+    }
+  ],
+  "vectors": [
+    {
+      "id": "C01",
+      "platform": "all",
+      "topology": "file-only",
+      "change": "Edit description/limits/hidden/deny/binary within supported scope; rename a file-only alias.",
+      "expected": "restart succeeds; new effective policy observed; unrelated Bridge/Connector untouched."
+    },
+    {
+      "id": "C02",
+      "platform": "all",
+      "topology": "file-only/owned",
+      "change": "Add/remove/repath workdir and reuse alias.",
+      "expected": "old root denied; new root only; old task scope cannot transfer."
+    },
+    {
+      "id": "C03",
+      "platform": "all",
+      "topology": "file-only/owned",
+      "change": "RO to RW to RO.",
+      "expected": "actual write succeeds then denied; Linux RO bind restored; reserved denies persist."
+    },
+    {
+      "id": "C04",
+      "platform": "all",
+      "topology": "owned",
+      "change": "Enable/disable Agent on installed owner and add/remove runtime.",
+      "expected": "correct runtime discovery/admission; removed runtime denied; no reinstall."
+    },
+    {
+      "id": "C05",
+      "platform": "all",
+      "topology": "owned",
+      "change": "Toggle Repo Ops and change action integrity pin.",
+      "expected": "correct tool/method scope; Repo-only has no task methods; bad pin denied; lease preserved."
+    },
+    {
+      "id": "C06",
+      "platform": "all",
+      "topology": "owned",
+      "change": "Change Bridge-backed policy in one authoritative TOML.",
+      "expected": "Core/owner exact match; same key and identity; macOS v1/v2 separately."
+    },
+    {
+      "id": "C07",
+      "platform": "all",
+      "topology": "shared",
+      "change": "Attempt Core-only widening, then owner-approved update and revoke.",
+      "expected": "first refused; owner-only approved scope works; stale requests denied; peer scope unchanged."
+    },
+    {
+      "id": "C08",
+      "platform": "all",
+      "topology": "owned/shared",
+      "change": "Active writer on root removed/rebound/downgraded.",
+      "expected": "safe refusal or verified termination; no old task on new root; guards and checkpoints retained."
+    },
+    {
+      "id": "C09",
+      "platform": "all",
+      "topology": "all supported",
+      "change": "Invalid TOML, duplicate alias, unknown key, invalid root, overlap, unsafe ACL/link, unsupported runtime.",
+      "expected": "nonzero; no preflight stop; existing revision unchanged; revocation not applied."
+    },
+    {
+      "id": "C10",
+      "platform": "all",
+      "topology": "all supported",
+      "change": "Crash at stop/publication/start and concurrent edit/restart.",
+      "expected": "no mixed generation or stale authority; busy/pending/failure reported; safe recovery after reboot."
+    },
+    {
+      "id": "C11",
+      "platform": "all",
+      "topology": "owned/shared",
+      "change": "MCP and supported Agent attempt control-plane mutation/read.",
+      "expected": "verified containment or refusal of unsupported unsafe configuration; no self-issued grants."
+    },
+    {
+      "id": "C12",
+      "platform": "all",
+      "topology": "all supported",
+      "change": "Repeated restart with persisted task/lease/credential records.",
+      "expected": "unchanged identity and protected state; no reset of recovery guards."
+    },
+    {
+      "id": "C13",
+      "platform": "linux",
+      "topology": "file-only/owned",
+      "change": "Policy-only edit then mount source/RO edit.",
+      "expected": "first keeps container ID; second replaces only Core using same image; exact mounts; no pull/build."
+    },
+    {
+      "id": "C14",
+      "platform": "macos/windows",
+      "topology": "all supported",
+      "change": "Native editor atomic save and policy restart.",
+      "expected": "signed bundle/registration or scheduler definition preserved; TCC/DACL/IPC and windowless behavior verified."
+    },
+    {
+      "id": "C15",
+      "platform": "all",
+      "topology": "applicable ingress",
+      "change": "Verify actual authenticated MCP and allowed/denied operations through configured ingress.",
+      "expected": "wrong credential/Host denied; correct route; no unsupported SSE replay claim."
+    },
+    {
+      "id": "C16",
+      "platform": "all",
+      "topology": "all supported",
+      "change": "Migrate v0.27.0, retry failure, fresh install, second/third edits.",
+      "expected": "identities/state preserved; explicit migration recovery; no legacy policy ambiguity."
+    },
+    {
+      "id": "C17",
+      "platform": "all",
+      "topology": "all supported",
+      "change": "Independent package/locks/CI and integrated same-SHA candidate.",
+      "expected": "platform isolation intact; docs and artifacts agree; native proof separately recorded."
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "format_version": 1,
+  "status": "opt-in engineering prototype; actual Host and managed service deployment acceptance pending",
+  "baseline": {
+    "path": "../v0.26.0/mcp-tools.json",
+    "sha256": "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
+  },
+  "operator_setting": {
+    "name": "SERVERFS_AGENT_ELICITATION_ENABLED",
+    "default": false,
+    "native_toml": {
+      "platforms": ["macos", "windows"],
+      "key": "server.agent_elicitation_enabled",
+      "strict_boolean": true,
+      "precedence": "nonblank explicit environment value overrides TOML; missing/blank environment falls back to TOML"
+    },
+    "independent_of_apps": true,
+    "requires_agent_bridge_and_enabled_workdir": true
+  },
+  "registration": {
+    "tool": "respond_agent_approval",
+    "unchanged_names_inputs_outputs_annotations": true,
+    "activation": "explicitly enabled and decision, option_id and granted_permission_ids all absent/null"
+  },
+  "supported_scope": {
+    "pending_kind": "approval",
+    "required_offered_decisions": [
+      "approve_once",
+      "deny"
+    ],
+    "elicited_choices": [
+      "approve_once",
+      "deny"
+    ],
+    "max_review_utf8_bytes": 8192,
+    "excluded": [
+      "ACP options",
+      "provider permission subset",
+      "bounded reusable grant",
+      "outside-workdir blocked write",
+      "oversized/incomplete pending request",
+      "question sets"
+    ]
+  },
+  "behavior": {
+    "before_asking": "authorized existing task.get; require exact active task and request; serialize complete public review payload with task/workdir/runtime/profile",
+    "accept": "fresh task.get and exact review comparison, then existing task.approval.respond; Bridge owns current grant, expiry and atomic resolution",
+    "decline_cancel": "resolved=false, original task/request remains pending; never implicitly deny/cancel",
+    "unsupported": "SDK rejects unsupported elicitation; caller may explicitly use original approval tool arguments",
+    "request_state": "SDK authenticated encrypted process-local state; never a grant; no cross-process/restart token persistence or custom key sharing; Bridge remains authoritative"
+  },
+  "vectors": [
+    {
+      "id": "P102-01",
+      "expected": "default and opt-in registration schemas identical; explicit decision or provider options use original path without question/extra lookup"
+    },
+    {
+      "id": "P102-02",
+      "expected": "legacy 2025-11-25 callback and modern 2026-07-28 MRTR accept, decline and cancel",
+      "status": "passed_three_platform_current_signed_ipc_fixture",
+      "evidence": "actual local authenticated SDK HTTP, signed IPC, persisted pending approvals; decline/cancel preserve the row, modern accept and legacy deny resolve exact rows; synthetic no-command adapter"
+    },
+    {
+      "id": "P102-03",
+      "expected": "missing client capability refuses, explicit fallback still works"
+    },
+    {
+      "id": "P102-04",
+      "expected": "exact request payload changes during consent cannot silently resolve old approval"
+    },
+    {
+      "id": "P102-05",
+      "expected": "tampered requestState and changed arguments rejected; stale/replayed request cannot resolve another pending request",
+      "status": "passed_three_platform_current_signed_ipc_fixture"
+    },
+    {
+      "id": "P102-06",
+      "expected": "foreign Core refuses without form, no cross-Core data disclosure",
+      "status": "passed_three_platform_current_signed_ipc_fixture"
+    },
+    {
+      "id": "P102-07",
+      "expected": "actual desktop/mobile Host, real Provider pending interaction and native installer/lifecycle",
+      "status": "pending",
+      "partial_evidence": "eight actual HTTP/signed-IPC stages per platform, three durable approvals per platform, no-command synthetic adapter; not desktop/mobile Host rendering or a real provider pending interaction",
+      "report": "scratchpad/v0270-final-protocol-wire-report-v2.json on each host"
+    },
+    {
+      "id": "P102-08",
+      "expected": "Core process restart between MRTR rounds rejects old token without resolving the original pending approval; explicit fallback remains available",
+      "status": "passed_three_platform_current_signed_ipc_fixture",
+      "report": "scratchpad/v0270-final-protocol-wire-report-v2.json on each host"
+    }
+  ]
+}

@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/NTLx/ServerFS_MCP/blob/main/contracts/v0.29.0/configuration-preview.schema.json",
+  "title": "ServerFS managed configuration preview v1",
+  "description": "Redacted, read-only impact summary returned by serverfs instance preview.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "target_kind",
+    "target_id",
+    "operation",
+    "outcome",
+    "configuration_state",
+    "component_state",
+    "configured_matches_effective",
+    "change_detected",
+    "restart_required",
+    "impact_known",
+    "affected_components",
+    "container_action",
+    "container_recreation_required",
+    "owner_authorization_required",
+    "active_task_conflicts",
+    "before_after_capability_diff",
+    "reason_code",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "target_kind": {
+      "const": "core"
+    },
+    "target_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operation": {
+      "const": "preview"
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "blocked",
+        "stale",
+        "unknown",
+        "failed",
+        "refused"
+      ]
+    },
+    "configuration_state": {
+      "enum": [
+        "applied",
+        "pending",
+        "invalid",
+        "failed",
+        "unknown",
+        "applying"
+      ]
+    },
+    "configured_matches_effective": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "change_detected": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "restart_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "impact_known": {
+      "type": "boolean"
+    },
+    "affected_components": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "core",
+          "bridge"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "container_action": {
+      "enum": [
+        "create",
+        "recreate",
+        "restart",
+        "none",
+        "not_applicable",
+        "unknown"
+      ]
+    },
+    "container_recreation_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "owner_authorization_required": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "active_task_conflicts": {
+      "enum": [
+        "detected",
+        "not_checked"
+      ]
+    },
+    "before_after_capability_diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "source",
+        "direction",
+        "reason_code",
+        "added_workdirs",
+        "removed_workdirs",
+        "changes",
+        "change_count",
+        "truncated"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "not_checked"
+          ]
+        },
+        "source": {
+          "enum": [
+            "none",
+            "authenticated_local_mcp_resource"
+          ]
+        },
+        "direction": {
+          "const": "effective_to_configured"
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "NOT_CHECKED",
+            "CORE_NOT_READY",
+            "RESOURCE_UNAVAILABLE",
+            "CONFIG_CHANGED",
+            null
+          ]
+        },
+        "added_workdirs": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "removed_workdirs": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scope",
+              "field",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "scope": {
+                "enum": [
+                  "workdir",
+                  "capability"
+                ]
+              },
+              "alias": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "after": {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        },
+        "change_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "reason_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "component_state": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "reason_code": {
+            "const": "ACTIVE_TASK_CONFLICT"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "blocked"
+          },
+          "active_task_conflicts": {
+            "const": "detected"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "active_task_conflicts": {
+            "const": "not_checked"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason_code": {
+            "const": "DURABLE_TASK_STATE_BLOCKED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "blocked"
+          }
+        }
+      }
+    }
+  ]
+}
