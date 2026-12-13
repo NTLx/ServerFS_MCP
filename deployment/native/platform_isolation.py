@@ -99,6 +99,20 @@ def main() -> None:
             raise RuntimeError("temporary directory must be outside the source repository")
         isolated = scratch / source.name
         print(f"ISOLATED_FILES={snapshot(source, isolated)}", flush=True)
+        # Platform suites validate their emitted MCP capability resource against
+        # the one shared public contract. Copy that contract as an explicit
+        # read-only test input; do not copy another platform's source tree.
+        shared_schema = repo / "contracts/v0.29.0/capabilities-resource.schema.json"
+        if (
+            not shared_schema.is_file()
+            or shared_schema.is_symlink()
+            or not shared_schema.resolve(strict=True).is_relative_to(repo)
+        ):
+            raise RuntimeError("shared capabilities contract is missing or unsafe")
+        isolated_schema = scratch / "contracts/v0.29.0/capabilities-resource.schema.json"
+        isolated_schema.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(shared_schema, isolated_schema)
+        print("SHARED_CAPABILITIES_SCHEMA=True", flush=True)
         print("OUTSIDE_REPO=True", flush=True)
         for component, project, package in (
             ("core", isolated, "serverfs_mcp"),
