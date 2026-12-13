@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -514,6 +515,256 @@ def observe_active_tasks(clients, aliases) -> dict:
         return _empty_active_task_summary("not_verified")
 
 
+_TASK_DIAGNOSTIC_KINDS = (
+    "agent.queue_wait",
+    "agent.lease_acquire",
+    "agent.runtime_start",
+    "agent.execution",
+    "agent.waiting_external",
+    "agent.finalization",
+    "agent.recovery",
+)
+_TASK_DIAGNOSTIC_RUNTIME_FAMILIES = {"codex", "claude", "qoder", "acp", "unknown"}
+_TASK_DIAGNOSTIC_TERMINAL_OUTCOMES = {"succeeded", "failed", "cancelled", "interrupted"}
+_TASK_DIAGNOSTIC_COMPLETENESS = {
+    "complete", "truncated_prefix", "restarted", "restarted_truncated_prefix"
+}
+_TASK_DIAGNOSTIC_REASON_CODES = {
+    "ok", "safe", "absent", "disabled", "not_applicable", "unsupported",
+    "configured_not_checked", "stale", "probe_failed", "invalid_configuration",
+    "not_ready", "unavailable", "degraded", "unsafe", "busy", "recovery_guard",
+    "stop_unproven", "required_component_missing", "required_component_unavailable",
+    "required_component_degraded", "required_component_unknown",
+    "optional_component_degraded", "optional_component_unknown",
+    "all_required_healthy", "unknown_value",
+}
+
+
+def _empty_task_diagnostics(availability: str) -> dict:
+    return {
+        "availability": availability,
+        "tasks_sampled": None,
+        "tasks_available": None,
+        "tasks_not_retained": None,
+        "truncated": False,
+        "operation_counts": None,
+        "operation_duration_seconds": None,
+        "lease_outcomes": None,
+        "recovery_outcomes": None,
+        "terminal_outcomes": None,
+    }
+
+
+def observe_task_diagnostics(clients, aliases, *, max_tasks: int = 8) -> dict:
+    """Aggregate bounded task traces obtained only through signed Core-owned scopes."""
+    selected = tuple(aliases)
+    if not selected:
+        return _empty_task_diagnostics("not_applicable")
+    if (
+        not isinstance(clients, dict)
+        or type(max_tasks) is not int
+        or not 1 <= max_tasks <= 8
+        or len(selected) > 16
+        or any(not isinstance(alias, str) or not 1 <= len(alias) <= 32 for alias in selected)
+        or len(set(selected)) != len(selected)
+    ):
+        return _empty_task_diagnostics("not_verified")
+
+    async def inspect():
+        semaphore = asyncio.Semaphore(4)
+
+        async def list_page(alias):
+            client = clients.get(alias)
+            if client is None:
+                raise ValueError("signed task-list client is unavailable")
+            async with semaphore:
+                page = await client.call(
+                    "task.list",
+                    {"workdir": alias, "status": "all", "limit": max_tasks},
+                )
+            if (
+                not isinstance(page, dict)
+                or set(page) != {"tasks", "next_cursor"}
+                or not isinstance(page["tasks"], list)
+                or len(page["tasks"]) > max_tasks
+                or (
+                    page["next_cursor"] is not None
+                    and (
+                        not isinstance(page["next_cursor"], str)
+                        or not 1 <= len(page["next_cursor"]) <= 2048
+                    )
+                )
+            ):
+                raise ValueError("signed task-list response is invalid")
+            return alias, client, page
+
+        async with asyncio.timeout(10):
+            pages = await asyncio.gather(*(list_page(alias) for alias in sorted(selected)))
+            candidates = []
+            seen = set()
+            truncated = False
+            for alias, client, page in pages:
+                truncated = truncated or page["next_cursor"] is not None
+                for task in page["tasks"]:
+                    if not isinstance(task, dict) or task.get("workdir") != alias:
+                        raise ValueError("signed task-list row is invalid")
+                    task_id = task.get("task_id")
+                    created_at = task.get("created_at")
+                    if (
+                        not isinstance(task_id, str)
+                        or not 1 <= len(task_id) <= 256
+                        or task_id in seen
+                        or not isinstance(created_at, str)
+                        or not 1 <= len(created_at) <= 64
+                    ):
+                        raise ValueError("signed task-list identity is invalid")
+                    created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                    if created.tzinfo is None:
+                        raise ValueError("task creation time has no timezone")
+                    seen.add(task_id)
+                    candidates.append((created.timestamp(), task_id, alias, client))
+
+            candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+            if len(candidates) > max_tasks:
+                truncated = True
+            selected_tasks = candidates[:max_tasks]
+
+            async def read_diagnostics(item):
+                _, task_id, alias, client = item
+                async with semaphore:
+                    result = await client.call(
+                        "diagnostics.task", {"task_id": task_id, "workdir": alias}
+                    )
+                return task_id, result
+
+            projections = await asyncio.gather(
+                *(read_diagnostics(item) for item in selected_tasks)
+            )
+
+        operation_counts = {kind: 0 for kind in _TASK_DIAGNOSTIC_KINDS}
+        operation_durations = {kind: 0.0 for kind in _TASK_DIAGNOSTIC_KINDS}
+        lease_outcomes = {"acquired": 0, "busy": 0, "failure": 0}
+        recovery_outcomes = {"success": 0, "failure": 0, "unknown": 0}
+        terminal_outcomes = {name: 0 for name in sorted(_TASK_DIAGNOSTIC_TERMINAL_OUTCOMES)}
+        available = 0
+        not_retained = 0
+        partial = False
+
+        for task_id, raw in projections:
+            if not isinstance(raw, dict) or type(raw.get("catalog_version")) is not int:
+                raise ValueError("task diagnostic projection is invalid")
+            disposition = raw.get("disposition")
+            if disposition in {"unknown_task", "not_retained"}:
+                if set(raw) - {"catalog_version", "disposition", "reason"}:
+                    raise ValueError("not-retained task projection is invalid")
+                not_retained += 1
+                partial = True
+                continue
+            required = {
+                "catalog_version", "disposition", "task_id", "runtime_family",
+                "status", "completeness", "operations", "terminal_seal", "rollups",
+            }
+            if disposition != "available" or set(raw) != required:
+                raise ValueError("task diagnostic disposition is invalid")
+            if (
+                raw["task_id"] != task_id
+                or raw["runtime_family"] not in _TASK_DIAGNOSTIC_RUNTIME_FAMILIES
+                or raw["status"] not in ({"active"} | _TASK_DIAGNOSTIC_TERMINAL_OUTCOMES)
+                or raw["completeness"] not in _TASK_DIAGNOSTIC_COMPLETENESS
+                or not isinstance(raw["operations"], list)
+                or len(raw["operations"]) > 64
+                or not isinstance(raw["rollups"], dict)
+            ):
+                raise ValueError("task diagnostic fields are invalid")
+            seal = raw["terminal_seal"]
+            if (raw["status"] == "active") != (seal is None):
+                raise ValueError("task diagnostic terminal state is inconsistent")
+            if raw["status"] != "active":
+                terminal_outcomes[raw["status"]] += 1
+            if raw["completeness"] != "complete":
+                partial = True
+            previous_sequence = -1
+            for operation in raw["operations"]:
+                if not isinstance(operation, dict):
+                    raise ValueError("task diagnostic operation is invalid")
+                required_operation = {"kind", "duration_seconds", "sequence"}
+                optional_operation = {
+                    "outcome", "reason_code", "runtime_family", "interaction_class"
+                }
+                if (
+                    not required_operation.issubset(operation)
+                    or set(operation) - required_operation - optional_operation
+                ):
+                    raise ValueError("task diagnostic operation fields are invalid")
+                kind = operation["kind"]
+                duration = operation["duration_seconds"]
+                sequence = operation["sequence"]
+                if (
+                    kind not in _TASK_DIAGNOSTIC_KINDS
+                    or isinstance(duration, bool)
+                    or not isinstance(duration, (int, float))
+                    or not math.isfinite(duration)
+                    or duration < 0
+                    or type(sequence) is not int
+                    or sequence != previous_sequence + 1
+                ):
+                    raise ValueError("task diagnostic operation values are invalid")
+                previous_sequence = sequence
+                outcome = operation.get("outcome")
+                if outcome is not None:
+                    domain = (
+                        {"acquired", "busy", "failure"}
+                        if kind == "agent.lease_acquire"
+                        else {"success", "failure", "unknown"}
+                        if kind == "agent.recovery"
+                        else _TASK_DIAGNOSTIC_TERMINAL_OUTCOMES | {"started"}
+                    )
+                    if outcome not in domain:
+                        raise ValueError("task diagnostic outcome is invalid")
+                reason = operation.get("reason_code")
+                if reason is not None and reason not in _TASK_DIAGNOSTIC_REASON_CODES:
+                    raise ValueError("task diagnostic reason is invalid")
+                family = operation.get("runtime_family")
+                if family is not None and family not in _TASK_DIAGNOSTIC_RUNTIME_FAMILIES:
+                    raise ValueError("task diagnostic runtime family is invalid")
+                interaction = operation.get("interaction_class")
+                if kind == "agent.waiting_external":
+                    if interaction not in {"approval", "question"}:
+                        raise ValueError("task diagnostic interaction class is invalid")
+                elif interaction is not None:
+                    raise ValueError("task diagnostic interaction class is invalid")
+                operation_counts[kind] += 1
+                operation_durations[kind] += float(duration)
+                if not math.isfinite(operation_durations[kind]):
+                    raise ValueError("task diagnostic duration overflowed")
+                if kind == "agent.lease_acquire" and outcome is not None:
+                    lease_outcomes[outcome] += 1
+                if kind == "agent.recovery" and outcome is not None:
+                    recovery_outcomes[outcome] += 1
+            available += 1
+
+        availability = "partial" if partial else "truncated" if truncated else "known"
+        return {
+            "availability": availability,
+            "tasks_sampled": len(selected_tasks),
+            "tasks_available": available,
+            "tasks_not_retained": not_retained,
+            "truncated": truncated,
+            "operation_counts": operation_counts,
+            "operation_duration_seconds": {
+                kind: round(value, 3) for kind, value in operation_durations.items()
+            },
+            "lease_outcomes": lease_outcomes,
+            "recovery_outcomes": recovery_outcomes,
+            "terminal_outcomes": terminal_outcomes,
+        }
+
+    try:
+        return asyncio.run(inspect())
+    except Exception:  # noqa: BLE001 - task IDs and raw Bridge evidence stay local
+        return _empty_task_diagnostics("not_verified")
+
+
 def _empty_runtime_readiness(availability: str) -> dict:
     return {"availability": availability, "runtimes": []}
 
@@ -652,6 +903,69 @@ def _safe_active_task_summary(raw) -> dict:
     return {"availability": availability, **counts}
 
 
+def _safe_task_diagnostics(raw) -> dict:
+    if not isinstance(raw, dict):
+        return _empty_task_diagnostics("not_checked")
+    availability = raw.get("availability")
+    if not isinstance(availability, str):
+        return _empty_task_diagnostics("not_verified")
+    if availability in {"not_checked", "not_verified", "not_applicable"}:
+        return _empty_task_diagnostics(availability)
+    if availability not in {"known", "partial", "truncated"}:
+        return _empty_task_diagnostics("not_verified")
+    sampled, available, missing = (
+        raw.get("tasks_sampled"), raw.get("tasks_available"), raw.get("tasks_not_retained")
+    )
+    truncated = raw.get("truncated")
+    if (
+        any(type(value) is not int or not 0 <= value <= 8 for value in (sampled, available, missing))
+        or available + missing != sampled
+        or type(truncated) is not bool
+    ):
+        return _empty_task_diagnostics("not_verified")
+    count_fields = {
+        "operation_counts": _TASK_DIAGNOSTIC_KINDS,
+        "lease_outcomes": ("acquired", "busy", "failure"),
+        "recovery_outcomes": ("success", "failure", "unknown"),
+        "terminal_outcomes": tuple(sorted(_TASK_DIAGNOSTIC_TERMINAL_OUTCOMES)),
+    }
+    clean = {}
+    for field, names in count_fields.items():
+        values = raw.get(field)
+        if (
+            not isinstance(values, dict)
+            or set(values) != set(names)
+            or any(type(value) is not int or not 0 <= value <= 512 for value in values.values())
+        ):
+            return _empty_task_diagnostics("not_verified")
+        clean[field] = dict(values)
+    durations = raw.get("operation_duration_seconds")
+    if (
+        not isinstance(durations, dict)
+        or set(durations) != set(_TASK_DIAGNOSTIC_KINDS)
+        or any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or value < 0
+            or value > 1_000_000_000_000
+            or not math.isfinite(value)
+            for value in durations.values()
+        )
+    ):
+        return _empty_task_diagnostics("not_verified")
+    return {
+        "availability": availability,
+        "tasks_sampled": sampled,
+        "tasks_available": available,
+        "tasks_not_retained": missing,
+        "truncated": truncated,
+        **clean,
+        "operation_duration_seconds": {
+            name: round(float(durations[name]), 3) for name in _TASK_DIAGNOSTIC_KINDS
+        },
+    }
+
+
 def _safe_guard_presence(raw) -> dict:
     """Keep only counts of observed guard artifacts, not their content or meaning."""
     if raw is None:
@@ -733,6 +1047,7 @@ def _native_observations(raw) -> dict:
         "connector_inventory": "not_checked",
         "connectors": [],
         "agent_tasks": _empty_active_task_summary("not_checked"),
+        "agent_diagnostics": _empty_task_diagnostics("not_checked"),
         "runtime_readiness": _empty_runtime_readiness("not_checked"),
         "guard_presence": _safe_guard_presence(None),
         "owner_guard_inventory": _safe_owner_guard_inventory(None),
@@ -744,6 +1059,7 @@ def _native_observations(raw) -> dict:
         return result
     result["source"] = source
     result["agent_tasks"] = _safe_active_task_summary(raw.get("agent_tasks"))
+    result["agent_diagnostics"] = _safe_task_diagnostics(raw.get("agent_diagnostics"))
     result["runtime_readiness"] = _safe_runtime_readiness(raw.get("runtime_readiness"))
     result["guard_presence"] = _safe_guard_presence(raw.get("guard_presence"))
     result["owner_guard_inventory"] = _safe_owner_guard_inventory(raw.get("owner_guard_inventory"))
@@ -827,7 +1143,7 @@ def support_bundle_result(
             "status": "omitted",
             "reason": (
                 "Raw logs may contain secrets, private paths, request tokens, and task content; "
-                "this report contains only redacted state and stable reason codes."
+                "bounded Core-scoped task diagnostics are summarized separately."
             ),
         },
         "limitations": [
@@ -841,7 +1157,8 @@ def support_bundle_result(
                 "authentication or model availability"
             ),
             "Connector process observations do not establish public ingress readiness",
-            "Task counts are a point-in-time snapshot; task IDs, prompts and results are omitted",
+            "Task counts and diagnostic summaries are bounded point-in-time Core-owned observations; "
+            "task IDs, aliases, prompts, results and provider payloads are omitted",
             "Writer-lease liveness is not checked; guard presence is attachment-scoped "
             "metadata only, not a recovery or quiescence determination",
             "Raw log records, file contents, credentials and grants are omitted",

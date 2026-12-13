@@ -188,7 +188,11 @@ class NativeOperator:
             observe_owned_guard_presence,
             observe_owner_guard_inventory,
         )
-        from .managed_operator import observe_active_tasks, observe_runtime_readiness
+        from .managed_operator import (
+            observe_active_tasks,
+            observe_runtime_readiness,
+            observe_task_diagnostics,
+        )
 
         result = {
             "source": "macos_service_manager",
@@ -202,6 +206,11 @@ class NativeOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable"
+                if self.identity.bridge_mode == "disabled"
+                else "not_verified"
+            },
+            "agent_diagnostics": {
                 "availability": "not_applicable"
                 if self.identity.bridge_mode == "disabled"
                 else "not_verified"
@@ -247,6 +256,7 @@ class NativeOperator:
                     if workdir.agent_mode != "disabled"
                 ]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["agent_diagnostics"] = observe_task_diagnostics(clients, aliases)
                 result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_guard_presence(
                     captured.owner_directory.parent / "locks", attached
@@ -306,6 +316,7 @@ class NativeOperator:
                     return "not_verified"
                 aliases = [alias for alias, client in clients.items() if client.agent_enabled]
                 result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                result["agent_diagnostics"] = observe_task_diagnostics(clients, aliases)
                 result["runtime_readiness"] = observe_runtime_readiness(clients, aliases)
                 result["guard_presence"] = observe_owned_guard_presence(resources, clients)
                 if (
@@ -323,6 +334,7 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["agent_diagnostics"] = {"availability": "not_verified"}
                 result["runtime_readiness"] = {
                     "availability": "not_verified",
                     "runtimes": [],
@@ -357,6 +369,7 @@ class NativeOperator:
             except Exception:  # noqa: BLE001 - private binding and IPC details stay local
                 result["bridge_rpc"] = "not_verified"
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["agent_diagnostics"] = {"availability": "not_verified"}
                 result["runtime_readiness"] = {
                     "availability": "not_verified",
                     "runtimes": [],

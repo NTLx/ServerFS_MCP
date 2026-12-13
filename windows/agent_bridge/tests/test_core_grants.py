@@ -122,6 +122,7 @@ def test_rejects_modified_nested_params_even_if_identity_is_valid() -> None:
         "task.approval.respond",
         "task.question.answer",
         "diagnostics.snapshot",
+        "diagnostics.task",
         "bridge.ping",
     ],
 )

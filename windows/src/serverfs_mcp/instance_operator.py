@@ -153,7 +153,11 @@ class NativeOperator:
 
     def support_observations(self):
         from .agent_leases import observe_bound_guard_inventory, observe_bound_guard_presence
-        from .managed_operator import observe_active_tasks, observe_runtime_readiness
+        from .managed_operator import (
+            observe_active_tasks,
+            observe_runtime_readiness,
+            observe_task_diagnostics,
+        )
 
         mode = self.manifest.settings["policy_mode"]
         result = {
@@ -164,6 +168,9 @@ class NativeOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable" if mode == "managed-file-only" else "not_verified"
+            },
+            "agent_diagnostics": {
                 "availability": "not_applicable" if mode == "managed-file-only" else "not_verified"
             },
             "runtime_readiness": {
@@ -230,6 +237,9 @@ class NativeOperator:
                 result["agent_tasks"] = observe_active_tasks(
                     {alias: client for alias in aliases}, aliases
                 )
+                result["agent_diagnostics"] = observe_task_diagnostics(
+                    {alias: client for alias in aliases}, aliases
+                )
                 result["runtime_readiness"] = observe_runtime_readiness(
                     {alias: client for alias in aliases}, aliases, explicit_workdir=True
                 )
@@ -256,6 +266,7 @@ class NativeOperator:
                     else "not_verified"
                 )
                 result["agent_tasks"] = {"availability": "not_verified"}
+                result["agent_diagnostics"] = {"availability": "not_verified"}
                 result["runtime_readiness"] = {
                     "availability": "not_verified",
                     "runtimes": [],

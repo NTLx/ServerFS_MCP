@@ -10,7 +10,9 @@ from referencing import Registry, Resource
 from serverfs_mcp.managed_activation import ActivationBusy, ActivationChanged, ActivationFailed
 from serverfs_mcp.managed_operator import (
     OperatorRefusal,
+    _empty_task_diagnostics,
     capability_diff_result,
+    observe_task_diagnostics,
     preview_result,
     run_operator,
     support_bundle_result,

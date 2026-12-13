@@ -7,10 +7,18 @@
     "runtime_readiness_summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["availability", "runtimes"],
+      "required": [
+        "availability",
+        "runtimes"
+      ],
       "properties": {
         "availability": {
-          "enum": ["not_checked", "not_verified", "not_applicable", "known"]
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_applicable",
+            "known"
+          ]
         },
         "runtimes": {
           "type": "array",
@@ -18,7 +26,10 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "available"],
+            "required": [
+              "name",
+              "available"
+            ],
             "properties": {
               "name": {
                 "type": "string",
@@ -26,17 +37,29 @@
                 "maxLength": 32,
                 "pattern": "^[a-z][a-z0-9_-]{0,31}$"
               },
-              "available": {"type": "boolean"}
+              "available": {
+                "type": "boolean"
+              }
             }
           }
         }
       },
       "if": {
-        "properties": {"availability": {"const": "known"}},
-        "required": ["availability"]
+        "properties": {
+          "availability": {
+            "const": "known"
+          }
+        },
+        "required": [
+          "availability"
+        ]
       },
       "else": {
-        "properties": {"runtimes": {"maxItems": 0}}
+        "properties": {
+          "runtimes": {
+            "maxItems": 0
+          }
+        }
       }
     },
     "agent_task_summary": {
@@ -62,48 +85,454 @@
             "truncated"
           ]
         },
-        "active": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
-        "queued": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
-        "starting": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
-        "running": {"type": ["integer", "null"], "minimum": 0, "maximum": 10000},
+        "active": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "queued": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "starting": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "running": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
         "waiting_for_approval": {
-          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
         },
         "waiting_for_question": {
-          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
         },
         "pending_interactions": {
-          "type": ["integer", "null"], "minimum": 0, "maximum": 10000
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
         }
       },
       "allOf": [
         {
           "if": {
             "properties": {
-              "availability": {"enum": ["known", "truncated"]}
+              "availability": {
+                "enum": [
+                  "known",
+                  "truncated"
+                ]
+              }
             },
-            "required": ["availability"]
+            "required": [
+              "availability"
+            ]
           },
           "then": {
             "properties": {
-              "active": {"type": "integer"},
-              "queued": {"type": "integer"},
-              "starting": {"type": "integer"},
-              "running": {"type": "integer"},
-              "waiting_for_approval": {"type": "integer"},
-              "waiting_for_question": {"type": "integer"},
-              "pending_interactions": {"type": "integer"}
+              "active": {
+                "type": "integer"
+              },
+              "queued": {
+                "type": "integer"
+              },
+              "starting": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              },
+              "waiting_for_approval": {
+                "type": "integer"
+              },
+              "waiting_for_question": {
+                "type": "integer"
+              },
+              "pending_interactions": {
+                "type": "integer"
+              }
             }
           },
           "else": {
             "properties": {
-              "active": {"type": "null"},
-              "queued": {"type": "null"},
-              "starting": {"type": "null"},
-              "running": {"type": "null"},
-              "waiting_for_approval": {"type": "null"},
-              "waiting_for_question": {"type": "null"},
-              "pending_interactions": {"type": "null"}
+              "active": {
+                "type": "null"
+              },
+              "queued": {
+                "type": "null"
+              },
+              "starting": {
+                "type": "null"
+              },
+              "running": {
+                "type": "null"
+              },
+              "waiting_for_approval": {
+                "type": "null"
+              },
+              "waiting_for_question": {
+                "type": "null"
+              },
+              "pending_interactions": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "agent_diagnostics_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "availability",
+        "tasks_sampled",
+        "tasks_available",
+        "tasks_not_retained",
+        "truncated",
+        "operation_counts",
+        "operation_duration_seconds",
+        "lease_outcomes",
+        "recovery_outcomes",
+        "terminal_outcomes"
+      ],
+      "properties": {
+        "availability": {
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "not_applicable",
+            "known",
+            "partial",
+            "truncated"
+          ]
+        },
+        "tasks_sampled": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 8
+        },
+        "tasks_available": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 8
+        },
+        "tasks_not_retained": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 8
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "operation_counts": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "agent.queue_wait",
+            "agent.lease_acquire",
+            "agent.runtime_start",
+            "agent.execution",
+            "agent.waiting_external",
+            "agent.finalization",
+            "agent.recovery"
+          ],
+          "properties": {
+            "agent.queue_wait": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.lease_acquire": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.runtime_start": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.execution": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.waiting_external": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.finalization": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "agent.recovery": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          }
+        },
+        "operation_duration_seconds": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "agent.queue_wait",
+            "agent.lease_acquire",
+            "agent.runtime_start",
+            "agent.execution",
+            "agent.waiting_external",
+            "agent.finalization",
+            "agent.recovery"
+          ],
+          "properties": {
+            "agent.queue_wait": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.lease_acquire": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.runtime_start": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.execution": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.waiting_external": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.finalization": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            },
+            "agent.recovery": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1000000000000
+            }
+          }
+        },
+        "lease_outcomes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "acquired",
+            "busy",
+            "failure"
+          ],
+          "properties": {
+            "acquired": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "busy": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "failure": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          }
+        },
+        "recovery_outcomes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "success",
+            "failure",
+            "unknown"
+          ],
+          "properties": {
+            "success": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "failure": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          }
+        },
+        "terminal_outcomes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "cancelled",
+            "failed",
+            "interrupted",
+            "succeeded"
+          ],
+          "properties": {
+            "cancelled": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "interrupted": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            },
+            "succeeded": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "enum": [
+                  "known",
+                  "partial",
+                  "truncated"
+                ]
+              }
+            },
+            "required": [
+              "availability"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tasks_sampled": {
+                "type": "integer"
+              },
+              "tasks_available": {
+                "type": "integer"
+              },
+              "tasks_not_retained": {
+                "type": "integer"
+              },
+              "operation_counts": {
+                "type": "object"
+              },
+              "operation_duration_seconds": {
+                "type": "object"
+              },
+              "lease_outcomes": {
+                "type": "object"
+              },
+              "recovery_outcomes": {
+                "type": "object"
+              },
+              "terminal_outcomes": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "tasks_sampled": {
+                "type": "null"
+              },
+              "tasks_available": {
+                "type": "null"
+              },
+              "tasks_not_retained": {
+                "type": "null"
+              },
+              "operation_counts": {
+                "type": "null"
+              },
+              "operation_duration_seconds": {
+                "type": "null"
+              },
+              "lease_outcomes": {
+                "type": "null"
+              },
+              "recovery_outcomes": {
+                "type": "null"
+              },
+              "terminal_outcomes": {
+                "type": "null"
+              }
             }
           }
         }
@@ -224,13 +653,21 @@
         "processes"
       ],
       "properties": {
-        "ownership": {"const": "independent"},
+        "ownership": {
+          "const": "independent"
+        },
         "availability": {
           "const": "not_checked",
           "description": "Public MCP ingress is not probed by this local support bundle."
         },
         "process_inventory": {
-          "enum": ["not_checked", "not_verified", "known", "truncated", "not_supported"]
+          "enum": [
+            "not_checked",
+            "not_verified",
+            "known",
+            "truncated",
+            "not_supported"
+          ]
         },
         "processes": {
           "type": "array",
@@ -238,13 +675,27 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["provider", "state"],
+            "required": [
+              "provider",
+              "state"
+            ],
             "properties": {
-              "provider": {"enum": ["cloudflare", "openai"]},
+              "provider": {
+                "enum": [
+                  "cloudflare",
+                  "openai"
+                ]
+              },
               "state": {
                 "enum": [
-                  "not_checked", "not_verified", "not_registered", "needs_approval",
-                  "offline", "owner_alive", "running", "disabled"
+                  "not_checked",
+                  "not_verified",
+                  "not_registered",
+                  "needs_approval",
+                  "offline",
+                  "owner_alive",
+                  "running",
+                  "disabled"
                 ]
               }
             }
@@ -297,7 +748,8 @@
         "agent_tasks",
         "runtime_readiness",
         "guard_presence",
-        "owner_guard_inventory"
+        "owner_guard_inventory",
+        "agent_diagnostics"
       ],
       "properties": {
         "source": {
@@ -349,15 +801,64 @@
           "description": "Attachment-scoped guard artifact metadata only, not a lease or recovery proof.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["availability", "checked", "present"],
+          "required": [
+            "availability",
+            "checked",
+            "present"
+          ],
           "properties": {
-            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
-            "checked": {"type": ["integer", "null"], "minimum": 1, "maximum": 16},
-            "present": {"type": ["integer", "null"], "minimum": 0, "maximum": 16}
+            "availability": {
+              "enum": [
+                "not_checked",
+                "not_verified",
+                "not_applicable",
+                "known"
+              ]
+            },
+            "checked": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 16
+            },
+            "present": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 16
+            }
           },
-          "if": {"properties": {"availability": {"const": "known"}}},
-          "then": {"properties": {"checked": {"type": "integer"}, "present": {"type": "integer"}}},
-          "else": {"properties": {"checked": {"type": "null"}, "present": {"type": "null"}}}
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "known"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "checked": {
+                "type": "integer"
+              },
+              "present": {
+                "type": "integer"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "checked": {
+                "type": "null"
+              },
+              "present": {
+                "type": "null"
+              }
+            }
+          }
         },
         "owner_guard_inventory": {
           "description": "Owner-wide counts from a bounded, stable metadata-only snapshot. Only alias-hash artifacts matching configured Owner aliases are matched; legacy slot artifacts and stale alias hashes are unmatched. No names, paths or payloads are exposed. Not a lease-liveness or recovery proof.",
@@ -371,27 +872,84 @@
             "unmatched_guard_artifact_count"
           ],
           "properties": {
-            "availability": {"enum": ["not_checked", "not_verified", "not_applicable", "known"]},
-            "configured_alias_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
-            "recognized_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512},
-            "matched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 16},
-            "unmatched_guard_artifact_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 512}
+            "availability": {
+              "enum": [
+                "not_checked",
+                "not_verified",
+                "not_applicable",
+                "known"
+              ]
+            },
+            "configured_alias_count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 16
+            },
+            "recognized_guard_artifact_count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 512
+            },
+            "matched_guard_artifact_count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 16
+            },
+            "unmatched_guard_artifact_count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 512
+            }
           },
-          "if": {"properties": {"availability": {"const": "known"}}},
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "known"
+              }
+            }
+          },
           "then": {
             "properties": {
-              "configured_alias_count": {"type": "integer"},
-              "recognized_guard_artifact_count": {"type": "integer"},
-              "matched_guard_artifact_count": {"type": "integer"},
-              "unmatched_guard_artifact_count": {"type": "integer"}
+              "configured_alias_count": {
+                "type": "integer"
+              },
+              "recognized_guard_artifact_count": {
+                "type": "integer"
+              },
+              "matched_guard_artifact_count": {
+                "type": "integer"
+              },
+              "unmatched_guard_artifact_count": {
+                "type": "integer"
+              }
             }
           },
           "else": {
             "properties": {
-              "configured_alias_count": {"type": "null"},
-              "recognized_guard_artifact_count": {"type": "null"},
-              "matched_guard_artifact_count": {"type": "null"},
-              "unmatched_guard_artifact_count": {"type": "null"}
+              "configured_alias_count": {
+                "type": "null"
+              },
+              "recognized_guard_artifact_count": {
+                "type": "null"
+              },
+              "matched_guard_artifact_count": {
+                "type": "null"
+              },
+              "unmatched_guard_artifact_count": {
+                "type": "null"
+              }
             }
           }
         },
@@ -435,6 +993,9 @@
             "unavailable",
             "ready"
           ]
+        },
+        "agent_diagnostics": {
+          "$ref": "#/$defs/agent_diagnostics_summary"
         }
       }
     }

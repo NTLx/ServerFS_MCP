@@ -1389,7 +1389,11 @@ class LinuxOperator:
 
     def support_observations(self):
         from .agent_leases import observe_guard_presence, observe_owner_guard_inventory
-        from .managed_operator import observe_active_tasks, observe_runtime_readiness
+        from .managed_operator import (
+            observe_active_tasks,
+            observe_runtime_readiness,
+            observe_task_diagnostics,
+        )
 
         result = {
             "source": "linux_managed",
@@ -1399,6 +1403,9 @@ class LinuxOperator:
             "connector_inventory": "not_verified",
             "connectors": [],
             "agent_tasks": {
+                "availability": "not_applicable" if self.bridge_root is None else "not_verified"
+            },
+            "agent_diagnostics": {
                 "availability": "not_applicable" if self.bridge_root is None else "not_verified"
             },
             "runtime_readiness": {
@@ -1480,6 +1487,9 @@ class LinuxOperator:
                                         if workdir.agent_mode != "disabled"
                                     ]
                                     result["agent_tasks"] = observe_active_tasks(clients, aliases)
+                                    result["agent_diagnostics"] = observe_task_diagnostics(
+                                        clients, aliases
+                                    )
                                     result["runtime_readiness"] = observe_runtime_readiness(
                                         clients, aliases
                                     )
@@ -1489,6 +1499,9 @@ class LinuxOperator:
                         else:
                             result["bridge_rpc"] = "not_applicable"
                             result["agent_tasks"] = observe_active_tasks({}, [])
+                            result["agent_diagnostics"] = {
+                                "availability": "not_applicable"
+                            }
                             result["runtime_readiness"] = {
                                 "availability": "not_applicable",
                                 "runtimes": [],
@@ -1537,6 +1550,7 @@ class LinuxOperator:
                 except Exception:  # noqa: BLE001 - never expose private attachment evidence
                     result["bridge_rpc"] = "not_verified"
                     result["agent_tasks"] = {"availability": "not_verified"}
+                    result["agent_diagnostics"] = {"availability": "not_verified"}
                     result["runtime_readiness"] = {
                         "availability": "not_verified",
                         "runtimes": [],
