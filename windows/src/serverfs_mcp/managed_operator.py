@@ -147,6 +147,25 @@ def _configured_capabilities(candidate) -> dict:
     }
 
 
+def _bridge_capability_changed(item: dict) -> bool:
+    return (
+        item["scope"] == "workdir"
+        and item["field"] in {"repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"}
+        and (
+            item["before"] not in (None, False, "disabled", [])
+            or item["after"] not in (None, False, "disabled", [])
+        )
+    ) or (
+        item["scope"] == "capability"
+        and item["field"]
+        in {
+            "components.agent_bridge.configured",
+            "capabilities.agent_delegation.configured",
+            "capabilities.repo_ops.configured",
+        }
+    )
+
+
 def capability_diff_result(candidate, effective: dict) -> dict:
     """Compare live effective MCP capabilities with the current parsed candidate.
 
@@ -210,6 +229,15 @@ def capability_diff_result(candidate, effective: dict) -> dict:
             )
 
     total = len(added) + len(removed) + len(changes)
+    visible = changes[:128]
+    # Preserve a witness for Bridge capability impact even when the detail list is bounded.
+    # The preview derives affected_components from this same redacted list.
+    if len(changes) > 128 and not any(_bridge_capability_changed(item) for item in visible):
+        witness = next(
+            (item for item in changes[128:] if _bridge_capability_changed(item)), None
+        )
+        if witness is not None:
+            visible[-1] = witness
     return {
         "status": "available",
         "source": "authenticated_local_mcp_resource",
@@ -217,9 +245,9 @@ def capability_diff_result(candidate, effective: dict) -> dict:
         "reason_code": None,
         "added_workdirs": added[:16],
         "removed_workdirs": removed[:16],
-        "changes": changes[:128],
+        "changes": visible,
         "change_count": total,
-        "truncated": total > 128,
+        "truncated": len(changes) > 128 or len(added) > 16 or len(removed) > 16,
     }
 
 
@@ -328,24 +356,7 @@ def preview_result(
         capability_diff = None
     capability_diff = capability_diff or _unavailable_capability_diff()
     bridge_changed = any(
-        (
-            item["scope"] == "workdir"
-            and item["field"] in {"repo_ops", "agent.enabled", "agent.mode", "agent.runtimes"}
-            and (
-                item["before"] not in (None, False, "disabled", [])
-                or item["after"] not in (None, False, "disabled", [])
-            )
-        )
-        or (
-            item["scope"] == "capability"
-            and item["field"]
-            in {
-                "components.agent_bridge.configured",
-                "capabilities.agent_delegation.configured",
-                "capabilities.repo_ops.configured",
-            }
-        )
-        for item in capability_diff.get("changes", [])
+        _bridge_capability_changed(item) for item in capability_diff.get("changes", [])
     )
     affected_components = []
     if restart_required is True or (

@@ -403,6 +403,84 @@ def test_capability_diff_uses_live_effective_projection_and_marks_bridge_impact(
     assert "/private" not in json.dumps(diff)
 
 
+@pytest.mark.parametrize(
+    ("count", "runtime_changed", "truncated"),
+    [(10, False, False), (15, False, True), (15, True, True)],
+)
+def test_preview_preserves_bridge_impact_when_diff_is_bounded(count, runtime_changed, truncated):
+    from types import SimpleNamespace
+
+    def workdir(alias, runtime=None):
+        return SimpleNamespace(
+            alias=alias,
+            access="read-write" if runtime else "read-only",
+            policy=SimpleNamespace(binary_transfer_enabled=False, repo_ops_enabled=False),
+            agent_mode="workspace-write" if runtime else "disabled",
+            agent_runtimes=frozenset({runtime}) if runtime else frozenset(),
+        )
+
+    def effective_workdir(alias, runtime=None):
+        return {
+            "alias": alias,
+            "access": "read-write" if runtime else "read-only",
+            "binary_transfer": False,
+            "repo_ops": False,
+            "agent": {
+                "enabled": bool(runtime),
+                "mode": "workspace-write" if runtime else "disabled",
+                "runtimes": [runtime] if runtime else [],
+            },
+        }
+
+    candidate = SimpleNamespace(
+        settings=SimpleNamespace(bridge_required=True),
+        workdirs=(
+            *(workdir(f"new{i:02d}") for i in range(count)),
+            workdir("z", "claude" if runtime_changed else "codex"),
+        ),
+    )
+    effective = {
+        "components": {"agent_bridge": {"configured": True}},
+        "capabilities": {
+            "filesystem": {"read": True, "write": True, "binary_transfer": False},
+            "agent_delegation": {"configured": True},
+            "repo_ops": {"configured": False},
+        },
+        "workdirs": [
+            *(effective_workdir(f"old{i:02d}") for i in range(count)),
+            effective_workdir("z", "codex"),
+        ],
+    }
+    diff = capability_diff_result(candidate, effective)
+
+    assert diff["truncated"] is truncated
+    assert diff["change_count"] == count * 14 + int(runtime_changed)
+    assert len(diff["changes"]) == min(128, count * 12 + int(runtime_changed))
+    assert len(diff["added_workdirs"]) == len(diff["removed_workdirs"]) == count
+    result = preview_result(
+        "fixture",
+        {
+            "configuration_state": "pending",
+            "component_state": "ready",
+            "configured_revision": "b" * 64,
+            "effective_revision": REVISION,
+        },
+        container_action="restart",
+        capability_diff=diff,
+    )
+    assert result["affected_components"] == (
+        ["core", "bridge"] if runtime_changed else ["core"]
+    )
+    if runtime_changed:
+        assert {
+            "scope": "workdir",
+            "alias": "z",
+            "field": "agent.runtimes",
+            "before": ["codex"],
+            "after": ["claude"],
+        } in diff["changes"]
+
+
 def test_preview_defaults_to_unknown_capability_diff_without_live_evidence():
     result = preview_result(
         "fixture",
