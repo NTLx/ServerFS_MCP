@@ -387,7 +387,8 @@ def preview_result(
     if revision_projection_conflict:
         limitations.insert(
             0,
-            "matching revisions conflict with observed capability changes; restart impact is unknown",
+            "matching revisions conflict with observed capability changes; "
+            "restart impact is unknown",
         )
     if capability_diff["status"] != "available":
         limitations.insert(
