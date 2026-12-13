@@ -186,6 +186,31 @@ def test_task_list_is_signed_on_the_clients_bound_workdir(
         asyncio.run(client.call("task.list", {"workdir": "Other"}))
 
 
+def test_diagnostics_task_is_signed_for_the_bound_workdir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(client_module.sys, "platform", "linux")
+    client = _client(tmp_path / "bridge.sock")
+    captured: list[dict[str, Any]] = []
+
+    async def exchange(encoded: bytes) -> bytes:
+        request = json.loads(encoded)
+        captured.append(request)
+        return json.dumps(
+            {"request_id": request["request_id"], "ok": True, "result": {"disposition": "unknown_task"}}
+        ).encode()
+
+    client._exchange = exchange  # type: ignore[method-assign]
+    result = asyncio.run(
+        client.call("diagnostics.task", {"task_id": "agt_private", "workdir": "Repo"})
+    )
+    assert result == {"disposition": "unknown_task"}
+    assert captured[0]["method"] == "diagnostics.task"
+    assert captured[0]["params"] == {"task_id": "agt_private", "workdir": "Repo"}
+    with pytest.raises(ValueError, match="bound alias"):
+        asyncio.run(client.call("diagnostics.task", {"task_id": "agt_private", "workdir": "Other"}))
+
+
 def test_retry_key_is_signed_and_legacy_refusal_never_retries(
     tmp_path: Path,
 ) -> None:

@@ -31,6 +31,7 @@ _METHODS = frozenset(
         "task.submit",
         "task.list",
         "task.get",
+        "diagnostics.task",
         "task.events",
         "task.result.read",
         "task.cancel",
@@ -114,9 +115,9 @@ class CoreBridgeClientV2:
             raise ValueError("Core Bridge method is invalid")
         if not isinstance(params, dict):
             raise ValueError("Core Bridge params are invalid")
-        if method == "task.list":
+        if method in {"task.list", "diagnostics.task"}:
             if "workdir" in params and params["workdir"] != self._workdir_alias:
-                raise ValueError("task discovery requires the configured workdir alias")
+                raise ValueError("Core Bridge workdir does not match the bound alias")
             params = {key: value for key, value in params.items() if key != "workdir"}
         elif "workdir" in params:
             raise ValueError("Core Bridge params are invalid")

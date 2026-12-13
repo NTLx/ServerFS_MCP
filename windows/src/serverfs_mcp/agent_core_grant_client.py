@@ -44,6 +44,7 @@ _METHODS = frozenset(
         "task.submit",
         "task.list",
         "task.get",
+        "diagnostics.task",
         "task.events",
         "task.result.read",
         "task.cancel",
@@ -57,6 +58,7 @@ _METHODS = frozenset(
 _TASK_BY_ID = frozenset(
     {
         "task.get",
+        "diagnostics.task",
         "task.events",
         "task.result.read",
         "task.cancel",

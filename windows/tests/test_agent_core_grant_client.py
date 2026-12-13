@@ -100,7 +100,7 @@ def test_each_call_has_a_fresh_nonce_and_request_identity() -> None:
 
 @pytest.mark.parametrize(
     "method",
-    ["diagnostics.snapshot", "diagnostics.task"],
+    ["diagnostics.snapshot"],
 )
 def test_unscoped_bridge_methods_are_never_signed(method: str) -> None:
     with pytest.raises(AgentBridgeClientError, match="not authorized"):
@@ -120,7 +120,7 @@ def test_scoped_signed_bridge_health_probe_never_downgrades() -> None:
 
 @pytest.mark.parametrize(
     "method",
-    ["task.submit", "task.get", "task.events", "task.result.read", "task.cancel"],
+    ["task.submit", "task.get", "diagnostics.task", "task.events", "task.result.read", "task.cancel"],
 )
 def test_scoped_task_methods_are_signed_with_explicit_workdir(method: str) -> None:
     result, captured = invoke(client(), method, {"workdir": "Repo", "task_id": "agt_own"})

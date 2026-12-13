@@ -354,7 +354,7 @@ class BridgeProtocolServer:
                 policy_revision=policy_revision,
                 grant_key_id=authorized.key_id,
             )
-        if method.startswith("task."):
+        if method.startswith("task.") or method == "diagnostics.task":
             task_id = params.get("task_id")
             if not isinstance(task_id, str) or not task_id:
                 raise BridgeError("INVALID_REQUEST", "task_id must be a non-empty string")

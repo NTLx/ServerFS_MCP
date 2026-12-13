@@ -40,6 +40,7 @@ _WORKDIR_METHODS = frozenset(
         "task.submit",
         "task.list",
         "task.get",
+        "diagnostics.task",
         "task.events",
         "task.result.read",
         "task.cancel",
@@ -312,7 +313,7 @@ class CoreGrantVerifier:
             and authorization._key_epoch is not None
             and authorization._key_epoch
             is self._key_epochs.get((authorization.core_id, authorization.key_id))
-            and method in grant.methods
+            and ("task.get" if method == "diagnostics.task" else method) in grant.methods
             and grant.revision_for(authorization.workdir) == policy_revision
             and (
                 authorization._probe_token is None
@@ -373,7 +374,10 @@ class CoreGrantVerifier:
             raise _deny()
         revision = _sha256(request["policy_revision"])
         grant = self._grants.get((core_id, key_id))
-        if grant is None or method not in grant.methods or grant.revision_for(workdir) != revision:
+        # The redacted task diagnostic projection is a strict read-only subset
+        # of task.get; it inherits that existing grant rather than widening it.
+        grant_method = "task.get" if method == "diagnostics.task" else method
+        if grant is None or grant_method not in grant.methods or grant.revision_for(workdir) != revision:
             raise _deny()
         signature = _sha256(request["signature"])
         unsigned = {key: value for key, value in request.items() if key != "signature"}

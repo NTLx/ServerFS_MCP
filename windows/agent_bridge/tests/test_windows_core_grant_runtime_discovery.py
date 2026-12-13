@@ -129,6 +129,35 @@ def test_v2_models_refuses_implicit_or_malformed_advice(monkeypatch, parameters)
     assert calls == []
 
 
+def test_signed_task_diagnostics_inherits_task_get_and_checks_owner(monkeypatch):
+    _clock(monkeypatch)
+    server, calls = _server(frozenset({"task.get"}))
+    owner_checks = []
+
+    def require_owner(task_id, *, core_id, workdir_alias):
+        owner_checks.append((task_id, core_id, workdir_alias))
+        if task_id != "owned":
+            from serverfs_agent_bridge.errors import BridgeError
+
+            raise BridgeError("CORE_NOT_AUTHORIZED", "Core capability is not authorized")
+
+    server.service.require_current_core_task_owner = require_owner
+    result = _send(
+        server,
+        _request("diagnostics.task", {"workdir": "Repo", "task_id": "owned"}, "9" * 32),
+    )
+    assert result["ok"] is True
+    assert owner_checks == [("owned", "core-a", "Repo")]
+    assert calls == [("diagnostics.task", {"task_id": "owned"})]
+
+    denied = _send(
+        server,
+        _request("diagnostics.task", {"workdir": "Repo", "task_id": "foreign"}, "8" * 32),
+    )
+    assert denied["error"]["code"] == "CORE_NOT_AUTHORIZED"
+    assert len(calls) == 1
+
+
 def test_v2_runtime_discovery_is_unavailable_without_explicit_method_grant(monkeypatch):
     _clock(monkeypatch)
     server, calls = _server(frozenset({"repo.inspect"}))

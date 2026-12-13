@@ -244,6 +244,47 @@ async def test_v2_task_owner_requires_authenticated_core_and_workdir(tmp_path: P
 
 
 @pytest.mark.asyncio
+async def test_v2_task_diagnostics_inherits_task_get_and_checks_core_owner(tmp_path: Path) -> None:
+    server, store = _server(tmp_path)
+    store.create_task(
+        task_id="agt_owner",
+        runtime="fake",
+        workdir_alias="Repo",
+        workdir_slot=1,
+        relative_cwd=".",
+        profile="review",
+        continue_from_task_id=None,
+        owner_core_id="alpha",
+    )
+    recorder = server.service.diagnostic_recorder
+    assert recorder.admit_task("agt_owner", "fake")
+    assert recorder.seal_task("agt_owner", "succeeded")
+
+    own = await _dispatch(
+        server,
+        _signed(server, "diagnostics.task", nonce="6" * 32, params={"task_id": "agt_owner"}),
+    )
+    assert own["ok"] is True, own
+    assert own["result"]["disposition"] == "available"
+    assert own["result"]["task_id"] == "agt_owner"
+
+    foreign = await _dispatch(
+        server,
+        _signed(
+            server,
+            "diagnostics.task",
+            core_id="beta",
+            key_id="key-b",
+            secret=_SECRET_B,
+            nonce="7" * 32,
+            params={"task_id": "agt_owner"},
+        ),
+    )
+    assert foreign["ok"] is False
+    assert foreign["error"]["code"] == "CORE_NOT_AUTHORIZED"
+
+
+@pytest.mark.asyncio
 async def test_task_list_is_signed_core_and_alias_scoped_projection(tmp_path: Path) -> None:
     server, store = _server(tmp_path)
     store.create_task(

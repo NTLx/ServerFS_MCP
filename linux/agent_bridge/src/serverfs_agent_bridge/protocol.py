@@ -24,6 +24,7 @@ _ALLOWED_TOP_LEVEL = frozenset({"protocol_version", "request_id", "method", "par
 _V2_TASK_METHODS = frozenset(
     {
         "task.get",
+        "diagnostics.task",
         "task.events",
         "task.result.read",
         "task.cancel",
