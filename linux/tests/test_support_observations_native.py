@@ -254,11 +254,15 @@ def test_shared_support_revalidates_owner_wide_guard_scope(monkeypatch, tmp_path
         }
 
     monkeypatch.setattr(module, "read_record", lambda _: gate)
-    monkeypatch.setattr(agent_leases, "observe_guard_presence", lambda *args: {
-        "availability": "known",
-        "checked": 1,
-        "present": 0,
-    })
+    monkeypatch.setattr(
+        agent_leases,
+        "observe_guard_presence",
+        lambda *args: {
+            "availability": "known",
+            "checked": 1,
+            "present": 0,
+        },
+    )
     monkeypatch.setattr(agent_leases, "observe_owner_guard_inventory", inventory)
     backend = SimpleNamespace(
         bridge_root=tmp_path,
