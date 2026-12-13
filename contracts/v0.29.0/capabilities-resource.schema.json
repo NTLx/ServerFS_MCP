@@ -133,7 +133,6 @@
               },
               "runtimes": {
                 "type": "array",
-                "maxItems": 19,
                 "uniqueItems": true,
                 "items": {
                   "type": "string",
