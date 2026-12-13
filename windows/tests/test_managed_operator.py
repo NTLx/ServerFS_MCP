@@ -824,6 +824,8 @@ def test_task_diagnostics_are_core_scoped_bounded_and_redacted():
 
 
 def test_task_diagnostics_partial_and_truncated_states_are_distinct():
+    from serverfs_mcp.managed_operator import _safe_task_diagnostics
+
     class Client:
         async def call(self, method, params):
             if method == "task.list":
@@ -877,6 +879,56 @@ def test_task_diagnostics_rejects_malformed_remote_projection():
 
     result = observe_task_diagnostics({"Repo": Client()}, ["Repo"])
     assert result == _empty_task_diagnostics("not_verified")
+
+
+def test_task_diagnostics_sanitizer_rejects_inconsistent_aggregates():
+    from serverfs_mcp.managed_operator import _safe_task_diagnostics
+
+    kinds = (
+        "agent.queue_wait",
+        "agent.lease_acquire",
+        "agent.runtime_start",
+        "agent.execution",
+        "agent.waiting_external",
+        "agent.finalization",
+        "agent.recovery",
+    )
+    valid = {
+        "availability": "known",
+        "tasks_sampled": 1,
+        "tasks_available": 1,
+        "tasks_not_retained": 0,
+        "truncated": False,
+        "operation_counts": {kind: 0 for kind in kinds},
+        "operation_duration_seconds": {kind: 0.0 for kind in kinds},
+        "lease_outcomes": {"acquired": 0, "busy": 0, "failure": 0},
+        "recovery_outcomes": {"success": 0, "failure": 0, "unknown": 0},
+        "terminal_outcomes": {
+            "cancelled": 0,
+            "failed": 0,
+            "interrupted": 0,
+            "succeeded": 1,
+        },
+    }
+    assert _safe_task_diagnostics(valid) == valid
+    assert _safe_task_diagnostics([]) == _empty_task_diagnostics("not_verified")
+
+    inconsistent = json.loads(json.dumps(valid))
+    inconsistent["tasks_available"] = 0
+    inconsistent["tasks_not_retained"] = 1
+    assert _safe_task_diagnostics(inconsistent) == _empty_task_diagnostics("not_verified")
+
+    inconsistent = json.loads(json.dumps(valid))
+    inconsistent["lease_outcomes"]["acquired"] = 1
+    assert _safe_task_diagnostics(inconsistent) == _empty_task_diagnostics("not_verified")
+
+    inconsistent = json.loads(json.dumps(valid))
+    inconsistent["terminal_outcomes"]["succeeded"] = 2
+    assert _safe_task_diagnostics(inconsistent) == _empty_task_diagnostics("not_verified")
+
+    inconsistent = json.loads(json.dumps(valid))
+    inconsistent["availability"] = "truncated"
+    assert _safe_task_diagnostics(inconsistent) == _empty_task_diagnostics("not_verified")
 
 
 def test_support_bundle_exposes_only_aggregate_agent_task_counts(capsys):
