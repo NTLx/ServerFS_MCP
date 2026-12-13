@@ -1037,6 +1037,7 @@ def _safe_task_diagnostics(raw) -> dict:
         },
     }
 
+
 def _safe_guard_presence(raw) -> dict:
     """Keep only counts of observed guard artifacts, not their content or meaning."""
     if raw is None:
