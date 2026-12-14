@@ -53,7 +53,7 @@ def _image_version(operator: LinuxOperator) -> str:
 
 
 def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
-    """Pin project network identities and all non-Core endpoint memberships."""
+    """Pin project networks and all endpoints outside the upgraded component set."""
     operator._network_check()
     expected = {"default": False}
     if operator.ingress:
@@ -137,6 +137,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     starting = set()
     original_ids = {}
     replacement_ids = {}
+    ingress_ready = None
 
     def selected(service=_SERVICE):
         records = old._project_records()
@@ -158,7 +159,11 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             raise ActivationChanged("component inventory changed")
         if known_ids.setdefault(service, verified["Id"]) != verified["Id"]:
             raise ActivationChanged("component identity changed")
-        if service == _SERVICE and previous is not None and operator._previous(verified) != previous:
+        if (
+            service == _SERVICE
+            and previous is not None
+            and operator._previous(verified) != previous
+        ):
             raise ActivationChanged("Core mounts changed")
         return verified
 
@@ -242,7 +247,11 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
 
     def publish(candidate):
         nonlocal published
-        if capture() != candidate or selected()["State"]["Running"]:
+        if (
+            capture() != candidate
+            or selected()["State"]["Running"]
+            or (old.ingress and selected(_INGRESS)["State"]["Running"])
+        ):
             raise ActivationChanged("upgrade inputs changed before image selection")
         # Publish the new declaration before its selector, while admission is
         # blocked. Do not create a second editable policy or duplicate secrets.
@@ -267,6 +276,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
         )
 
     def start():
+        nonlocal ingress_ready
         record = selected()
         if capture() != initial or record["State"]["Running"]:
             raise ActivationChanged("old Core must remain stopped")
@@ -284,11 +294,16 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
                     and sidecar["State"]["Running"]
                     and sidecar["State"].get("Health", {}).get("Status") == "healthy"
                 ):
+                    ingress_ready = (sidecar["Id"], sidecar["State"]["StartedAt"])
                     break
                 time.sleep(0.25)
             else:
                 raise ActivationError("new File Ingress readiness unverified")
-            if capture() != initial or selected()["State"]["Running"]:
+            if (
+                capture() != initial
+                or selected()["State"]["Running"]
+                or target._ingress_identity() != ingress_ready
+            ):
                 raise ActivationChanged("Core inputs changed during File Ingress startup")
         recreate(_SERVICE)
 
@@ -311,10 +326,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
                     )
                     and capture() == initial
                     and selected()["Id"] == record["Id"]
-                    and (
-                        not old.ingress
-                        or target._ingress_identity()[0] == replacement_ids[_INGRESS]
-                    )
+                    and (not old.ingress or target._ingress_identity() == ingress_ready)
                 )
             time.sleep(0.25)
         return False

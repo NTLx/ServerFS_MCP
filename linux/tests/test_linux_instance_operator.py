@@ -708,7 +708,16 @@ def test_preview_does_not_contact_unverified_core(operator, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "scenario", ["success", "pending", "wrong-version", "failed-start", "connector-drift"]
+    "scenario",
+    [
+        "success",
+        "pending",
+        "wrong-version",
+        "failed-start",
+        "connector-drift",
+        "ingress-success",
+        "ingress-failure",
+    ],
 )
 def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     operator, monkeypatch, scenario
@@ -723,6 +732,14 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     )
 
     target = "sha256:" + "d" * 64
+    paired = scenario.startswith("ingress-")
+    if paired:
+        (operator.root / ".env").write_bytes(
+            operator.raw
+            + b"SERVERFS_FILE_INGRESS_ENABLED=true\n"
+            + b"SERVERFS_FILE_INGRESS_ALLOWED_HOSTS=files.example.invalid\n"
+        )
+        operator = LinuxOperator("fixture", base=operator.base)
     initial = operator._capture()
     plan = operator._plan_candidate(initial, (), None)
     _publish(operator.derived, "core.json", plan.payload)
@@ -730,6 +747,11 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     with hold_activation(operator.derived) as write:
         write(ActivationRecord("applied", plan.revision, "e" * 32))
     record = {"Id": "old", "Image": IMAGE, "State": {"Running": True}}
+    sidecar = {
+        "Id": "old-ingress",
+        "Image": IMAGE,
+        "State": {"Running": True, "Health": {"Status": "healthy"}, "StartedAt": "old"},
+    }
     calls = []
     connector_receipt = {"cloudflared": (("connector", True, "started"), (b"credential",))}
 
@@ -738,12 +760,26 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert op.image == record["Image"]
         return record.copy()
 
+    def inspect_ingress(op, records):
+        assert paired and records[upgrade._INGRESS] == sidecar
+        assert op.image == sidecar["Image"]
+        return sidecar.copy()
+
+    def inventory(op):
+        return {"serverfs-mcp": record} | ({upgrade._INGRESS: sidecar} if paired else {})
+
     def docker(*args, **kwargs):
         assert not kwargs
-        assert args == ("stop", "-t", "10", record["Id"])
+        assert args[:3] == ("stop", "-t", "10")
         assert read_record(operator.derived).phase in {"blocked", "failed"}
-        record["State"]["Running"] = False
-        calls.append("stop")
+        if paired and args[3] == sidecar["Id"]:
+            assert not record["State"]["Running"]
+            sidecar["State"]["Running"] = False
+            calls.append("stop-ingress")
+        else:
+            assert args[3] == record["Id"]
+            record["State"]["Running"] = False
+            calls.append("stop")
 
     def compose(op, *args, document):
         assert args == (
@@ -754,11 +790,25 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
             "--pull",
             "never",
             "--force-recreate",
-            "serverfs-mcp",
+            args[-1],
         )
         assert op.image == target and document == target
         assert read_record(operator.derived).phase == "authorized"
         assert record["State"]["Running"] is False
+        if paired and args[-1] == upgrade._INGRESS:
+            assert not sidecar["State"]["Running"]
+            sidecar.update(
+                Id="new-ingress",
+                Image=target,
+                State={"Running": True, "Health": {"Status": "healthy"}, "StartedAt": "new"},
+            )
+            calls.append("start-ingress")
+            if scenario == "ingress-failure":
+                raise OSError("injected sidecar startup failure")
+            return
+        assert args[-1] == "serverfs-mcp"
+        if paired:
+            assert sidecar["Image"] == target and sidecar["State"]["Running"]
         record.update(Id="new", Image=target, State={"Running": True})
         calls.append("start")
         if scenario == "connector-drift":
@@ -776,7 +826,13 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
 
     monkeypatch.setattr(LinuxOperator, "_image_check", lambda self: None)
     monkeypatch.setattr(LinuxOperator, "_core_record", inspect)
-    monkeypatch.setattr(LinuxOperator, "_project_records", lambda self: {"serverfs-mcp": record})
+    monkeypatch.setattr(LinuxOperator, "_project_records", inventory)
+    monkeypatch.setattr(LinuxOperator, "_ingress_record", inspect_ingress)
+    monkeypatch.setattr(
+        LinuxOperator,
+        "_ingress_identity",
+        lambda self: (sidecar["Id"], sidecar["State"]["StartedAt"]),
+    )
     monkeypatch.setattr(LinuxOperator, "_previous", lambda self, row: plan.bindings)
     monkeypatch.setattr(LinuxOperator, "_validate_compose", lambda self, p: self.image)
     monkeypatch.setattr(LinuxOperator, "status", status)
@@ -808,10 +864,20 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert not record["State"]["Running"]
         assert read_record(operator.derived).phase == "failed"
         assert LinuxOperator("fixture", base=operator.base).image == target
+    elif scenario == "ingress-failure":
+        with pytest.raises(ActivationFailed):
+            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+        assert calls == ["stop", "stop-ingress", "start-ingress", "stop-ingress"]
+        assert not record["State"]["Running"] and not sidecar["State"]["Running"]
+        assert read_record(operator.derived).phase == "failed"
+        assert LinuxOperator("fixture", base=operator.base).image == target
     else:
         result = upgrade.upgrade_file_only("fixture", target, base=operator.base)
         assert result["configuration_state"] == "applied"
-        assert calls == ["stop", "start"]
+        if paired:
+            assert calls == ["stop", "stop-ingress", "start-ingress", "start"]
+        else:
+            assert calls == ["stop", "start"]
         assert read_record(operator.derived).phase == "applied"
         new = LinuxOperator("fixture", base=operator.base)
         assert new.deployment == {**operator.deployment, "SERVERFS_IMAGE_ID": target}

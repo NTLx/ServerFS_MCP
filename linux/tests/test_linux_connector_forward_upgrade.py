@@ -96,16 +96,18 @@ def exercise_connector_upgrade(
 
     def baseline():
         run(
-            str(baseline_python),
-            "-I",
-            "-B",
-            "-c",
-            "import sys; from pathlib import Path; "
-            "from serverfs_mcp.instance_operator import LinuxOperator; "
-            "op=LinuxOperator(sys.argv[1], base=Path(sys.argv[2])); "
-            "op.restart()",
-            instance,
-            str(base),
+            [
+                str(baseline_python),
+                "-I",
+                "-B",
+                "-c",
+                "import sys; from pathlib import Path; "
+                "from serverfs_mcp.instance_operator import LinuxOperator; "
+                "op=LinuxOperator(sys.argv[1], base=Path(sys.argv[2])); "
+                "op.restart()",
+                instance,
+                str(base),
+            ],
             timeout=120,
         )
 
@@ -148,7 +150,9 @@ def exercise_connector_upgrade(
         assert after._connector_identity() == receipt
         assert (after.derived / "core.json").read_bytes() == projection
         private_inputs = {name: value for name, value in inputs.items() if name != ".env"}
-        assert all((installed / name).read_text() == value for name, value in private_inputs.items())
+        for name, value in private_inputs.items():
+            assert (installed / name).read_text() == value
+        assert after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}
         if ingress:
             current = after._ingress_record()
             assert current["Image"] == images[1] and current["Id"] != sidecar[0]
@@ -158,6 +162,15 @@ def exercise_connector_upgrade(
             _tool(port, token, "read_text_file", {"workdir": "fixture", "path": "marker.txt"})
         )
         assert not result.is_error and "connector-upgrade-marker" in str(result.content)
+        denied = asyncio.run(
+            _tool(
+                port,
+                token,
+                "create_text_file",
+                {"workdir": "fixture", "path": "denied.txt", "content": "denied"},
+            )
+        )
+        assert denied.is_error and not (data / "denied.txt").exists()
         after.restart()
         assert after._connector_identity() == receipt
         route()
