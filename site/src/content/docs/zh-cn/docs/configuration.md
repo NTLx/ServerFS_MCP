@@ -181,4 +181,6 @@ restart 成功意味着已应用捕获的策略并验证受影响组件的就绪
 Shared Core 不能改变 owner 权限。Owner 级策略须获得独立授权，通过 `serverfs owner validate/status/restart --bridge-id <id>`（分别执行对应子命令）协调全部附属 Core。不要手工修改派生 grant/binding，不要盲目重试 pending/failed Shared commit。不提供通用跨调用恢复修改接口；保留 lease/guard 并失败关闭。安装、端点、认证、凭据变更仍属独立操作。
 :::
 
+Linux 已验证两类严格限定的同版本恢复：候选 Core 通过认证就绪检查、但尚未提交激活事务时升级控制器中断；以及 schema-1/2 历史迁移完成并正向升级后，独立纯文件 Core 容器单独丢失。后一场景要求已应用策略不变、历史槽位完全一致、派生声明完整且保留原 managed 网络。两者均不允许更换已选镜像或重建未知拓扑。显式重启前须阅读 [Linux 恢复手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md#completed-legacy-file-only-migrations-and-narrow-recovery)。其他恢复边界（包括历史 Bridge 升级）仍须独立验收。
+
 参见 [Managed 实例运维指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/managed-instance-operations.md) 中的命令结果与拒绝边界。验证认证后的 MCP、预期工具、安全读取及拒绝行为；配置文件正确或 task 正在运行不等于权限已经验证。见[安全模型](../security/)。
