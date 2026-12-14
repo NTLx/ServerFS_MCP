@@ -516,7 +516,15 @@ def cmd_instance(args: argparse.Namespace) -> int:
             result = upgrade_file_only(args.instance, args.image_id)
         except Exception as exc:  # noqa: BLE001 - redact native failure details
             code, reason = _error(exc)
-            print(json.dumps({"outcome": "refused", "reason_code": reason}, sort_keys=True))
+            print(
+                json.dumps(
+                    {
+                        "outcome": "failed" if code == 4 else "refused",
+                        "reason_code": reason,
+                    },
+                    sort_keys=True,
+                )
+            )
             return code
         print(json.dumps(result, sort_keys=True))
         return 0

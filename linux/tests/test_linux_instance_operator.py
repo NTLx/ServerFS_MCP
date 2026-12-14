@@ -743,8 +743,14 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
 
     def compose(op, *args, document):
         assert args == (
-            "up", "-d", "--no-deps", "--no-build", "--pull", "never",
-            "--force-recreate", "serverfs-mcp",
+            "up",
+            "-d",
+            "--no-deps",
+            "--no-build",
+            "--pull",
+            "never",
+            "--force-recreate",
+            "serverfs-mcp",
         )
         assert op.image == target and document == target
         assert read_record(operator.derived).phase == "authorized"
@@ -814,6 +820,8 @@ def test_explicit_upgrade_refuses_installed_bridge_before_native_mutation(operat
     (operator.root / ".env").write_bytes(
         operator.raw + b"SERVERFS_BRIDGE_ID=owner\nSERVERFS_BRIDGE_MODE=owned\n"
     )
-    monkeypatch.setattr(upgrade, "_image_version", lambda op: pytest.fail("probed unsupported scope"))
+    monkeypatch.setattr(
+        upgrade, "_image_version", lambda op: pytest.fail("probed unsupported scope")
+    )
     with pytest.raises(OperatorRefusal, match="OWNER_AUTH_REQUIRED"):
         upgrade.upgrade_file_only("fixture", "sha256:" + "d" * 64, base=operator.base)

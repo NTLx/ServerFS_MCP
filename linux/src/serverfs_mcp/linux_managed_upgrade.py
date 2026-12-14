@@ -226,7 +226,9 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             ):
                 expected = tuple(sorted((wd.alias, wd.access) for wd in initial.workdirs))
                 return (
-                    verify_file_core(target.port, target.deployment["SERVERFS_HTTP_API_KEY"], expected)
+                    verify_file_core(
+                        target.port, target.deployment["SERVERFS_HTTP_API_KEY"], expected
+                    )
                     and capture() == initial
                     and selected()["Id"] == record["Id"]
                 )

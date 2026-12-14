@@ -184,7 +184,9 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         data = upgrade_root / "data"
         data.mkdir(mode=0o700)
         policy = private / "serverfs.toml"
-        policy.write_text(f"[[workdirs]]\\nalias='fixture'\\npath='{data}'\\nread_only=true\\n")
+        policy.write_text(
+            f"[[workdirs]]\nalias='fixture'\npath='{data}'\nread_only=true\n"
+        )
         policy.chmod(0o600)
         (data / "marker.txt").write_text("managed-upgrade-marker")
         upgrade_port = _port()
@@ -198,14 +200,21 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         try:
             run(
                 [
-                    str(baseline_python), "-I", "-B", "-c",
+                    str(baseline_python),
+                    "-I",
+                    "-B",
+                    "-c",
                     "import sys; from pathlib import Path; "
                     "from serverfs_mcp.linux_managed_install import stage_file_only; "
                     "from serverfs_mcp.instance_operator import LinuxOperator; "
                     "i, c, image, p, b = sys.argv[1:]; "
                     "stage_file_only(i, Path(c), image, int(p), base=Path(b)); "
                     "LinuxOperator(i, base=Path(b)).restart()",
-                    upgrade_id, str(policy), images[0], str(upgrade_port), str(upgrade_base),
+                    upgrade_id,
+                    str(policy),
+                    images[0],
+                    str(upgrade_port),
+                    str(upgrade_base),
                 ],
                 timeout=120,
             )
@@ -225,14 +234,18 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             assert (after.derived / "core.json").read_bytes() == before_projection
             result = asyncio.run(
                 _tool(
-                    upgrade_port, old_key, "read_text_file",
+                    upgrade_port,
+                    old_key,
+                    "read_text_file",
                     {"workdir": "fixture", "path": "marker.txt"},
                 )
             )
             assert not result.is_error and "managed-upgrade-marker" in str(result.content)
             result = asyncio.run(
                 _tool(
-                    upgrade_port, old_key, "create_text_file",
+                    upgrade_port,
+                    old_key,
+                    "create_text_file",
                     {"workdir": "fixture", "path": "denied.txt", "content": "denied"},
                 )
             )
@@ -244,7 +257,9 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         finally:
             for container in command("ps", "-aq", "--filter", upgrade_label).splitlines():
                 command("rm", "-f", container)
-            for network_id in command("network", "ls", "-q", "--filter", upgrade_label).splitlines():
+            for network_id in command(
+                "network", "ls", "-q", "--filter", upgrade_label
+            ).splitlines():
                 command("network", "rm", network_id)
             assert not command("ps", "-aq", "--filter", upgrade_label)
             assert not command("network", "ls", "-q", "--filter", upgrade_label)
