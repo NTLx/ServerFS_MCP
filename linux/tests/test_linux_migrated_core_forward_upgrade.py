@@ -92,6 +92,13 @@ def exercise_migrated_core_upgrade(
     compose_file.write_text(json.dumps(document))
     compose_file.chmod(0o600)
     compose = ("compose", "-p", project, "-f", str(compose_file))
+    credential_dir = root / "legacy-credentials"
+    credential_dir.mkdir(mode=0o700)
+    # The predecessor refuses credential directories containing a workdir
+    # or installation root, even when the credential file itself is separate.
+    for protected in (workspace, base):
+        assert not protected.is_relative_to(credential_dir)
+        assert not credential_dir.is_relative_to(protected)
     if published:
         # Use the actual v0.27 Git archive, not a reconstructed network layout.
         env.update(
@@ -124,7 +131,7 @@ def exercise_migrated_core_upgrade(
                 CLOUDFLARED_IMAGE=providers["cloudflared"],
                 CLOUDFLARED_UID=str(os.getuid()),
                 CLOUDFLARED_GID=str(os.getgid()),
-                CLOUDFLARE_TUNNEL_TOKEN_FILE=str(root / "cloudflare.token"),
+                CLOUDFLARE_TUNNEL_TOKEN_FILE=str(credential_dir / "cloudflare.token"),
             )
             env["SERVERFS_HTTP_ALLOWED_HOSTS"] += ",fixture.invalid"
             overlays += (
@@ -137,12 +144,12 @@ def exercise_migrated_core_upgrade(
             env.update(
                 OPENAI_TUNNEL_IMAGE=providers["openai-tunnel"],
                 CONTROL_PLANE_TUNNEL_ID="tunnel_" + secrets.token_hex(16),
-                OPENAI_CONTROL_PLANE_KEY_FILE=str(root / "openai-control-plane.key"),
-                SERVERFS_CORE_BEARER_FILE=str(root / "openai-core-bearer.key"),
+                OPENAI_CONTROL_PLANE_KEY_FILE=str(credential_dir / "openai-control-plane.key"),
+                SERVERFS_CORE_BEARER_FILE=str(credential_dir / "openai-core-bearer.key"),
             )
             overlays += ("deployment/linux/compose.openai-http.yml",)
         for name, value in credentials.items():
-            path = root / name
+            path = credential_dir / name
             path.write_text(value)
             path.chmod(0o600)
         env_file = root / "legacy.env"
@@ -161,7 +168,25 @@ def exercise_migrated_core_upgrade(
     services = ("serverfs-mcp", *providers)
     try:
         docker(*compose, "up", "-d", "--no-build", "--pull", "never", *services)
+        legacy_rows = {}
+        for service in services:
+            identifier = docker(
+                "ps",
+                "-aq",
+                "--no-trunc",
+                "--filter",
+                label,
+                "--filter",
+                f"label=com.docker.compose.service={service}",
+            )
+            assert len(identifier) == 64
+            row = json.loads(docker("inspect", identifier))[0]
+            assert row["State"]["Running"] is True, f"legacy {service} failed to start"
+            legacy_rows[service] = identifier
         docker(*compose, "stop", *services)
+        for service, identifier in legacy_rows.items():
+            row = json.loads(docker("inspect", identifier))[0]
+            assert row["State"]["Status"] == "exited", f"legacy {service} not stopped"
         old_id = docker(
             "ps",
             "-aq",
@@ -232,7 +257,7 @@ def exercise_migrated_core_upgrade(
         for service, (identity, _) in connector_receipt.items():
             assert identity[1] is (not (cf and oa and service == "openai-tunnel"))
         for name, raw in private_credentials.items():
-            assert raw == (root / name).read_bytes()
+            assert raw == (credential_dir / name).read_bytes()
 
         def route():
             for service, (identity, _) in connector_receipt.items():

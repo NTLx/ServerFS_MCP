@@ -306,10 +306,9 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
                     historical["legacy"]["Id"],
                     *(peer["Id"] for peer in _migration_peers(historical).values()),
                 }
-                if (
-                    any(row["Id"] in legacy_ids for row in operator._project_records().values())
-                    or any(row[0] in legacy_networks for _, row in current_network)
-                ):
+                if any(
+                    row["Id"] in legacy_ids for row in operator._project_records().values()
+                ) or any(row[0] in legacy_networks for _, row in current_network):
                     raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             previous = old._previous(record)
             owner_identity = observe_owner(old, candidate, previous)

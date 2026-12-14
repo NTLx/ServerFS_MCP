@@ -325,7 +325,11 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
             tags.append(provider_tag)
             (provider_context / "Dockerfile").write_text(
                 f"FROM {legacy_tag}\nCOPY provider {entry}\n"
-                + ('ENTRYPOINT ["cloudflared"]\n' if service == "cloudflared" else "")
+                + (
+                    'ENTRYPOINT ["cloudflared"]\n'
+                    if service == "cloudflared"
+                    else f"USER {os.getuid()}:{os.getgid()}\n"
+                )
             )
             run(
                 [
