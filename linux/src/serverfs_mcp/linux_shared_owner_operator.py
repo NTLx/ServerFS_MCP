@@ -391,7 +391,7 @@ class LinuxSharedOwnerOperator:
             raise OperatorRefusal("NOT_VERIFIED")
         app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / self.bridge_id
         with hold_activation(app, _lock_name=".deployment.lock"):
-            if self._fresh_staged() or os.path.lexists(self.root / "legacy-v027-migration"):
+            if self._fresh_staged() or read_record(self.root / "bridge/state").phase != "applied":
                 raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             previous = _owner_release(self.bridge_id)
             target = _owner_release(self.bridge_id, release)
@@ -406,7 +406,14 @@ class LinuxSharedOwnerOperator:
             if initial.configuration_changed or initial.owner_change_required:
                 raise OperatorRefusal("CONFIG_CHANGED", 5)
             ops = {i: LinuxOperator(i, base=self.base) for i in initial.cores}
-            return self._restart(initial, ops, forward=(previous, target))
+            from .linux_managed_upgrade import capture_bridge_migration
+
+            migrations = {i: capture_bridge_migration(op) for i, op in ops.items()}
+            if any(value is not None for value in migrations.values()) and not all(
+                value is not None for value in migrations.values()
+            ):
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+            return self._restart(initial, ops, forward=(previous, target), migrations=migrations)
 
     def _forward_worker(self, previous, target, action, payload):
         try:
@@ -421,7 +428,10 @@ class LinuxSharedOwnerOperator:
         except Exception:  # noqa: BLE001 - private release evidence
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
 
-    def _restart(self, initial: SharedPreflight, ops: dict[str, LinuxOperator], *, forward=None):
+    def _restart(
+        self, initial: SharedPreflight, ops: dict[str, LinuxOperator], *, forward=None,
+        migrations=None,
+    ):
         owner_directory = self.root / "bridge/state"
         commit_directory = self.root / "bridge/run"
         generation = initial.next_generation
@@ -429,6 +439,13 @@ class LinuxSharedOwnerOperator:
         first = True
         stopped = set()
         verified_owner = None
+
+        def check_migrations():
+            if migrations is not None:
+                from .linux_managed_upgrade import capture_bridge_migration
+
+                if {i: capture_bridge_migration(op) for i, op in ops.items()} != migrations:
+                    raise ActivationChanged("Shared migration evidence changed")
 
         def capture():
             nonlocal first
@@ -449,6 +466,7 @@ class LinuxSharedOwnerOperator:
                 )
             ):
                 raise ActivationChanged("Shared policy input changed")
+            check_migrations()
             return initial
 
         def stop_core(i):
@@ -595,6 +613,7 @@ class LinuxSharedOwnerOperator:
                     ):
                         return False
                     after = op._container()
+                    check_migrations()
                     return (
                         after is not None
                         and after["State"]["Running"] is True

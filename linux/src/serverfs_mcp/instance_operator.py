@@ -1689,8 +1689,6 @@ class LinuxOperator:
             SERVER_VERSION != "0.29.0"
             or self.bridge_id is None
             or self.bridge_mode != "owned"
-            or os.path.lexists(self.root / "legacy-v0270.json")
-            or os.path.lexists(self.bridge_root / "legacy-v027-migration")
         ):
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         previous = _owner_release(self.bridge_id)
@@ -1720,10 +1718,16 @@ class LinuxOperator:
         if forward is not None and (
             self.bridge_id is None
             or self.bridge_mode != "owned"
-            or os.path.lexists(self.root / "legacy-v0270.json")
             or self._fresh_owned_staged()
         ):
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        migration = None
+        if forward is not None:
+            from .linux_managed_upgrade import capture_bridge_migration
+
+            migration = capture_bridge_migration(self)
+            if migration is not None and read_record(self.derived).phase != "applied":
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         # A published legacy Owned pair is still blocked. This is not the
         # normal restart transaction (which requires an applied owner).
         if (
@@ -1821,6 +1825,8 @@ class LinuxOperator:
                 else self._attachment(candidate)
             )
             if forward is not None:
+                if capture_bridge_migration(self) != migration:
+                    raise ActivationChanged("Owned migration evidence changed")
                 record = self._container()
                 if (
                     record is None
@@ -1964,6 +1970,8 @@ class LinuxOperator:
                     after = self._container()
                     if recovery is not None:
                         recovery.check(self)
+                    if forward is not None and capture_bridge_migration(self) != migration:
+                        return False
                     if (
                         not self._ingress_ready(ingress_identity)
                         or self._connector_identity() != connector_identity

@@ -8,7 +8,9 @@ it does not provision, pull, build, change policy, or operate an Owner.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -114,7 +116,7 @@ def _migration_peers(saved: dict) -> dict:
 
 
 def _migration_receipt(operator: LinuxOperator) -> bytes | None:
-    """Only completed File-only migrations with verified native topology are eligible.
+    """Only explicitly supported completed migrations are eligible.
 
     The original migration receipt is historical evidence, not an editable
     image selector. Never use its slots to recreate a missing Core here.
@@ -129,8 +131,8 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
         saved = json.loads(raw)
         legacy = saved["legacy"]
         if (
-            operator.bridge_id is not None
-            or operator.ingress
+            operator.ingress
+            or (operator.bridge_id is not None and saved["schema"] != 1)
             or type(saved["schema"]) is not int
             or saved["schema"] not in {1, 2, 3, 4}
             or legacy["Config"]["Labels"][_PROJECT] != operator.project
@@ -138,7 +140,9 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
             or legacy["State"]["Status"] != "exited"
             or legacy["State"]["Running"] is not False
             or not re.fullmatch(r"[0-9a-f]{64}", legacy["Id"])
-            or not read_migration_slots(operator.root, image=operator.image)
+            or not read_migration_slots(
+                operator.root, bridge_id=operator.bridge_id, image=operator.image
+            )
             or _private_bytes(operator.root, "legacy-v0270.json") != raw
         ):
             raise ValueError
@@ -162,6 +166,100 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
     except (ValueError, KeyError, TypeError, AttributeError):
         raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
     return raw
+
+
+def capture_bridge_migration(
+    operator: LinuxOperator, *, historical_image: str | None = None
+) -> tuple | None:
+    """Pin the original completed direct Bridge migration, not its old authority.
+
+    Current applied policy, live grants, signed readiness and lifecycle locks
+    are independently required by the existing forward transactions. This
+    narrow path does not adopt incomplete migrations or changed scope.
+    """
+    if operator.bridge_root is None:
+        raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+    stage = operator.bridge_root / "legacy-v027-migration"
+    if not os.path.lexists(stage):
+        if os.path.lexists(operator.root / "legacy-v0270.json"):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        return None
+    from .linux_legacy_migration import read_migration_slots
+
+    try:
+        historical = copy.copy(operator)
+        historical.image = historical_image or operator.image
+        raw = _migration_receipt(historical)
+        if raw is None or operator.connectors or operator.ingress:
+            raise ValueError
+        saved = json.loads(raw)
+        core = operator.identity.instance_id
+        prepared = stage / "prepared"
+        staged = prepared / "core-bindings" / core
+        backup = stage / "backup/core-bindings" / core
+        name = "core-bridge-binding.json"
+        old_record = _private_bytes(backup, "container.json")
+        old_binding = _private_bytes(backup, name, mode=0o400)
+        staged_binding = _private_bytes(staged, name, mode=0o400)
+        current_binding = json.loads(
+            _private_bytes(operator.bridge_root / "core-bindings" / core, name, mode=0o400)
+        )
+        projected = json.loads(old_binding)
+        if projected["schema_version"] == 1:
+            projected["workdirs"] = [
+                {
+                    "alias": projected.pop("workdir_alias"),
+                    "workdir_path": projected.pop("workdir_path"),
+                    "policy_revision": projected.pop("policy_revision"),
+                }
+            ]
+        elif projected["schema_version"] != 2:
+            raise ValueError
+        owner_gate = read_record(prepared / "bridge/state")
+        core_gate = read_record(staged)
+        generation = owner_gate.transaction
+        projected.update(schema_version=3, generation=generation)
+        projected["workdirs"].sort(key=lambda item: item["alias"])
+        policy = _private_bytes(staged, "serverfs.toml")
+        projection = _private_bytes(staged, "core.json")
+        installation = _private_bytes(prepared, "owner-installation.json", mode=0o400)
+        record = operator._container()
+        if record is None:
+            raise ValueError
+        network = _network_identity(operator, record["Id"])
+        if (
+            json.loads(old_record) != saved["legacy"]
+            or saved["legacy"]["HostConfig"]["RestartPolicy"]
+            != {"Name": "no", "MaximumRetryCount": 0}
+            or saved["legacy"]["Id"] == record["Id"]
+            or any(row[0] == saved["network_id"] for _, row in network)
+            or owner_gate.phase != "blocked"
+            or owner_gate.revision != owner_generation_revision(generation)
+            or core_gate.phase != "blocked"
+            or core_gate.transaction != generation
+            or core_gate.revision != hashlib.sha256(projection).hexdigest()
+            or projected != json.loads(staged_binding)
+            or projected != {**current_binding, "generation": generation}
+            or current_binding["schema_version"] != 3
+            or projected["bridge_id"] != operator.bridge_id
+            or projected["core_id"] != core
+            or _private_bytes(operator.root, "serverfs.toml") != policy
+            or _private_bytes(operator.bridge_root, "owner-installation.json", mode=0o400)
+            != installation
+            or operator._previous(record)
+            != read_migration_slots(
+                operator.root, bridge_id=operator.bridge_id, image=historical.image
+            )
+        ):
+            raise ValueError
+        # Only the historical artifacts and retained network are pinned here.
+        # A Shared Owner legitimately changes the *live* generation.
+        return (
+            raw, old_record, old_binding, staged_binding, owner_gate, core_gate,
+            policy, projection, installation, network,
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ActivationError):
+        raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
 
 
 def _recovery_network(operator: LinuxOperator) -> str:
@@ -280,6 +378,7 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
     if old.image == image_id:
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
     migration = _migration_receipt(old)
+    bridge_migration = capture_bridge_migration(old) if old.bridge_id else None
 
     target = copy.copy(old)
     target.raw, count = re.subn(
@@ -386,6 +485,10 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         if _migration_receipt(old) != migration:
             raise ActivationChanged("migration receipt changed")
         record = selected()
+        if operator.bridge_id and capture_bridge_migration(
+            operator, historical_image=old.image
+        ) != bridge_migration:
+            raise ActivationChanged("Bridge migration evidence changed")
         if record is None:
             raise OperatorRefusal("NOT_VERIFIED")
         current_network = _network_identity(operator, record["Id"])

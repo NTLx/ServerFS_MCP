@@ -391,20 +391,24 @@ except Exception as exc:
             assert old_gate.phase == "applied"
             if mode == "shared":
                 assert read_shared_commit(owner / "bridge/run").phase == "committed"
-            # Existing forward-upgrade refusals remain intentional until the
-            # historical baseline is independently verified.
-            with pytest.raises(OperatorRefusal):
-                if mode == "shared":
-                    LinuxSharedOwnerOperator(bridge_id).upgrade("candidate")
-                else:
-                    ops[core_ids[0]].upgrade_owned("candidate")
-            assert identity() == before
-            assert read_record(owner / "bridge/state") == old_gate
-            for i, op in ops.items():
-                assert (op.root / "legacy-v0270.json").read_bytes() == historical[i]
-                assert op._container()["Id"] == containers[i]
             print(f"HISTORICAL_MIGRATED_{mode.upper()}_BASELINE=PASS", flush=True)
-            return
+            # A changed private historical receipt must refuse without
+            # stopping the already applied native topology.
+            path = ops[core_ids[0]].root / "legacy-v0270.json"
+            raw = historical[core_ids[0]]
+            modified = json.loads(raw)
+            modified["network_id"] = "0" * 64
+            path.write_text(json.dumps(modified))
+            try:
+                with pytest.raises(OperatorRefusal):
+                    if mode == "shared":
+                        LinuxSharedOwnerOperator(bridge_id).upgrade("candidate")
+                    else:
+                        ops[core_ids[0]].upgrade_owned("candidate")
+                assert identity() == before
+                assert read_record(owner / "bridge/state") == old_gate
+            finally:
+                path.write_bytes(raw)
         private_owner = {
             name: (owner / name).read_bytes()
             for name in (
@@ -508,9 +512,18 @@ except Exception as exc:
             assert denied.is_error
             assert not (Path(entries[core_ids.index(i)]["host_path"]) / "denied.txt").exists()
             assert identity() == after
-        print(
-            f"SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS", flush=True
-        )
+        if legacy:
+            for i, op in ops.items():
+                assert (op.root / "legacy-v0270.json").read_bytes() == historical[i]
+            print(
+                f"SAME_INSTANCE_MIGRATED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS",
+                flush=True,
+            )
+        else:
+            print(
+                f"SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS",
+                flush=True,
+            )
     finally:
         for i, label in labels.items():
             for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
