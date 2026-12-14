@@ -531,11 +531,20 @@ def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     assert "require_inactive_owner(bridge_id)" in canonical
 
 
+def test_linux_forward_upgrade_workflow_is_validation_only() -> None:
+    workflow = text("linux-forward-upgrade.yml")
+    assert "workflow_call:" in workflow and "workflow_dispatch:" in workflow
+    assert "integration/v0.29.0" in workflow
+    assert '"linux/src/serverfs_mcp/linux_managed_upgrade.py"' in workflow
+    assert "contents: read" in workflow
+    assert "packages: write" not in workflow
+    assert "continue-on-error:" not in workflow
+
+
 def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     gate = text("integration-candidate.yml")
-    job = gate.split("  linux-docker-rollback:\n", 1)[1].split(
-        "  windows-native-gate:", 1
-    )[0]
+    assert "uses: ./.github/workflows/linux-forward-upgrade.yml" in gate
+    job = text("linux-forward-upgrade.yml").split("jobs:", 1)[1]
     assert "runs-on: ubuntu-latest" in job
     assert "fetch-depth: 0" in job and "persist-credentials: false" in job
     assert 'SERVERFS_LINUX_DOCKER_ROLLBACK: "1"' in job
@@ -554,15 +563,18 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     assert '"--no-build", "--pull", "never"' in fixture or '"--no-build",\n' in fixture
     assert 'inspect["Image"] == images[index]' in fixture
     assert "LINUX_HISTORICAL_DOCKER_CORE_UPGRADE_RESTART_PASS" in fixture
+    assert "SAME_INSTANCE_MANAGED_FILE_ONLY_FORWARD_UPGRADE=PASS" in fixture
+    assert "stage_file_only(i, Path(c), image, int(p), base=Path(b))" in fixture
+    assert "upgrade_file_only(upgrade_id, images[1], base=upgrade_base)" in fixture
+    assert 'after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}' in fixture
 
 
 def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image() -> (
     None
 ):
     gate = text("integration-candidate.yml")
-    job = gate.split("  linux-docker-rollback:\n", 1)[1].split(
-        "  windows-native-gate:", 1
-    )[0]
+    assert "uses: ./.github/workflows/linux-forward-upgrade.yml" in gate
+    job = text("linux-forward-upgrade.yml").split("jobs:", 1)[1]
     assert "working-directory: linux/agent_bridge" in job
     assert 'test "$RUNNER_ENVIRONMENT" = github-hosted' in job
     assert "systemctl --user show --property=Version" in job
@@ -652,6 +664,7 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
     assert "paths:" not in gate and "paths-ignore:" not in gate
     for workflow in (
         "container.yml",
+        "linux-forward-upgrade.yml",
         "windows-native.yml",
         "windows-agent.yml",
         "macos-native.yml",

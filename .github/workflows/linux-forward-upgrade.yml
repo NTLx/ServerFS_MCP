@@ -1,0 +1,87 @@
+name: Linux forward upgrade
+
+# Reuse the full installed-image acceptance gate. Run independently when
+# forward-upgrade inputs change; complete integration calls this same job.
+# No tagging, image publishing, or deployment.
+on:
+  push:
+    branches:
+      - integration/v0.29.0
+    paths:
+      - ".github/workflows/linux-forward-upgrade.yml"
+      - "linux/src/serverfs_mcp/linux_managed_upgrade.py"
+      - "linux/src/serverfs_mcp/instance_operator.py"
+      - "linux/src/serverfs_mcp/linux_managed_core.py"
+      - "linux/src/serverfs_mcp/linux_managed_install.py"
+      - "linux/src/serverfs_mcp/managed_activation.py"
+      - "linux/tests/test_linux_v27_docker_core_rollback.py"
+      - "linux/tests/test_linux_fresh_owned_native.py"
+      - "linux/Dockerfile"
+      - "linux/uv.lock"
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    name: Linux forward Docker Core upgrade and restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout candidate and historical Git objects
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.15"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync Linux test controller
+        working-directory: linux
+        run: uv sync --frozen
+
+      - name: Sync candidate host Bridge for fresh topology acceptance
+        working-directory: linux/agent_bridge
+        run: uv sync --frozen
+
+      - name: Require hosted runner user manager for disposable fresh Bridge topologies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          unset DBUS_SESSION_BUS_ADDRESS
+          if ! systemctl --user show --property=Version >/dev/null 2>&1; then
+            sudo systemctl start "user@$(id -u).service"
+          fi
+          systemctl --user show --property=Version
+          printf 'XDG_RUNTIME_DIR=%s\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+
+      - name: Verify historical and candidate installed Docker images with shared workspace
+        working-directory: linux
+        shell: bash
+        env:
+          SERVERFS_LINUX_DOCKER_ROLLBACK: "1"
+        run: |
+          set -euo pipefail
+          unset DBUS_SESSION_BUS_ADDRESS
+          report="$RUNNER_TEMP/linux-docker-rollback.xml"
+          .venv/bin/python -B -m pytest -q -rs -s -o addopts='' \
+            tests/test_linux_v27_docker_core_rollback.py --junitxml="$report"
+          .venv/bin/python -I -B - "$report" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse(sys.argv[1]).iter("testcase"))
+          assert len(cases) == 1
+          assert cases[0].get("name") == "test_historical_docker_core_upgrade_and_restart"
+          assert all(cases[0].find(k) is None for k in ("failure", "error", "skipped"))
+          PY

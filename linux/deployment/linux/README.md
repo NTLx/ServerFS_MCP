@@ -398,7 +398,19 @@ For retirement, stop the selected ingress first, then its Core. Remove only the 
 
 ## Forward upgrade from v0.28.0
 
-The target is an existing v0.28.0 deployment, not a new managed installation. Verify the exact installed topology, immutable artifact identity, active tasks/leases, credentials and private state before any authorized cutover. Use a documented, verified component-scoped version switch only where it applies. The named host Bridge has staged immutable release selection as described above; the explicit non-managed Compose path may replace only the selected service with its verified target image. Neither proves an in-place version switch for an existing managed Core. Do not edit derived manifests or invoke raw Compose or systemd against a managed instance to invent an upgrade procedure.
+The target is an existing v0.28.0 deployment, not a new managed installation. Verify the exact installed topology, immutable artifact identity, active tasks/leases, credentials and private state before any authorized cutover. Use a documented, verified component-scoped version switch only where it applies. The named host Bridge has staged immutable release selection as described above; the explicit non-managed Compose path may replace only the selected service with its verified target image. The managed File-only upgrade path is separate from ordinary restart and does not change the installation identity or policy. Other topology-specific version-switch paths require separately verified evidence. Do not edit derived manifests or invoke raw Compose or systemd against a managed instance to invent an upgrade procedure.
+
+### Managed File-only direct HTTP
+
+For an existing applied, running v0.28.0 managed File-only Core without a Bridge, Connector, file-ingress sidecar or legacy migration record, the v0.29.0 controller accepts an explicit local target image ID. First obtain and independently verify the published target artifact and matching controller; no pull or build is performed by the command. Verify the exact topology and preserve private state before the authorized change. The upgrade does not apply pending policy edits.
+
+```sh
+serverfs instance status --instance blue
+serverfs instance upgrade --instance blue --image-id sha256:<verified-v0290-image-id>
+serverfs instance status --instance blue
+```
+
+The controller checks the installed previous and target image versions in isolated local containers without host mounts or credentials. It verifies the applied native policy, exact mounts, authenticated MCP, selected Docker project and network. The existing activation journal fences admission before stopping the old Core. The only deployment selector change is the pinned Core image. It keeps the port, bearer, installation identity, TOML, root identities and policy projection, then recreates only that Core and checks the new effective revision and authenticated MCP. A same-version or reverse upgrade is refused. If the transaction fails, retain the private state and failed admission record; it never selects the previous image automatically. Do not force Compose, delete guards or rerun fresh staging. Stop at a separately verified recovery plan when identity or completion is uncertain. Acceptance status is tracked in the release checklist; an implementation or an unexecuted test is not proof of native upgrade support.
 
 The historical [v0.27.0-to-v0.28.0 legacy migration](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md#forward-migration-from-v0270) is retained with its original release and is not the upgrade path for v0.28.0 managed state. Do not re-run `migrate-v0270` or stage a new instance to simulate a same-instance upgrade. Stop at a migration plan if the exact topology lacks verified support. See the [release checklist](../../../docs/v0.29.0-release-checklist.md) for actual acceptance and remaining gaps.
 
