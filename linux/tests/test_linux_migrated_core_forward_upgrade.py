@@ -17,8 +17,11 @@ from serverfs_mcp.managed_operator import OperatorRefusal
 from test_linux_v0250_http_e2e import _port, _tool
 
 
-def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_python, suffix, run):
-    root = tmp_path / "migrated-forward"
+def exercise_migrated_core_upgrade(
+    tmp_path, legacy_image, images, baseline_python, suffix, run, *, published_source=None
+):
+    published = published_source is not None
+    root = tmp_path / ("migrated-published-forward" if published else "migrated-forward")
     root.mkdir(mode=0o700)
     base = root / "instances"
     base.mkdir(mode=0o700)
@@ -28,7 +31,7 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
     empty = root / "empty"
     empty.mkdir(mode=0o700)
     (empty / ".serverfs-disabled").touch()
-    instance = "v29mig-" + suffix
+    instance = ("v29pub-" if published else "v29mig-") + suffix
     project = InstanceIdentity(instance).linux_compose_project()
     label = f"label=com.docker.compose.project={project}"
     docker = LinuxOperator._docker
@@ -70,8 +73,44 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
     compose_file.write_text(json.dumps(document))
     compose_file.chmod(0o600)
     compose = ("compose", "-p", project, "-f", str(compose_file))
+    if published:
+        # Use the actual v0.27 Git archive, not a reconstructed network layout.
+        env.update(
+            SERVERFS_IMAGE=legacy_image,
+            SERVERFS_UID=str(os.getuid()),
+            SERVERFS_GID=str(os.getgid()),
+            SERVERFS_HTTP_PATH="/mcp",
+            SERVERFS_HTTP_PUBLISH_HOST="127.0.0.1",
+            SERVERFS_HTTP_PUBLISH_PORT=str(port),
+            SERVERFS_HTTP_ALLOWED_HOSTS=f"serverfs-mcp:8000,127.0.0.1:{port}",
+            SERVERFS_AGENT_BRIDGE_ENABLED="false",
+            SERVERFS_AGENT_MODE="disabled",
+            SERVERFS_AGENT_RUNTIMES="",
+            SERVERFS_OAUTH_ENABLED="false",
+            CONTROL_PLANE_API_KEY="",
+            CONTROL_PLANE_TUNNEL_ID="",
+        )
+        for slot in range(1, 17):
+            env[f"WORKDIR_{slot:02d}_PATH"] = mounts[slot - 1]["source"]
+        env_file = root / "legacy.env"
+        env_file.write_text("".join(f"{key}={value}\n" for key, value in env.items()))
+        env_file.chmod(0o600)
+        overlays = (
+            "compose.yml",
+            "compose.http.yml",
+            "deployment/linux/compose.publish-http.yml",
+            "deployment/linux/compose.bridge-disabled.yml",
+        )
+        compose = (
+            "compose",
+            "-p",
+            project,
+            "--env-file",
+            str(env_file),
+            *(item for path in overlays for item in ("-f", str(published_source / path))),
+        )
     try:
-        docker(*compose, "up", "-d", "--no-build", "--pull", "never")
+        docker(*compose, "up", "-d", "--no-build", "--pull", "never", "serverfs-mcp")
         docker(*compose, "stop", "serverfs-mcp")
         old_id = docker("ps", "-aq", "--no-trunc", "--filter", label)
         assert len(old_id) == 64
@@ -95,7 +134,7 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
         receipt = installed / "legacy-v0270.json"
         historical = receipt.read_bytes()
         assert json.loads(historical)["legacy"]["Id"] == old_id
-        assert json.loads(historical)["schema"] == 1
+        assert json.loads(historical)["schema"] == (2 if published else 1)
         docker(*compose, "down")
         assert not docker("ps", "-aq", "--filter", label)
         assert not docker("network", "ls", "-q", "--filter", label)
@@ -136,6 +175,12 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
         assert upgrade_core(instance, images[1], base=base)["configuration_state"] == "applied"
         after = LinuxOperator(instance, base=base)
         assert after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}
+        if published:
+            assert after.deployment["SERVERFS_HTTP_INTERNAL_ORIGIN_ENABLED"] == "true"
+            assert set(after._allowed_hosts().split(",")) == {
+                f"127.0.0.1:{port}",
+                "serverfs-mcp:8000",
+            }
         assert after._container()["Id"] != record["Id"]
         assert after._previous(after._container()) == bindings
         assert receipt.read_bytes() == historical
@@ -158,7 +203,10 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
         after.restart()
         assert after.status()["configuration_state"] == "applied"
         assert receipt.read_bytes() == historical
-        print("SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
+        if published:
+            print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)
+        else:
+            print("SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
     finally:
         for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
             row = json.loads(docker("inspect", cid))[0]

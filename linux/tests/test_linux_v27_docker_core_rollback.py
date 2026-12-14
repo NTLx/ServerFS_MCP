@@ -294,6 +294,15 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
         run([*daemon, "build", "--tag", legacy_tag, str(legacy_source)], timeout=600)
         legacy_image = run([*daemon, "image", "inspect", "--format", "{{.Id}}", legacy_tag])
         exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_python, suffix, run)
+        exercise_migrated_core_upgrade(
+            tmp_path,
+            legacy_image,
+            images,
+            baseline_python,
+            suffix,
+            run,
+            published_source=legacy_source,
+        )
 
         from test_linux_connector_forward_upgrade import exercise_connector_upgrade
 

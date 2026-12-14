@@ -104,7 +104,7 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
 
 
 def _migration_receipt(operator: LinuxOperator) -> bytes | None:
-    """Only completed minimal direct File-only migrations are eligible.
+    """Only completed direct File-only migrations without Connectors are eligible.
 
     The original migration receipt is historical evidence, not an editable
     image selector. Never use its slots to recreate a missing Core here.
@@ -122,7 +122,8 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
             operator.bridge_id is not None
             or operator.ingress
             or operator.connectors
-            or saved["schema"] != 1
+            or type(saved["schema"]) is not int
+            or saved["schema"] not in {1, 2}
             or legacy["Config"]["Labels"][_PROJECT] != operator.project
             or legacy["Config"]["Labels"].get("io.github.ntlx.serverfs.installation") is not None
             or legacy["State"]["Status"] != "exited"
@@ -142,8 +143,8 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
 
     The isolated file-ingress sidecar shares the Core image selector. An
     attached Owner must already be running with compatible installed worker
-    capabilities, unchanged authority and signed readiness. Completed minimal
-    direct File-only migrations retain their historical receipt unchanged.
+    capabilities, unchanged authority and signed readiness. Completed direct
+    File-only migrations without Connectors retain their historical receipt unchanged.
     No automatic downgrade or missing-container recovery.
     """
     if (
@@ -272,9 +273,13 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         if initial is None:
             if migration is not None:
                 historical = json.loads(migration)
-                if (
-                    record["Id"] == historical["legacy"]["Id"]
-                    or any(row[0] == historical["network_id"] for _, row in current_network)
+                legacy_networks = (
+                    {historical["network_id"]}
+                    if historical["schema"] == 1
+                    else set(historical["network_ids"].values())
+                )
+                if record["Id"] == historical["legacy"]["Id"] or any(
+                    row[0] in legacy_networks for _, row in current_network
                 ):
                     raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             previous = old._previous(record)
