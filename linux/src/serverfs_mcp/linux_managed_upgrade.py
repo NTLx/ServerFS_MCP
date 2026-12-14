@@ -242,9 +242,7 @@ def recover_migrated_file_slots(operator: LinuxOperator) -> MigratedFileRecovery
         ):
             raise ValueError
         legacy_networks = (
-            {saved["network_id"]}
-            if saved["schema"] == 1
-            else set(saved["network_ids"].values())
+            {saved["network_id"]} if saved["schema"] == 1 else set(saved["network_ids"].values())
         )
 
         retained = _recovery_network(operator)
