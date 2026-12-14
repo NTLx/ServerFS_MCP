@@ -1685,11 +1685,7 @@ class LinuxOperator:
         """Switch only the installed dedicated Bridge, with its Core fenced."""
         from . import SERVER_VERSION
 
-        if (
-            SERVER_VERSION != "0.29.0"
-            or self.bridge_id is None
-            or self.bridge_mode != "owned"
-        ):
+        if SERVER_VERSION != "0.29.0" or self.bridge_id is None or self.bridge_mode != "owned":
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         previous = _owner_release(self.bridge_id)
         target = _owner_release(self.bridge_id, release)
@@ -1716,9 +1712,7 @@ class LinuxOperator:
 
     def restart(self, *, forward=None):
         if forward is not None and (
-            self.bridge_id is None
-            or self.bridge_mode != "owned"
-            or self._fresh_owned_staged()
+            self.bridge_id is None or self.bridge_mode != "owned" or self._fresh_owned_staged()
         ):
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         migration = None

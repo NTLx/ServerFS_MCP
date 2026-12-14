@@ -499,8 +499,9 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         record = selected()
         if record is None:
             raise OperatorRefusal("NOT_VERIFIED")
-        if operator.bridge_id and (
-            capture_bridge_migration(operator, historical_image=old.image, record=record)
+        if (
+            operator.bridge_id
+            and capture_bridge_migration(operator, historical_image=old.image, record=record)
             != bridge_migration
         ):
             raise ActivationChanged("Bridge migration evidence changed")
