@@ -842,6 +842,14 @@ class LinuxOperator:
         records = self._project_records()
         self._ingress_record(records)
         self._connector_identity(records)
+        return self._core_record(records)
+
+    def _core_record(self, records) -> dict | None:
+        """Verify the selected Core independently of its peer images.
+
+        Normal lifecycle inspection uses _container; the fenced upgrade
+        transaction needs to verify each member of a mixed-version pair.
+        """
         record = records.get(_SERVICE)
         if record is None:
             return None

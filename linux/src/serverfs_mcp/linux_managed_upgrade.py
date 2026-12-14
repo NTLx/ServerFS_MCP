@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import SERVER_VERSION
 from .instance_operator import (
+    _INGRESS,
     _PROJECT,
     _SERVICE,
     LinuxOperator,
@@ -55,12 +56,17 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
     """Pin project network identities and all non-Core endpoint memberships."""
     operator._network_check()
     expected = {"default": False}
+    if operator.ingress:
+        expected.update({"file_ingress": True, "ingress_egress": False})
     for connector in operator.connectors.values():
         expected.update({connector.origin: True, connector.egress: False})
     records = operator._project_records()
     core = records.get(_SERVICE)
     if core is None or core["Id"] != container_id:
         raise OperatorRefusal("NOT_VERIFIED")
+    changing = {container_id}
+    if operator.ingress and _INGRESS in records:
+        changing.add(records[_INGRESS]["Id"])
     ids = operator._docker(
         "network", "ls", "-q", "--filter", f"label={_PROJECT}={operator.project}"
     ).splitlines()
@@ -81,10 +87,10 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
             or network.get("Internal") is not expected[name]
             or network.get("Name") != f"{operator.project}_{name}"
             or (container_id in members and name not in operator._core_networks())
-            or members - {container_id} - peers
+            or members - changing - peers
         ):
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
-        rows[name] = (network["Id"], tuple(sorted(members - {container_id})))
+        rows[name] = (network["Id"], tuple(sorted(members - changing)))
     if not operator._core_networks() <= rows.keys():
         raise OperatorRefusal("NOT_VERIFIED")
     return tuple(sorted(rows.items()))
@@ -93,8 +99,9 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
 def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
     """Switch one applied File-only Core, retaining independent Connectors.
 
-    Bridge, sidecar and legacy-migrated installations remain outside this path.
-    There is no automatic reverse selection on failure.
+    The isolated file-ingress sidecar, when installed, shares the Core
+    image selector and is upgraded as a fenced pair. Bridge and legacy-
+    migrated installations remain outside this path. No automatic downgrade.
     """
     if (
         SERVER_VERSION != _TARGET
@@ -105,7 +112,6 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     old = LinuxOperator(instance_id, base=base)
     if (
         old.bridge_id is not None
-        or old.ingress
         or os.path.lexists(old.root / "legacy-v0270.json")
         or old.image == image_id
     ):
@@ -128,24 +134,31 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     old_document = new_document = None
     connector_identity = None
     published = False
-    starting = False
+    starting = set()
+    original_ids = {}
+    replacement_ids = {}
 
-    def selected():
-        record = old._project_records().get(_SERVICE)
+    def selected(service=_SERVICE):
+        records = old._project_records()
+        record = records.get(service)
         if record is None:
             return None
         if record["Image"] == old.image:
-            operator = old
-        elif record["Image"] == target.image and starting:
-            operator = target
+            operator, known_ids = old, original_ids
+        elif record["Image"] == target.image and service in starting:
+            operator, known_ids = target, replacement_ids
         else:
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
-        verified = operator._container()
+        verified = (
+            operator._core_record(records)
+            if service == _SERVICE
+            else operator._ingress_record(records)
+        )
         if verified is None or verified["Id"] != record["Id"]:
-            raise ActivationChanged("Core inventory changed")
-        if operator is old and old_id is not None and verified["Id"] != old_id:
-            raise ActivationChanged("old Core identity changed")
-        if previous is not None and operator._previous(verified) != previous:
+            raise ActivationChanged("component inventory changed")
+        if known_ids.setdefault(service, verified["Id"]) != verified["Id"]:
+            raise ActivationChanged("component identity changed")
+        if service == _SERVICE and previous is not None and operator._previous(verified) != previous:
             raise ActivationChanged("Core mounts changed")
         return verified
 
@@ -161,6 +174,9 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             raise OperatorRefusal("NOT_VERIFIED")
         current_network = _network_identity(operator, record["Id"])
         current_connectors = operator._connector_identity()
+        sidecar = selected(_INGRESS) if old.ingress else None
+        if old.ingress and sidecar is None:
+            raise OperatorRefusal("NOT_VERIFIED")
         if initial is None:
             previous = old._previous(record)
             plan = old._plan_candidate(candidate, previous, None)
@@ -174,6 +190,13 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
                 or observed.get("component_state") != "ready"
                 or observed.get("effective_revision") != plan.revision
                 or record["State"]["Running"] is not True
+                or (
+                    old.ingress
+                    and (
+                        sidecar["State"]["Running"] is not True
+                        or sidecar["State"].get("Health", {}).get("Status") != "healthy"
+                    )
+                )
                 or _private_bytes(old.derived, "core.json") != plan.payload
             ):
                 raise OperatorRefusal("NOT_VERIFIED")
@@ -201,12 +224,21 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
         return candidate
 
     def stop():
-        record = selected()
-        if record is not None and record["State"]["Running"]:
-            old._docker("stop", "-t", "10", record["Id"])
-        record = selected()
-        if record is not None and record["State"]["Running"]:
-            raise ActivationError("Core stop unverified")
+        # The Core is fenced first. Independently verify each selected
+        # component so a drifting Connector cannot prevent a safe stop.
+        verified = True
+        for service in (_SERVICE, _INGRESS) if old.ingress else (_SERVICE,):
+            try:
+                record = selected(service)
+                if record is not None and record["State"]["Running"]:
+                    old._docker("stop", "-t", "10", record["Id"])
+                record = selected(service)
+                if record is not None and record["State"]["Running"]:
+                    verified = False
+            except Exception:  # noqa: BLE001 - attempt both scoped safeguards
+                verified = False
+        if not verified:
+            raise ActivationError("component stop unverified")
 
     def publish(candidate):
         nonlocal published
@@ -220,12 +252,8 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
         _publish(old.root, ".env", target.raw)
         published = True
 
-    def start():
-        nonlocal starting
-        record = selected()
-        if capture() != initial or record["State"]["Running"]:
-            raise ActivationChanged("old Core must remain stopped")
-        starting = True
+    def recreate(service):
+        starting.add(service)
         target._compose(
             "up",
             "-d",
@@ -234,9 +262,35 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             "--pull",
             "never",
             "--force-recreate",
-            _SERVICE,
+            service,
             document=new_document.decode(),
         )
+
+    def start():
+        record = selected()
+        if capture() != initial or record["State"]["Running"]:
+            raise ActivationChanged("old Core must remain stopped")
+        if old.ingress:
+            if selected(_INGRESS)["State"]["Running"]:
+                raise ActivationChanged("old File Ingress must remain stopped")
+            recreate(_INGRESS)
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline:
+                sidecar = selected(_INGRESS)
+                if (
+                    sidecar is not None
+                    and sidecar["Image"] == target.image
+                    and sidecar["Id"] != original_ids[_INGRESS]
+                    and sidecar["State"]["Running"]
+                    and sidecar["State"].get("Health", {}).get("Status") == "healthy"
+                ):
+                    break
+                time.sleep(0.25)
+            else:
+                raise ActivationError("new File Ingress readiness unverified")
+            if capture() != initial or selected()["State"]["Running"]:
+                raise ActivationChanged("Core inputs changed during File Ingress startup")
+        recreate(_SERVICE)
 
     def verify(revision):
         deadline = time.monotonic() + 25
@@ -257,6 +311,10 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
                     )
                     and capture() == initial
                     and selected()["Id"] == record["Id"]
+                    and (
+                        not old.ingress
+                        or target._ingress_identity()[0] == replacement_ids[_INGRESS]
+                    )
                 )
             time.sleep(0.25)
         return False

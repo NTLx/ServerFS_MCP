@@ -733,7 +733,8 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     calls = []
     connector_receipt = {"cloudflared": (("connector", True, "started"), (b"credential",))}
 
-    def inspect(op):
+    def inspect(op, records):
+        assert records["serverfs-mcp"] == record
         assert op.image == record["Image"]
         return record.copy()
 
@@ -774,7 +775,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         }
 
     monkeypatch.setattr(LinuxOperator, "_image_check", lambda self: None)
-    monkeypatch.setattr(LinuxOperator, "_container", inspect)
+    monkeypatch.setattr(LinuxOperator, "_core_record", inspect)
     monkeypatch.setattr(LinuxOperator, "_project_records", lambda self: {"serverfs-mcp": record})
     monkeypatch.setattr(LinuxOperator, "_previous", lambda self, row: plan.bindings)
     monkeypatch.setattr(LinuxOperator, "_validate_compose", lambda self, p: self.image)

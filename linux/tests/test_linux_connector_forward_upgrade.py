@@ -12,8 +12,10 @@ from serverfs_mcp.linux_managed_upgrade import upgrade_file_only
 from test_linux_v0250_http_e2e import _port, _tool
 
 
-def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, tags):
-    root = tmp_path / "connector-upgrade"
+def exercise_connector_upgrade(
+    tmp_path, images, baseline_python, suffix, run, tags, *, ingress=False
+):
+    root = tmp_path / ("ingress-upgrade" if ingress else "connector-upgrade")
     root.mkdir(mode=0o700)
     data = root / "data"
     data.mkdir(mode=0o700)
@@ -33,7 +35,7 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         "COPY tunnel-client /usr/bin/tunnel-client\n"
     )
     docker = LinuxOperator._docker
-    tag = "serverfs-upgrade-test:" + suffix + "-connector"
+    tag = "serverfs-upgrade-test:" + suffix + ("-ingress" if ingress else "-connector")
     assert not docker("image", "ls", "-q", tag)
     tags.append(tag)
     # The isolated fixture must use the local engine's exact test-owned
@@ -56,7 +58,7 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
     )
     assert docker("image", "inspect", "--format", "{{.Id}}", tags[0]) == images[0]
     provider = json.loads(docker("image", "inspect", tag))[0]["Id"]
-    instance = "v29connect-" + suffix
+    instance = ("v29ingress-" if ingress else "v29connect-") + suffix
     project = InstanceIdentity(instance).linux_compose_project()
     label = f"label=com.docker.compose.project={project}"
     assert not docker("ps", "-aq", "--filter", label)
@@ -81,6 +83,12 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         "openai-control-plane.key": secrets.token_hex(32),
         "openai-core-bearer.key": "Bearer " + token,
     }
+    if ingress:
+        inputs[".env"] += (
+            "SERVERFS_FILE_INGRESS_ENABLED=true\n"
+            "SERVERFS_FILE_INGRESS_ALLOWED_HOSTS=files.example.invalid\n"
+            "SERVERFS_FILE_INGRESS_MAX_BYTES=1024\n"
+        )
     for name, value in inputs.items():
         path = installed / name
         path.write_text(value)
@@ -115,6 +123,7 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         assert receipt["cloudflared"][0][1] is True
         assert receipt["openai-tunnel"][0][1] is False
         core = before._container()["Id"]
+        sidecar = before._ingress_identity() if ingress else None
         projection = (before.derived / "core.json").read_bytes()
 
         def route():
@@ -138,9 +147,12 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         assert after.image == images[1]
         assert after._connector_identity() == receipt
         assert (after.derived / "core.json").read_bytes() == projection
-        assert all(
-            (installed / name).read_text() == value for name, value in inputs.items() if name != ".env"
-        )
+        private_inputs = {name: value for name, value in inputs.items() if name != ".env"}
+        assert all((installed / name).read_text() == value for name, value in private_inputs.items())
+        if ingress:
+            current = after._ingress_record()
+            assert current["Image"] == images[1] and current["Id"] != sidecar[0]
+            new_sidecar = after._ingress_identity()
         route()
         result = asyncio.run(
             _tool(port, token, "read_text_file", {"workdir": "fixture", "path": "marker.txt"})
@@ -149,7 +161,11 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         after.restart()
         assert after._connector_identity() == receipt
         route()
-        print("SAME_INSTANCE_MANAGED_CONNECTORS_UNCHANGED_FORWARD_UPGRADE=PASS", flush=True)
+        if ingress:
+            assert after._ingress_ready(new_sidecar)
+            print("SAME_INSTANCE_MANAGED_CORE_INGRESS_PAIR_FORWARD_UPGRADE=PASS", flush=True)
+        else:
+            print("SAME_INSTANCE_MANAGED_CONNECTORS_UNCHANGED_FORWARD_UPGRADE=PASS", flush=True)
     finally:
         for container in docker("ps", "-aq", "--filter", label).splitlines():
             docker("rm", "-f", container)
