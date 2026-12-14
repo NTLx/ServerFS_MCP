@@ -79,8 +79,8 @@ jobs:
           $coverage = "Forward Windows Scheduler upgrade and restart executed"
           if ($sid.EndsWith("-500")) {
             $file = "tests/test_windows_v27_scheduler_hosted_identity.py"
-            $case = "test_hosted_builtin_admin_refuses_private_owner"
-            $coverage = "Hosted built-in Administrator ACL refusal only; actual upgrade NOT EXECUTED. Separate ordinary-user native evidence required for release."
+            $case = "test_hosted_builtin_admin_token_owner_acl_boundary"
+            $coverage = "Hosted built-in Administrator TokenOwner/TokenUser ACL acceptance and refusal only; actual upgrade NOT EXECUTED. Separate ordinary-user native evidence required for release."
           }
           .venv/Scripts/python.exe -B -m pytest -q -rs -o addopts='' "${file}::${case}" "--junitxml=$report"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

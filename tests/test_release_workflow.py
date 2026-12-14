@@ -707,7 +707,12 @@ def test_integration_requires_forward_windows_scheduler_upgrade() -> None:
         ROOT / "windows/tests/test_windows_v27_scheduler_hosted_identity.py"
     ).read_text(encoding="utf-8")
     assert 'sid.endswith("-500")' in hosted
+    assert "test_hosted_builtin_admin_token_owner_acl_boundary" in job
+    assert "current_token_owner_sid()" in hosted
+    assert "storage.check_private(path, directory=True, sid=sid)" in hosted
+    assert "protect_new_file(rejected, foreign)" in hosted
     assert "pytest.raises(storage.StorageError" in hosted
+    assert "storage.check_private(rejected, directory=True, sid=sid)" in hosted
     assert "REAL_ROLLBACK_NOT_EXECUTED" in hosted
 
 
