@@ -940,9 +940,14 @@ class LinuxOperator:
 
     def _previous(self, record: dict | None) -> tuple[MountBinding, ...]:
         if record is None:
-            from .linux_legacy_migration import read_migration_slots
+            from .linux_legacy_migration import LegacyMigrationError, read_migration_slots
 
-            return read_migration_slots(self.root, bridge_id=self.bridge_id, image=self.image)
+            try:
+                return read_migration_slots(self.root, bridge_id=self.bridge_id, image=self.image)
+            except LegacyMigrationError:
+                from .linux_managed_upgrade import recover_migrated_file_slots
+
+                return recover_migrated_file_slots(self)
         try:
             identities = json.loads(record["Config"]["Labels"][_SLOTS])
             mounts = {item["Destination"]: item for item in record["Mounts"]}
@@ -1829,7 +1834,10 @@ class LinuxOperator:
 
         def stop():
             record = self._container()
-            self._previous(record)
+            # Missing-container recovery was preflighted under the manager
+            # lock before the journal was blocked. It has no process to stop.
+            if record is not None or old_id is not None:
+                self._previous(record)
             if forward is not None and (record is None or record["Id"] != forward_record["Id"]):
                 raise ActivationError("Core stop identity changed")
             if record is not None and record["State"]["Running"]:

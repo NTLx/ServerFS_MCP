@@ -162,6 +162,85 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
     return raw
 
 
+def recover_migrated_file_slots(operator: LinuxOperator) -> tuple:
+    """Recover only the unchanged, applied direct File-only mount generation.
+
+    The historical receipt is not sufficient authority. Require the retained
+    managed network, exact current policy/projection/Compose and applied gate.
+    Never recover an attached Core, Connector topology or a pending edit.
+    """
+    from .linux_legacy_migration import LegacyMigrationError, read_migration_slots
+
+    try:
+        raw = _private_bytes(operator.root, "legacy-v0270.json")
+        saved = json.loads(raw)
+        if (
+            SERVER_VERSION != _TARGET
+            or operator.bridge_id is not None
+            or operator.ingress
+            or operator.connectors
+            or saved["schema"] not in {1, 2}
+            or saved["target_image"] == operator.image
+            or _image_version(operator) != _TARGET
+        ):
+            raise ValueError
+        historical = copy.copy(operator)
+        historical.image = saved["target_image"]
+        if _migration_receipt(historical) != raw:
+            raise ValueError
+        bindings = read_migration_slots(operator.root, image=historical.image)
+        gate = read_record(operator.derived)
+        candidate = operator._capture()
+        plan = operator._plan_candidate(candidate, bindings, None)
+        projection = _private_bytes(operator.derived, "core.json")
+        compose = _private_bytes(operator.root, "compose.json")
+        if (
+            gate.phase != "applied"
+            or plan.recreate_core
+            or plan.bindings != bindings
+            or plan.revision != gate.revision
+            or plan.payload != projection
+            or operator._validate_compose(plan).encode() != compose
+        ):
+            raise ValueError
+        legacy_networks = (
+            {saved["network_id"]}
+            if saved["schema"] == 1
+            else set(saved["network_ids"].values())
+        )
+
+        def network():
+            operator._network_check()
+            ids = operator._docker(
+                "network", "ls", "-q", "--filter", f"label={_PROJECT}={operator.project}"
+            ).splitlines()
+            if len(ids) != 1 or operator._project_records():
+                raise ValueError
+            row = operator._one("network", "inspect", ids[0])
+            if (
+                row["Id"] in legacy_networks
+                or row.get("Driver") != "bridge"
+                or row.get("Internal") is not False
+                or row.get("Containers")
+            ):
+                raise ValueError
+            return row["Id"]
+
+        retained = network()
+        if (
+            operator._capture() != candidate
+            or read_record(operator.derived) != gate
+            or _private_bytes(operator.root, "legacy-v0270.json") != raw
+            or _private_bytes(operator.derived, "core.json") != projection
+            or _private_bytes(operator.root, "compose.json") != compose
+            or network() != retained
+        ):
+            raise ValueError
+        return bindings
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ActivationError):
+        raise LegacyMigrationError("migrated Core recovery is not verified") from None
+
+
 def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
     """Switch one applied Core, retaining independent Connectors and Owner.
 

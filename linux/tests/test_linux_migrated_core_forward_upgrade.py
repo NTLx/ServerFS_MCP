@@ -346,10 +346,53 @@ def exercise_migrated_core_upgrade(
                 f"SAME_INSTANCE_MIGRATED_CONNECTOR_{mode.upper()}_FORWARD_UPGRADE=PASS",
                 flush=True,
             )
-        elif published:
-            print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)
         else:
-            print("SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
+            # Simulate loss of the selected container, not its installed
+            # declaration or network. The historical image selector must not
+            # be rewritten, and an edited policy cannot authorize recovery.
+            current = after._container()["Id"]
+            docker("stop", "-t", "2", current)
+            docker("rm", current)
+            retained_gate = read_record(after.derived)
+            retained_compose = (installed / "compose.json").read_bytes()
+            retained_network = docker("network", "ls", "-q", "--filter", label)
+            assert retained_network and after._container() is None
+            from serverfs_mcp.linux_legacy_migration import LegacyMigrationError
+
+            for path, changed in (
+                (after.config_path(), policy.replace(b"read_only = true", b"read_only = false")),
+                (after.derived / "core.json", projection + b" "),
+                (installed / "compose.json", retained_compose + b" "),
+            ):
+                original = path.read_bytes()
+                assert changed != original
+                path.write_bytes(changed)
+                try:
+                    with pytest.raises(LegacyMigrationError):
+                        after.restart()
+                    assert after._container() is None
+                    assert read_record(after.derived) == retained_gate
+                    assert (installed / ".env").read_bytes() == after.raw
+                finally:
+                    path.write_bytes(original)
+            after.restart()
+            assert after.status()["configuration_state"] == "applied"
+            assert after._container()["Id"] != current
+            assert after._previous(after._container()) == bindings
+            assert docker("network", "ls", "-q", "--filter", label) == retained_network
+            assert read_record(after.derived).revision == gate.revision
+            assert (after.derived / "core.json").read_bytes() == projection
+            assert (installed / "compose.json").read_bytes() == retained_compose
+            assert receipt.read_bytes() == historical
+            result = asyncio.run(
+                _tool(port, token, "read_text_file", {"workdir": "archive", "path": "marker.txt"})
+            )
+            assert not result.is_error and "historical-migrated-content" in str(result.content)
+            print(f"SAME_INSTANCE_MIGRATED_{mode.upper()}_MISSING_CORE_RECOVERY=PASS", flush=True)
+            if published:
+                print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)
+            else:
+                print("SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
     finally:
         for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
             row = json.loads(docker("inspect", cid))[0]
