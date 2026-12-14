@@ -8,6 +8,7 @@ it does not provision, pull, build, change policy, or operate an Owner.
 from __future__ import annotations
 
 import copy
+import json
 import os
 import re
 import time
@@ -103,13 +104,48 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
     return tuple(sorted(rows.items()))
 
 
+def _migration_receipt(operator: LinuxOperator) -> bytes | None:
+    """Only completed minimal direct File-only migrations are eligible.
+
+    The original migration receipt is historical evidence, not an editable
+    image selector. Never use its slots to recreate a missing Core here.
+    """
+    try:
+        raw = _private_bytes(operator.root, "legacy-v0270.json")
+    except FileNotFoundError:
+        return None
+    from .linux_legacy_migration import read_migration_slots
+
+    try:
+        saved = json.loads(raw)
+        legacy = saved["legacy"]
+        if (
+            operator.bridge_id is not None
+            or operator.ingress
+            or operator.connectors
+            or saved["schema"] != 1
+            or legacy["Config"]["Labels"][_PROJECT] != operator.project
+            or legacy["Config"]["Labels"].get("io.github.ntlx.serverfs.installation") is not None
+            or legacy["State"]["Status"] != "exited"
+            or legacy["State"]["Running"] is not False
+            or not re.fullmatch(r"[0-9a-f]{64}", legacy["Id"])
+            or not read_migration_slots(operator.root, image=operator.image)
+            or _private_bytes(operator.root, "legacy-v0270.json") != raw
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
+    return raw
+
+
 def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
     """Switch one applied Core, retaining independent Connectors and Owner.
 
     The isolated file-ingress sidecar shares the Core image selector. An
     attached Owner must already be running with compatible installed worker
-    capabilities, unchanged authority and signed readiness. Legacy migration
-    receipts remain outside this path. No automatic downgrade.
+    capabilities, unchanged authority and signed readiness. Completed minimal
+    direct File-only migrations retain their historical receipt unchanged.
+    No automatic downgrade or missing-container recovery.
     """
     if (
         SERVER_VERSION != _TARGET
@@ -118,8 +154,9 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
     ):
         raise OperatorRefusal("INVALID_CONFIG", 2)
     old = LinuxOperator(instance_id, base=base)
-    if os.path.lexists(old.root / "legacy-v0270.json") or old.image == image_id:
+    if old.image == image_id:
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+    migration = _migration_receipt(old)
 
     target = copy.copy(old)
     target.raw, count = re.subn(
@@ -221,6 +258,10 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         target._image_check()
         operator = target if published else old
         candidate = operator._capture()
+        # Compare the original receipt even after publishing the new image
+        # selector. Do not retarget historical migration evidence.
+        if _migration_receipt(old) != migration:
+            raise ActivationChanged("migration receipt changed")
         record = selected()
         if record is None:
             raise OperatorRefusal("NOT_VERIFIED")
@@ -230,6 +271,13 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         if old.ingress and sidecar is None:
             raise OperatorRefusal("NOT_VERIFIED")
         if initial is None:
+            if migration is not None:
+                historical = json.loads(migration)
+                if (
+                    record["Id"] == historical["legacy"]["Id"]
+                    or any(row[0] == historical["network_id"] for _, row in current_network)
+                ):
+                    raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             previous = old._previous(record)
             owner_identity = observe_owner(old, candidate, previous)
             attachment = owner_identity[0] if owner_identity is not None else None

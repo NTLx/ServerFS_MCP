@@ -271,6 +271,32 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
             assert not command("ps", "-aq", "--filter", upgrade_label)
             assert not command("network", "ls", "-q", "--filter", upgrade_label)
 
+        from test_linux_migrated_core_forward_upgrade import exercise_migrated_core_upgrade
+
+        legacy_source = tmp_path / "legacy-v0270"
+        legacy_source.mkdir()
+        archive = tmp_path / "legacy-v0270.tar"
+        run(
+            [
+                "git",
+                "archive",
+                "--output",
+                str(archive),
+                "666cc04e015ae2cca908cfbf1a6008fbda046d17:linux",
+            ]
+        )
+        with tarfile.open(archive) as bundle:
+            assert all(m.isfile() or m.isdir() for m in bundle.getmembers())
+            bundle.extractall(legacy_source, filter="data")
+        legacy_tag = f"serverfs-upgrade-test:{suffix}-legacy"
+        assert not run([*daemon, "image", "ls", "-q", legacy_tag])
+        tags.append(legacy_tag)
+        run([*daemon, "build", "--tag", legacy_tag, str(legacy_source)], timeout=600)
+        legacy_image = run([*daemon, "image", "inspect", "--format", "{{.Id}}", legacy_tag])
+        exercise_migrated_core_upgrade(
+            tmp_path, legacy_image, images, baseline_python, suffix, run
+        )
+
         from test_linux_connector_forward_upgrade import exercise_connector_upgrade
 
         exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, tags)

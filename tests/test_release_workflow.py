@@ -567,6 +567,12 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     assert 'inspect["Image"] == images[index]' in fixture
     assert "LINUX_HISTORICAL_DOCKER_CORE_UPGRADE_RESTART_PASS" in fixture
     assert "SAME_INSTANCE_MANAGED_FILE_ONLY_FORWARD_UPGRADE=PASS" in fixture
+    assert "666cc04e015ae2cca908cfbf1a6008fbda046d17:linux" in fixture
+    migrated = (ROOT / "linux/tests/test_linux_migrated_core_forward_upgrade.py").read_text(
+        encoding="utf-8"
+    )
+    assert "SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS" in migrated
+    assert "stage_legacy_file_core(i, image, base=Path(base))" in migrated
     connector_fixture = (
         ROOT / "linux/tests/test_linux_connector_forward_upgrade.py"
     ).read_text(encoding="utf-8")
