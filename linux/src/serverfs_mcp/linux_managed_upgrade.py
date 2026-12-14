@@ -232,7 +232,8 @@ def capture_bridge_migration(
             json.loads(old_record) != saved["legacy"]
             or saved["legacy"]["NetworkSettings"]["Networks"][f"{operator.project}_default"][
                 "NetworkID"
-            ] != saved["network_id"]
+            ]
+            != saved["network_id"]
             or saved["legacy"]["HostConfig"]["RestartPolicy"]
             != {"Name": "no", "MaximumRetryCount": 0}
             or saved["legacy"]["Id"] == record["Id"]
