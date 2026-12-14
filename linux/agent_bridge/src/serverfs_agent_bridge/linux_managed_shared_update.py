@@ -939,17 +939,21 @@ def main() -> int:
         elif args.action == "inspect-staged" and set(payload) == request_fields | {"transaction"}:
             result = inspect_staged_shared_owner(args.bridge_id, **payload)
         elif args.action == "inspect-upgrade" and set(payload) == {
-            "previous_release", "release", "generation"
-        } and payload["generation"] is None:
+            "previous_release",
+            "release",
+        }:
             from .linux_v0250_install import prepare_forward_selection
 
-            prepare_forward_selection(args.bridge_id, payload["previous_release"], payload["release"])
+            prepare_forward_selection(
+                args.bridge_id, payload["previous_release"], payload["release"]
+            )
             result = {"from_version": "0.28.0", "to_version": "0.29.0"}
         elif (
             args.action in {"apply", "apply-upgrade"}
-            and set(payload) == request_fields | {"expected", "transaction"} | (
-                {"previous_release", "release"} if args.action == "apply-upgrade" else set()
-            )
+            and set(payload)
+            == request_fields
+            | {"expected", "transaction"}
+            | ({"previous_release", "release"} if args.action == "apply-upgrade" else set())
         ):
             apply_shared_request(args.bridge_id, **payload)
             result = {"state": "published"}

@@ -210,9 +210,7 @@ def _replace_current(root: Path, bridge_id: str, target: Path, *, expected=None)
         temporary = Path(directory) / "current"
         temporary.symlink_to(target)
         _require_stopped(bridge_id)
-        _require(
-            expected is None or current.resolve(strict=True) == expected, "current-target"
-        )
+        _require(expected is None or current.resolve(strict=True) == expected, "current-target")
         os.replace(temporary, current)
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -296,6 +294,11 @@ def select_forward_stopped(bridge_id: str, prepared, context) -> None:
         require_owner_stopped(context.running)
         _verify_release(target, _config_root(bridge_id), bridge_id)
         _require_deployment_lock(root)
+        _require_manager_lock(parent)
+        require_blocked_owner(
+            context.state_dir, generation=context.generation, transaction=context.transaction
+        )
+        _require(read_start_generation(parent) == context.start_generation, "start-generation")
         require_owner_stopped(context.running)
         _replace_current(root, bridge_id, target, expected=previous)
 

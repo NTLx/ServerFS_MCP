@@ -399,9 +399,7 @@ class LinuxSharedOwnerOperator:
                 raise OperatorRefusal("NOT_VERIFIED")
             # The staged worker checks both installed package versions, its own
             # interpreter and the candidate configuration before any fencing.
-            receipt = self._forward_worker(
-                previous, target, "inspect-upgrade", {"generation": None}
-            )
+            receipt = self._forward_worker(previous, target, "inspect-upgrade", {})
             if receipt != {"from_version": "0.28.0", "to_version": "0.29.0"}:
                 raise OperatorRefusal("NOT_VERIFIED")
             initial = self.validate()
@@ -437,9 +435,8 @@ class LinuxSharedOwnerOperator:
             if first:
                 if self._validate(generation) != initial:
                     raise ActivationChanged("Shared preflight changed")
-                if forward is not None:
-                    if _owner_release(self.bridge_id) != forward[0]:
-                        raise ActivationChanged("Shared release selection changed")
+                if forward is not None and _owner_release(self.bridge_id) != forward[0]:
+                    raise ActivationChanged("Shared release selection changed")
                 first = False
             if (
                 capture_policy(self.root) != initial.owner_policy

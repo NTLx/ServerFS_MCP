@@ -1038,6 +1038,41 @@ def test_select_rechecks_inactive_before_pointer_replacement(release_fixture, mo
     assert (first.parent.parent / "current").resolve() == first
 
 
+@pytest.mark.parametrize("scenario", ["success", "unlocked", "reverse", "same", "wrong-worker"])
+def test_forward_release_preflight_does_not_select(release_fixture, monkeypatch, scenario):
+    source, uv, _config_root, _legacy, _calls = release_fixture
+    bridge = "bridge-blue"
+    first = installer.stage(bridge, "previous", source, uv)
+    installer.select(bridge, "previous")
+    second = installer.stage(bridge, "candidate", source, uv)
+    app = installer._app_root(bridge)
+    monkeypatch.setattr(
+        installer.sys, "prefix", str((first if scenario == "wrong-worker" else second) / ".venv")
+    )
+    monkeypatch.setattr(
+        installer,
+        "_version",
+        lambda path: "0.29.0" if (path == second) != (scenario == "reverse") else "0.28.0",
+    )
+    if scenario == "unlocked":
+        with pytest.raises(installer.InstallError, match="deployment-lock"):
+            installer.prepare_forward_selection(bridge, first.name, second.name)
+    else:
+        with installer._locked(app):
+            if scenario == "success":
+                assert installer.prepare_forward_selection(bridge, first.name, second.name) == (
+                    app,
+                    first,
+                    second,
+                )
+            else:
+                with pytest.raises(installer.InstallError):
+                    installer.prepare_forward_selection(
+                        bridge, first.name, first.name if scenario == "same" else second.name
+                    )
+    assert (app / "current").resolve() == first
+
+
 @pytest.mark.parametrize(
     ("load", "active", "job", "code", "ok"),
     [
