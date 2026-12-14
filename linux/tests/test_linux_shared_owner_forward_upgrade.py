@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from functools import wraps
 from pathlib import Path
@@ -68,7 +69,7 @@ def _trace_core_upgrade(instance_id, image):
 
 
 def exercise_shared_owner_upgrade(
-    tmp_path, sources, images, baseline_python, suffix, *, mode="shared"
+    tmp_path, sources, images, baseline_python, suffix, *, mode="shared", legacy=None
 ):
     assert mode in {"owned", "shared"}
     import pwd
@@ -93,6 +94,8 @@ def exercise_shared_owner_upgrade(
     # Different systemd unit identities and Docker project names across
     # modes, even when both fixtures run in the same test process.
     prefix = "v29s" if mode == "shared" else "v29o"
+    if legacy:
+        prefix = "m" + prefix[1:]
     bridge_id = f"{prefix}-{suffix}"
     core_ids = (
         (f"{prefix}a-{suffix}", f"{prefix}b-{suffix}")
@@ -148,7 +151,7 @@ def exercise_shared_owner_upgrade(
     assert uv and candidate_bridge.is_file()
     run([uv, "sync", "--frozen"], cwd=baseline_source, timeout=300)
     old_python = baseline_source / ".venv/bin/python"
-    data = tmp_path / ("owner-forward-" + mode)
+    data = tmp_path / (("migrated-owner-" if legacy else "owner-forward-") + mode)
     data.mkdir(mode=0o700)
     policies = {}
     entries = []
@@ -200,7 +203,7 @@ from pathlib import Path
 from serverfs_agent_bridge.linux_v0250_provision import main
 from serverfs_agent_bridge.render_config import build_policy_document
 from serverfs_agent_bridge.sync_config import _merge_derived_policy
-manifest, request = json.load(sys.stdin)
+manifest, request, legacy = json.load(sys.stdin)
 root = Path(manifest["root"])
 config = _merge_derived_policy({
     "socket_path": str(root / "bridge/run/bridge.sock"),
@@ -215,8 +218,9 @@ path.chmod(0o600)
 manifest_path = path.parent / "manifest.json"
 manifest_path.write_text(json.dumps(manifest))
 manifest_path.chmod(0o600)
-sys.argv = ["provision", str(manifest_path),
-            "--managed-owned" if "core" in manifest else "--managed-shared"]
+sys.argv = ["provision", str(manifest_path)]
+if not legacy:
+    sys.argv.append("--managed-owned" if "core" in manifest else "--managed-shared")
 assert main() == 0 and root.is_dir()
 """
 
@@ -267,6 +271,13 @@ except Exception as exc:
         assert pid > 1 and len(invocation) == 32
         return invocation, Path(f"/proc/{pid}/cwd").resolve(strict=True)
 
+    legacy_source, legacy_image = legacy if legacy else (None, None)
+    legacy_ids, legacy_tokens = {}, {}
+    if legacy:
+        legacy_bridge = legacy_source / "agent_bridge"
+        run([uv, "sync", "--frozen"], cwd=legacy_bridge, timeout=300)
+        legacy_python = legacy_bridge / ".venv/bin/python"
+
     template_created = False
     try:
         config_parent.mkdir(mode=0o700, parents=True)
@@ -274,9 +285,9 @@ except Exception as exc:
         core_parent.mkdir(mode=0o700, parents=True)
         (core_parent / "instances").mkdir(mode=0o700)
         run(
-            [str(old_python), "-I", "-B", "-c", provision],
+            [str(legacy_python if legacy else old_python), "-I", "-B", "-c", provision],
             input_text=json.dumps(
-                [manifest, render_request_from_config(*parse_managed_config(owner_input))]
+                [manifest, render_request_from_config(*parse_managed_config(owner_input)), bool(legacy)]
             ),
         )
         if mode == "shared":
@@ -284,7 +295,9 @@ except Exception as exc:
             (owner / "serverfs.toml").chmod(0o600)
         for name, source in (("baseline", baseline_source), ("candidate", linux / "agent_bridge")):
             install("stage", bridge_id, name, "--source", str(source), "--uv", uv)
-        install("select", bridge_id, "baseline", python=old_python)
+        if legacy:
+            install("stage", bridge_id, "legacy", "--source", str(legacy_bridge), "--uv", uv)
+        install("select", bridge_id, "legacy" if legacy else "baseline", python=old_python)
         install(
             "install-template",
             "--source",
@@ -294,8 +307,44 @@ except Exception as exc:
         template_created = True
         template_bytes = template.read_bytes()
         ctl("daemon-reload")
-        for i in core_ids:
-            baseline_stage(i)
+        if legacy:
+            from test_linux_migrated_owner_baseline import (
+                capture_old_scope,
+                publish_migration,
+                start_legacy_core,
+            )
+
+            scope = capture_old_scope(old_python, owner, run)
+            assert len(scope) == len(core_ids)
+            ctl("start", unit)
+            deadline = time.monotonic() + 20
+            while not socket_path.exists() and time.monotonic() < deadline:
+                time.sleep(0.25)
+            assert socket_path.is_socket()
+            assert identity()[1] == app / "releases/legacy"
+            directories = {i: core_parent / "instances" / i for i in core_ids}
+            for entry in entries:
+                i = entry["instance_id"]
+                legacy_ids[i], legacy_tokens[i] = start_legacy_core(
+                    data, owner, bridge_id, entry, ports[i], legacy_image, policies[i], directories[i]
+                )
+            publish_migration(
+                baseline_python,
+                old_python,
+                baseline_source,
+                run,
+                bridge_id,
+                mode,
+                images[0],
+                entries,
+                scope,
+                directories,
+            )
+            assert ctl("show", unit, "--property=MainPID", "--value") == "0"
+            install("select", bridge_id, "baseline", python=old_python)
+        else:
+            for i in core_ids:
+                baseline_stage(i)
         if mode == "shared":
             baseline("owner", "restart", "--bridge-id", bridge_id)
         else:
@@ -311,6 +360,35 @@ except Exception as exc:
             for i in core_ids
         }
         old_gate = read_record(owner / "bridge/state")
+        if legacy:
+            historical = {
+                i: (op.root / "legacy-v0270.json").read_bytes() for i, op in ops.items()
+            }
+            for i, op in ops.items():
+                receipt = json.loads(historical[i])
+                assert receipt["schema"] == 1 and receipt["legacy"]["Id"] == legacy_ids[i]
+                assert receipt["target_image"] == images[0]
+                assert containers[i] != legacy_ids[i]
+                assert op.deployment["SERVERFS_HTTP_API_KEY"] == legacy_tokens[i]
+                assert op.status()["configuration_state"] == "applied"
+                assert read_record(op.derived).phase == "applied"
+            assert old_gate.phase == "applied"
+            if mode == "shared":
+                assert read_shared_commit(owner / "bridge/run").phase == "committed"
+            # Existing forward-upgrade refusals remain intentional until the
+            # historical baseline is independently verified.
+            with pytest.raises(OperatorRefusal):
+                if mode == "shared":
+                    LinuxSharedOwnerOperator(bridge_id).upgrade("candidate")
+                else:
+                    ops[core_ids[0]].upgrade_owned("candidate")
+            assert identity() == before
+            assert read_record(owner / "bridge/state") == old_gate
+            for i, op in ops.items():
+                assert (op.root / "legacy-v0270.json").read_bytes() == historical[i]
+                assert op._container()["Id"] == containers[i]
+            print(f"HISTORICAL_MIGRATED_{mode.upper()}_BASELINE=PASS", flush=True)
+            return
         private_owner = {
             name: (owner / name).read_bytes()
             for name in (
@@ -420,7 +498,15 @@ except Exception as exc:
     finally:
         for i, label in labels.items():
             for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
-                assert LinuxOperator(i)._project_records()["serverfs-mcp"]["Id"] == cid
+                if legacy:
+                    row = json.loads(docker("inspect", cid))[0]
+                    assert row["Config"]["Labels"]["com.docker.compose.project"] == (
+                        InstanceIdentity(i).linux_compose_project()
+                    )
+                    assert row["Config"]["Labels"]["com.docker.compose.service"] == "serverfs-mcp"
+                    assert row["Image"] in {legacy_image, *images}
+                else:
+                    assert LinuxOperator(i)._project_records()["serverfs-mcp"]["Id"] == cid
                 docker("rm", "-f", cid)
             for nid in docker("network", "ls", "-q", "--filter", label).splitlines():
                 docker("network", "rm", nid)

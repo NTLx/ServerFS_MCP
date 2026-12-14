@@ -20,6 +20,7 @@ on:
       - "linux/tests/test_linux_migrated_core_forward_upgrade.py"
       - "linux/src/serverfs_mcp/linux_legacy_migration.py"
       - "linux/tests/test_linux_shared_owner_forward_upgrade.py"
+      - "linux/tests/test_linux_migrated_owner_baseline.py"
       - "linux/src/serverfs_mcp/linux_shared_owner_operator.py"
       - "linux/agent_bridge/src/serverfs_agent_bridge/linux_managed_shared_update.py"
       - "linux/agent_bridge/src/serverfs_agent_bridge/linux_managed_owner_update.py"
