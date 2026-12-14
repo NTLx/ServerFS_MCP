@@ -598,6 +598,13 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     assert "upgrade_to=images[1]" in fixture
     native = (ROOT / "linux/tests/test_linux_fresh_owned_native.py").read_text(encoding="utf-8")
     assert "SAME_INSTANCE_MANAGED_{mode.upper()}_CORE_FORWARD_UPGRADE=PASS" in native
+    owner_fixture = (
+        ROOT / "linux/tests/test_linux_shared_owner_forward_upgrade.py"
+    ).read_text(encoding="utf-8")
+    assert "exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)" in fixture
+    assert "SAME_INSTANCE_MANAGED_SHARED_OWNER_AND_CORES_FORWARD_UPGRADE=PASS" in owner_fixture
+    assert 'baseline("owner", "restart", "--bridge-id", bridge_id)' in owner_fixture
+    assert 'LinuxSharedOwnerOperator(bridge_id).upgrade("candidate")' in owner_fixture
     assert 'assert read_record(owner / "bridge/state") == owner_gate' in native
     assert fixture.index("exercise_fresh_bridge_topology(") < fixture.index(
         "enumerate((0, 1, 1))"

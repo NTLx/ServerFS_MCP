@@ -14,12 +14,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from serverfs_mcp.agent_lifecycle import render_request_from_config
 from serverfs_mcp.instance_identity import InstanceIdentity
 from serverfs_mcp.instance_operator import LinuxOperator
 from serverfs_mcp.linux_managed_upgrade import upgrade_core
 from serverfs_mcp.linux_shared_owner_operator import LinuxSharedOwnerOperator
 from serverfs_mcp.managed_activation import read_record, read_shared_commit
+from serverfs_mcp.managed_operator import OperatorRefusal
 from serverfs_mcp.native_config import parse_managed_config
 from test_linux_v0250_http_e2e import _port, _tool
 
@@ -239,6 +241,16 @@ assert main() == 0 and root.is_dir()
         assert (state.stat().st_dev, state.stat().st_ino) == state_id
         assert (owner / "serverfs.toml").read_bytes() == owner_policy
         assert (owner / "attachments.json").read_bytes() == attachments
+        # Neither a same-version retry nor reverse release selection may
+        # disrupt the newly applied topology.
+        applied_gate = read_record(state)
+        committed = read_shared_commit(owner / "bridge/run")
+        for release in ("candidate", "baseline"):
+            with pytest.raises(OperatorRefusal):
+                LinuxSharedOwnerOperator(bridge_id).upgrade(release)
+            assert identity() == after
+            assert read_record(state) == applied_gate
+            assert read_shared_commit(owner / "bridge/run") == committed
         for i, op in ops.items():
             assert op.raw == selectors[i] and op.config_path().read_bytes() == private[i]
             assert op._container()["Id"] == containers[i]

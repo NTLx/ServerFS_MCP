@@ -942,19 +942,22 @@ def main() -> int:
             "previous_release",
             "release",
         }:
+            from .linux_managed_owner_process import capture_running_owner
+            from .linux_managed_owner_update import _service_action
             from .linux_v0250_install import prepare_forward_selection
 
-            prepare_forward_selection(
+            _, previous, _ = prepare_forward_selection(
                 args.bridge_id, payload["previous_release"], payload["release"]
             )
+            _service_action(args.bridge_id, None)
+            with capture_running_owner(args.bridge_id) as running:
+                if Path(f"/proc/{running.main_pid}/cwd").resolve(strict=True) != previous:
+                    raise ValueError("running Owner release differs")
             result = {"from_version": "0.28.0", "to_version": "0.29.0"}
-        elif (
-            args.action in {"apply", "apply-upgrade"}
-            and set(payload)
-            == request_fields
-            | {"expected", "transaction"}
-            | ({"previous_release", "release"} if args.action == "apply-upgrade" else set())
-        ):
+        elif args.action in {"apply", "apply-upgrade"} and set(payload) == request_fields | {
+            "expected",
+            "transaction",
+        } | ({"previous_release", "release"} if args.action == "apply-upgrade" else set()):
             apply_shared_request(args.bridge_id, **payload)
             result = {"state": "published"}
         elif args.action in {"start", "verify", "stop"} and set(payload) == {
