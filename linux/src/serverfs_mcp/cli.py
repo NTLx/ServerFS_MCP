@@ -370,6 +370,12 @@ def build_parser() -> argparse.ArgumentParser:
         if operation != "config-path":
             command.add_argument("--json", action="store_true", help="JSON result (default)")
 
+    upgrade = instance_sub.add_parser(
+        "upgrade", help="Upgrade an applied direct-HTTP File-only Core to the current release"
+    )
+    upgrade.add_argument("--instance", required=True)
+    upgrade.add_argument("--image-id", required=True)
+
     return parser
 
 
@@ -502,6 +508,19 @@ def cmd_owner(args: argparse.Namespace) -> int:
 
 
 def cmd_instance(args: argparse.Namespace) -> int:
+    if args.instance_command == "upgrade":
+        from .linux_managed_upgrade import upgrade_file_only
+        from .managed_operator import _error
+
+        try:
+            result = upgrade_file_only(args.instance, args.image_id)
+        except Exception as exc:  # noqa: BLE001 - redact native failure details
+            code, reason = _error(exc)
+            print(json.dumps({"outcome": "refused", "reason_code": reason}, sort_keys=True))
+            return code
+        print(json.dumps(result, sort_keys=True))
+        return 0
+
     from .instance_operator import main as instance_main
 
     return instance_main([args.instance_command, "--instance", args.instance, "--json"])

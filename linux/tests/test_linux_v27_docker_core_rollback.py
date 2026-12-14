@@ -166,10 +166,91 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             )
             images.append(image)
             print(f"DOCKER_UPGRADE_IMAGE {label} {image}", flush=True)
-        # Exercise the actual candidate image, not a source overlay or old
-        # published image. Keep this managed project independent of the historical image build.
+        # Upgrade a genuinely staged v0.28.0 managed instance in place, using
+        # the released host controller and both independently built images.
         from serverfs_mcp.instance_identity import InstanceIdentity
         from serverfs_mcp.instance_operator import LinuxOperator
+        from serverfs_mcp.linux_managed_upgrade import upgrade_file_only
+
+        upgrade_id = "v29upgrade-" + suffix
+        upgrade_project = InstanceIdentity(upgrade_id).linux_compose_project()
+        upgrade_label = f"label=com.docker.compose.project={upgrade_project}"
+        upgrade_root = tmp_path / "managed-upgrade"
+        upgrade_root.mkdir(mode=0o700)
+        upgrade_base = upgrade_root / "instances"
+        upgrade_base.mkdir(mode=0o700)
+        private = upgrade_root / "private"
+        private.mkdir(mode=0o700)
+        data = upgrade_root / "data"
+        data.mkdir(mode=0o700)
+        policy = private / "serverfs.toml"
+        policy.write_text(f"[[workdirs]]\\nalias='fixture'\\npath='{data}'\\nread_only=true\\n")
+        policy.chmod(0o600)
+        (data / "marker.txt").write_text("managed-upgrade-marker")
+        upgrade_port = _port()
+        command = LinuxOperator._docker
+        assert not command("ps", "-aq", "--filter", upgrade_label)
+        assert not command("network", "ls", "-q", "--filter", upgrade_label)
+        uv = shutil.which("uv")
+        assert uv
+        run([uv, "sync", "--frozen"], cwd=sources[0], timeout=300)
+        baseline_python = sources[0] / ".venv/bin/python"
+        try:
+            run(
+                [
+                    str(baseline_python), "-I", "-B", "-c",
+                    "import sys; from pathlib import Path; "
+                    "from serverfs_mcp.linux_managed_install import stage_file_only; "
+                    "from serverfs_mcp.instance_operator import LinuxOperator; "
+                    "i, c, image, p, b = sys.argv[1:]; "
+                    "stage_file_only(i, Path(c), image, int(p), base=Path(b)); "
+                    "LinuxOperator(i, base=Path(b)).restart()",
+                    upgrade_id, str(policy), images[0], str(upgrade_port), str(upgrade_base),
+                ],
+                timeout=120,
+            )
+            before = LinuxOperator(upgrade_id, base=upgrade_base)
+            before_id = before._container()["Id"]
+            before_policy = before.config_path().read_bytes()
+            before_projection = (before.derived / "core.json").read_bytes()
+            old_key = before.deployment["SERVERFS_HTTP_API_KEY"]
+            assert before.image == images[0]
+            assert before.status()["configuration_state"] == "applied"
+            outcome = upgrade_file_only(upgrade_id, images[1], base=upgrade_base)
+            assert outcome["configuration_state"] == "applied"
+            after = LinuxOperator(upgrade_id, base=upgrade_base)
+            assert after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}
+            assert after._container()["Id"] != before_id
+            assert after.config_path().read_bytes() == before_policy
+            assert (after.derived / "core.json").read_bytes() == before_projection
+            result = asyncio.run(
+                _tool(
+                    upgrade_port, old_key, "read_text_file",
+                    {"workdir": "fixture", "path": "marker.txt"},
+                )
+            )
+            assert not result.is_error and "managed-upgrade-marker" in str(result.content)
+            result = asyncio.run(
+                _tool(
+                    upgrade_port, old_key, "create_text_file",
+                    {"workdir": "fixture", "path": "denied.txt", "content": "denied"},
+                )
+            )
+            assert result.is_error and not (data / "denied.txt").exists()
+            after.restart()
+            assert after.status()["configuration_state"] == "applied"
+            assert after.image == images[1]
+            print("SAME_INSTANCE_MANAGED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
+        finally:
+            for container in command("ps", "-aq", "--filter", upgrade_label).splitlines():
+                command("rm", "-f", container)
+            for network_id in command("network", "ls", "-q", "--filter", upgrade_label).splitlines():
+                command("network", "rm", network_id)
+            assert not command("ps", "-aq", "--filter", upgrade_label)
+            assert not command("network", "ls", "-q", "--filter", upgrade_label)
+
+        # Exercise the actual candidate image, not a source overlay or old
+        # published image. Keep this managed project independent of the historical image build.
         from test_linux_legacy_migration import exercise_fresh_managed_file_only
 
         managed_id = "v28fresh-" + suffix

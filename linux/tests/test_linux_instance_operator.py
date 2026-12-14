@@ -705,3 +705,115 @@ def test_preview_does_not_contact_unverified_core(operator, monkeypatch):
         )
         is None
     )
+
+
+@pytest.mark.parametrize("scenario", ["success", "pending", "wrong-version", "failed-start"])
+def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
+    operator, monkeypatch, scenario
+):
+    from serverfs_mcp import linux_managed_upgrade as upgrade
+    from serverfs_mcp.instance_operator import _publish
+    from serverfs_mcp.managed_activation import (
+        ActivationFailed,
+        ActivationRecord,
+        hold_activation,
+        read_record,
+    )
+
+    target = "sha256:" + "d" * 64
+    initial = operator._capture()
+    plan = operator._plan_candidate(initial, (), None)
+    _publish(operator.derived, "core.json", plan.payload)
+    _publish(operator.root, "compose.json", IMAGE.encode())
+    with hold_activation(operator.derived) as write:
+        write(ActivationRecord("applied", plan.revision, "e" * 32))
+    record = {"Id": "old", "Image": IMAGE, "State": {"Running": True}}
+    calls = []
+
+    def inspect(op):
+        assert op.image == record["Image"]
+        return record.copy()
+
+    def docker(*args, **kwargs):
+        assert not kwargs
+        assert args == ("stop", "-t", "10", record["Id"])
+        assert read_record(operator.derived).phase in {"blocked", "failed"}
+        record["State"]["Running"] = False
+        calls.append("stop")
+
+    def compose(op, *args, document):
+        assert args == (
+            "up", "-d", "--no-deps", "--no-build", "--pull", "never",
+            "--force-recreate", "serverfs-mcp",
+        )
+        assert op.image == target and document == target
+        assert read_record(operator.derived).phase == "authorized"
+        assert record["State"]["Running"] is False
+        record.update(Id="new", Image=target, State={"Running": True})
+        calls.append("start")
+        if scenario == "failed-start":
+            raise OSError("injected failure")
+
+    def status(op, *, observation_only):
+        assert observation_only
+        return {
+            "configuration_state": "pending" if scenario == "pending" else "applied",
+            "component_state": "ready",
+            "effective_revision": plan.revision,
+        }
+
+    monkeypatch.setattr(LinuxOperator, "_image_check", lambda self: None)
+    monkeypatch.setattr(LinuxOperator, "_container", inspect)
+    monkeypatch.setattr(LinuxOperator, "_project_records", lambda self: {"serverfs-mcp": record})
+    monkeypatch.setattr(LinuxOperator, "_previous", lambda self, row: plan.bindings)
+    monkeypatch.setattr(LinuxOperator, "_validate_compose", lambda self, p: self.image)
+    monkeypatch.setattr(LinuxOperator, "status", status)
+    monkeypatch.setattr(LinuxOperator, "_docker", staticmethod(docker))
+    monkeypatch.setattr(LinuxOperator, "_compose", compose)
+    monkeypatch.setattr(LinuxOperator, "_anonymous_401", lambda self: True)
+    monkeypatch.setattr(LinuxOperator, "_receipt", lambda self, row: plan.revision)
+    monkeypatch.setattr(upgrade, "_network_identity", lambda op, cid: "network")
+    monkeypatch.setattr(upgrade, "verify_file_core", lambda *args: True)
+    monkeypatch.setattr(
+        upgrade,
+        "_image_version",
+        lambda op: (
+            "0.29.0" if op.image == target or scenario == "wrong-version" else "0.28.0"
+        ),
+    )
+
+    if scenario in {"pending", "wrong-version"}:
+        with pytest.raises(OperatorRefusal, match="NOT_VERIFIED"):
+            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+        assert calls == []
+        assert (operator.root / ".env").read_bytes() == operator.raw
+        assert read_record(operator.derived).phase == "applied"
+    elif scenario == "failed-start":
+        with pytest.raises(ActivationFailed):
+            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+        assert calls == ["stop", "start", "stop"]
+        assert not record["State"]["Running"]
+        assert read_record(operator.derived).phase == "failed"
+        assert LinuxOperator("fixture", base=operator.base).image == target
+    else:
+        result = upgrade.upgrade_file_only("fixture", target, base=operator.base)
+        assert result["configuration_state"] == "applied"
+        assert calls == ["stop", "start"]
+        assert read_record(operator.derived).phase == "applied"
+        new = LinuxOperator("fixture", base=operator.base)
+        assert new.deployment == {**operator.deployment, "SERVERFS_IMAGE_ID": target}
+        assert new._capture() == initial
+
+    assert (operator.derived / "core.json").read_bytes() == plan.payload
+    assert operator.config_path().read_bytes() == initial.snapshot.raw
+
+
+def test_explicit_upgrade_refuses_installed_bridge_before_native_mutation(operator, monkeypatch):
+    from serverfs_mcp import linux_managed_upgrade as upgrade
+
+    (operator.root / ".env").write_bytes(
+        operator.raw + b"SERVERFS_BRIDGE_ID=owner\nSERVERFS_BRIDGE_MODE=owned\n"
+    )
+    monkeypatch.setattr(upgrade, "_image_version", lambda op: pytest.fail("probed unsupported scope"))
+    with pytest.raises(OperatorRefusal, match="OWNER_AUTH_REQUIRED"):
+        upgrade.upgrade_file_only("fixture", "sha256:" + "d" * 64, base=operator.base)
