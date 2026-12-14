@@ -367,11 +367,19 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
                 and target._anonymous_401()
                 and target._receipt(record) == revision
             ):
+                if (
+                    not probe(target, initial, authorized=True)
+                    or capture() != initial
+                    or (old.ingress and target._ingress_identity() != ingress_ready)
+                ):
+                    return False
+                after = selected()
                 return (
-                    probe(target, initial, authorized=True)
-                    and capture() == initial
-                    and selected()["Id"] == record["Id"]
-                    and (not old.ingress or target._ingress_identity() == ingress_ready)
+                    after is not None
+                    and after["State"]["Running"] is True
+                    and (after["Id"], after["State"]["StartedAt"])
+                    == (record["Id"], record["State"]["StartedAt"])
+                    and target._receipt(after) == revision
                 )
             time.sleep(0.25)
         return False

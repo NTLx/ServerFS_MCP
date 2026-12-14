@@ -747,7 +747,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     _publish(operator.root, "compose.json", IMAGE.encode())
     with hold_activation(operator.derived) as write:
         write(ActivationRecord("applied", plan.revision, "e" * 32))
-    record = {"Id": "old", "Image": IMAGE, "State": {"Running": True}}
+    record = {"Id": "old", "Image": IMAGE, "State": {"Running": True, "StartedAt": "old"}}
     sidecar = {
         "Id": "old-ingress",
         "Image": IMAGE,
@@ -810,7 +810,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert args[-1] == "serverfs-mcp"
         if paired:
             assert sidecar["Image"] == target and sidecar["State"]["Running"]
-        record.update(Id="new", Image=target, State={"Running": True})
+        record.update(Id="new", Image=target, State={"Running": True, "StartedAt": "new"})
         calls.append("start")
         if scenario == "connector-drift":
             connector_receipt["cloudflared"] = (("connector", True, "changed"), (b"credential",))
@@ -892,9 +892,11 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
 def test_explicit_upgrade_refuses_unverified_bridge_before_native_mutation(operator, monkeypatch):
     from serverfs_mcp import linux_managed_upgrade as upgrade
 
-    (operator.root / ".env").write_bytes(
-        operator.raw + b"SERVERFS_BRIDGE_ID=owner\nSERVERFS_BRIDGE_MODE=owned\n"
-    )
+    home = operator.base.parent / "isolated-home"
+    home.mkdir(mode=0o700)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    selector = operator.raw + b"SERVERFS_BRIDGE_ID=owner\nSERVERFS_BRIDGE_MODE=owned\n"
+    (operator.root / ".env").write_bytes(selector)
     target = "sha256:" + "d" * 64
     monkeypatch.setattr(
         upgrade, "_image_version", lambda op: "0.29.0" if op.image == target else "0.28.0"
@@ -904,4 +906,6 @@ def test_explicit_upgrade_refuses_unverified_bridge_before_native_mutation(opera
     monkeypatch.setattr(LinuxOperator, "_project_records", lambda self: {})
     with pytest.raises((OSError, OperatorRefusal, upgrade.ActivationError)):
         upgrade.upgrade_core("fixture", target, base=operator.base)
-    assert (operator.root / ".env").read_bytes().startswith(operator.raw)
+    assert (operator.root / ".env").read_bytes() == selector
+    assert not (operator.derived / "activation.json").exists()
+    assert not list(home.iterdir())
