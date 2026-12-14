@@ -490,9 +490,11 @@ def test_container_gate_requires_live_managed_operability() -> None:
 
 def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     gate = text("integration-candidate.yml")
-    job = gate.split("  linux-systemd-rollback:\n", 1)[1].split(
-        "  linux-docker-rollback:", 1
-    )[0]
+    assert "uses: ./.github/workflows/linux-bridge-forward-upgrade.yml" in gate
+    workflow = text("linux-bridge-forward-upgrade.yml")
+    assert "workflow_call:" in workflow and "workflow_dispatch:" in workflow
+    assert "contents: read" in workflow and "packages: write" not in workflow
+    job = workflow.split("jobs:", 1)[1]
     assert "runs-on: ubuntu-latest" in job
     assert "fetch-depth: 0" in job and "persist-credentials: false" in job
     assert "systemctl --user list-unit-files --no-legend --no-pager" in job
@@ -500,6 +502,7 @@ def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     assert "awk '$1 ~ /^serverfs-agent-bridge/ {print $1}'" in job
     assert "systemctl --user list-unit-files 'serverfs-agent-bridge*'" not in job
     assert 'if [ -n "$conflicts" ]; then' in job
+    assert "check_linux_upgrade.py --online" in job
     assert "check_linux_upgrade.py --systemd --online" in job
     assert "check_linux_upgrade.py --persistent-systemd --online" in job
     assert "Canonical installed Bridge unit lifecycle and stop proof" in job
@@ -564,6 +567,12 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     assert 'inspect["Image"] == images[index]' in fixture
     assert "LINUX_HISTORICAL_DOCKER_CORE_UPGRADE_RESTART_PASS" in fixture
     assert "SAME_INSTANCE_MANAGED_FILE_ONLY_FORWARD_UPGRADE=PASS" in fixture
+    connector_fixture = (
+        ROOT / "linux/tests/test_linux_connector_forward_upgrade.py"
+    ).read_text(encoding="utf-8")
+    assert "SAME_INSTANCE_MANAGED_CONNECTORS_UNCHANGED_FORWARD_UPGRADE=PASS" in connector_fixture
+    assert "SAME_INSTANCE_MANAGED_CORE_INGRESS_PAIR_FORWARD_UPGRADE=PASS" in connector_fixture
+    assert "ingress=True" in fixture
     assert "stage_file_only(i, Path(c), image, int(p), base=Path(b))" in fixture
     assert "upgrade_file_only(upgrade_id, images[1], base=upgrade_base)" in fixture
     assert 'after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}' in fixture
@@ -685,6 +694,7 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
     for workflow in (
         "container.yml",
         "linux-forward-upgrade.yml",
+        "linux-bridge-forward-upgrade.yml",
         "windows-native.yml",
         "windows-agent.yml",
         "macos-native.yml",

@@ -1128,6 +1128,21 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
     )
     assert (baseline / installer._MARKER).is_file()
     assert (target / installer._MARKER).is_file()
+    if "SERVERFS_LINUX_BASELINE_BRIDGE_SOURCE" in os.environ:
+        for release, version in ((baseline, "0.28.0"), (target, "0.29.0")):
+            observed = subprocess.check_output(
+                [
+                    str(release / ".venv/bin/python"),
+                    "-I",
+                    "-B",
+                    "-c",
+                    "from importlib.metadata import version; "
+                    "print(version('serverfs-agent-bridge'))",
+                ],
+                text=True,
+                timeout=10,
+            ).strip()
+            assert observed == version
     current = target.parent.parent / "current"
     assert not current.exists()
     if "XDG_RUNTIME_DIR" not in os.environ:
@@ -1138,6 +1153,9 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
     # The real systemd lifecycle has a separate opt-in acceptance test.
     binding_path = root / "core-bindings/core-blue/core-bridge-binding.json"
     binding_bytes = binding_path.read_bytes()
+    grants_path = root / "bridge/state/core-grants.json"
+    grants_bytes = grants_path.read_bytes()
+    configuration = (root / "config.json").read_bytes()
     binding = json.loads(binding_bytes)
     socket_path = root / "bridge/run/bridge.sock"
     state_dir = root / "bridge/state"
@@ -1283,12 +1301,13 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
             socket_path.parent.stat().st_ino,
         ) == socket_identity
         assert binding_path.read_bytes() == binding_bytes
+        assert grants_path.read_bytes() == grants_bytes
+        assert (root / "config.json").read_bytes() == configuration
 
     run_selected("fixture-baseline", baseline, "baseline-result")
-    run_selected("fixture-candidate", target, "candidate-中文-" * 200)
-    # Seed one interrupted checkpoint through the actual installed candidate
-    # store, only while both isolated workers are stopped. This is a storage
-    # migration fixture, not a claim about live provider interruption.
+    # Seed an interrupted checkpoint and retry claim through the actual
+    # predecessor store before the upgrade, while both workers are stopped.
+    # This is a storage migration fixture, not proof of provider interruption.
     seed = """
 import json, sys
 from pathlib import Path
@@ -1338,7 +1357,7 @@ print(checkpoint.snapshot_id)
         "retry_key": retry_key,
     }
     seeded = subprocess.run(
-        [str(target / ".venv/bin/python"), "-I", "-B", "-c", seed],
+        [str(baseline / ".venv/bin/python"), "-I", "-B", "-c", seed],
         input=json.dumps(seed_payload),
         capture_output=True,
         text=True,
@@ -1349,6 +1368,7 @@ print(checkpoint.snapshot_id)
     assert seeded.returncode == 0, "installed checkpoint fixture failed"
     partial_snapshot = seeded.stdout.strip()
     assert partial_snapshot
+    run_selected("fixture-candidate", target, "candidate-中文-" * 200)
     run_selected("fixture-candidate", target, "restart-result")
     run_selected("fixture-candidate", target, None)
     assert len(retained) == len(snapshots) == 3
