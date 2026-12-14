@@ -72,6 +72,10 @@ The command semantics are common; the implementation remains platform-native.
 - **macOS:** Uses the existing signed application and SMAppService/launchd registration. Ordinary configuration changes do not re-sign or re-register the application. Only affected Core/Bridge components are coordinated.
 - **Windows:** Uses the existing Task Scheduler, Job Objects, Named Pipe identity and private DACLs. Ordinary configuration changes do not recreate the Python environment or re-register stable scheduled tasks. No WSL dependency is introduced.
 
+### Narrow Linux upgrade recovery
+
+The ordinary restart command does not choose a different image. The verified Linux recovery cases are narrowly limited to the [runbook's completed legacy File-only migrations and narrow recovery section](../linux/deployment/linux/README.md#completed-legacy-file-only-migrations-and-narrow-recovery): controller interruption after authenticated candidate readiness but before final commit, and missing Core alone after a completed schema-1/2 independent File-only migration and forward upgrade. Both require the current topology and policy to be independently verified. Do not generalize these cases to missing networks, pending policy, attached Owners, Connector/File Ingress loss or partial selector publication. Preserve the private evidence and refuse ambiguous recovery.
+
 ## Security and operational boundaries
 
 - Treat the administrator configuration as a control-plane resource. Keep its file and parent directory private and writable only by the trusted local administrator.
