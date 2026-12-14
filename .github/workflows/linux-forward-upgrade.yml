@@ -15,6 +15,7 @@ on:
       - "linux/src/serverfs_mcp/linux_managed_install.py"
       - "linux/src/serverfs_mcp/managed_activation.py"
       - "linux/tests/test_linux_v27_docker_core_rollback.py"
+      - "linux/tests/test_linux_connector_forward_upgrade.py"
       - "linux/tests/test_linux_fresh_owned_native.py"
       - "linux/Dockerfile"
       - "linux/uv.lock"

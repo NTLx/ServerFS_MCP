@@ -89,6 +89,7 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
         raise OperatorRefusal("NOT_VERIFIED")
     return tuple(sorted(rows.items()))
 
+
 def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
     """Switch one applied File-only Core, retaining independent Connectors.
 

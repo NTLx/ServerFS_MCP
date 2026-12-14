@@ -9,7 +9,6 @@ import secrets
 from serverfs_mcp.instance_identity import InstanceIdentity
 from serverfs_mcp.instance_operator import LinuxOperator
 from serverfs_mcp.linux_managed_upgrade import upgrade_file_only
-
 from test_linux_v0250_http_e2e import _port, _tool
 
 
@@ -29,7 +28,7 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         script.write_text("#!/app/.venv/bin/python\nimport time\nwhile True: time.sleep(1)\n")
         script.chmod(0o755)
     (context / "Dockerfile").write_text(
-        f"FROM {images[0]}\n"
+        f"FROM {tags[0]}\n"
         "COPY cloudflared /usr/local/bin/cloudflared\n"
         "COPY tunnel-client /usr/bin/tunnel-client\n"
     )
@@ -37,7 +36,25 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
     tag = "serverfs-upgrade-test:" + suffix + "-connector"
     assert not docker("image", "ls", "-q", tag)
     tags.append(tag)
-    docker("build", "--pull=false", "--network=none", "-t", tag, str(context), timeout=120)
+    # The isolated fixture must use the local engine's exact test-owned
+    # image, not a registry lookup for a bare sha256 FROM reference.
+    assert docker("image", "inspect", "--format", "{{.Id}}", tags[0]) == images[0]
+    run(
+        [
+            "docker",
+            "--host",
+            "unix:///var/run/docker.sock",
+            "build",
+            "--pull=false",
+            "--network=none",
+            "-t",
+            tag,
+            str(context),
+        ],
+        extra={"DOCKER_BUILDKIT": "0"},
+        timeout=120,
+    )
+    assert docker("image", "inspect", "--format", "{{.Id}}", tags[0]) == images[0]
     provider = json.loads(docker("image", "inspect", tag))[0]["Id"]
     instance = "v29connect-" + suffix
     project = InstanceIdentity(instance).linux_compose_project()
@@ -122,9 +139,7 @@ def exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, t
         assert after._connector_identity() == receipt
         assert (after.derived / "core.json").read_bytes() == projection
         assert all(
-            (installed / name).read_text() == value
-            for name, value in inputs.items()
-            if name != ".env"
+            (installed / name).read_text() == value for name, value in inputs.items() if name != ".env"
         )
         route()
         result = asyncio.run(
