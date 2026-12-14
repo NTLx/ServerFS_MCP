@@ -371,7 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--json", action="store_true", help="JSON result (default)")
 
     upgrade = instance_sub.add_parser(
-        "upgrade", help="Upgrade an applied direct-HTTP File-only Core to the current release"
+        "upgrade", help="Upgrade an applied File-only Core to the current release"
     )
     upgrade.add_argument("--instance", required=True)
     upgrade.add_argument("--image-id", required=True)

@@ -51,28 +51,49 @@ def _image_version(operator: LinuxOperator) -> str:
     )
 
 
-def _network_identity(operator: LinuxOperator, container_id: str) -> str:
+def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
+    """Pin project network identities and all non-Core endpoint memberships."""
     operator._network_check()
+    expected = {"default": False}
+    for connector in operator.connectors.values():
+        expected.update({connector.origin: True, connector.egress: False})
+    records = operator._project_records()
+    core = records.get(_SERVICE)
+    if core is None or core["Id"] != container_id:
+        raise OperatorRefusal("NOT_VERIFIED")
     ids = operator._docker(
         "network", "ls", "-q", "--filter", f"label={_PROJECT}={operator.project}"
     ).splitlines()
-    if len(ids) != 1:
-        raise OperatorRefusal("OWNER_AUTH_REQUIRED")
-    network = operator._one("network", "inspect", ids[0])
-    if (
-        network.get("Driver") != "bridge"
-        or network.get("Internal") is not False
-        or set(network.get("Containers") or {}) - {container_id}
-    ):
-        raise OperatorRefusal("OWNER_AUTH_REQUIRED")
-    return network["Id"]
-
+    rows = {}
+    for network_id in ids:
+        network = operator._one("network", "inspect", network_id)
+        name = network.get("Labels", {}).get("com.docker.compose.network")
+        members = set(network.get("Containers") or {})
+        peers = {
+            records[service]["Id"]
+            for service, connector in operator.connectors.items()
+            if service in records and name in {connector.origin, connector.egress}
+        }
+        if (
+            name not in expected
+            or name in rows
+            or network.get("Driver") != "bridge"
+            or network.get("Internal") is not expected[name]
+            or network.get("Name") != f"{operator.project}_{name}"
+            or (container_id in members and name not in operator._core_networks())
+            or members - {container_id} - peers
+        ):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        rows[name] = (network["Id"], tuple(sorted(members - {container_id})))
+    if not operator._core_networks() <= rows.keys():
+        raise OperatorRefusal("NOT_VERIFIED")
+    return tuple(sorted(rows.items()))
 
 def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
-    """Switch one applied direct-HTTP Core from the verified previous release.
+    """Switch one applied File-only Core, retaining independent Connectors.
 
-    Bridge, Connector, sidecar and legacy-migrated installations are explicitly
-    outside this initial path. There is no automatic reverse selection on failure.
+    Bridge, sidecar and legacy-migrated installations remain outside this path.
+    There is no automatic reverse selection on failure.
     """
     if (
         SERVER_VERSION != _TARGET
@@ -84,7 +105,6 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     if (
         old.bridge_id is not None
         or old.ingress
-        or old.connectors
         or os.path.lexists(old.root / "legacy-v0270.json")
         or old.image == image_id
     ):
@@ -105,6 +125,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
 
     initial = plan = previous = old_id = network = None
     old_document = new_document = None
+    connector_identity = None
     published = False
     starting = False
 
@@ -129,6 +150,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
 
     def capture():
         nonlocal initial, plan, previous, old_id, network, old_document, new_document
+        nonlocal connector_identity
         old._image_check()
         target._image_check()
         operator = target if published else old
@@ -137,6 +159,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
         if record is None:
             raise OperatorRefusal("NOT_VERIFIED")
         current_network = _network_identity(operator, record["Id"])
+        current_connectors = operator._connector_identity()
         if initial is None:
             previous = old._previous(record)
             plan = old._plan_candidate(candidate, previous, None)
@@ -164,9 +187,11 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             ):
                 raise OperatorRefusal("NOT_VERIFIED")
             old_id, network, initial = record["Id"], current_network, candidate
+            connector_identity = current_connectors
         if (
             candidate != initial
             or current_network != network
+            or current_connectors != connector_identity
             or _private_bytes(old.derived, "core.json") != plan.payload
             or _private_bytes(old.root, "compose.json")
             != (new_document if published else old_document)

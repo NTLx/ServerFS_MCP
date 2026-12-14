@@ -707,7 +707,9 @@ def test_preview_does_not_contact_unverified_core(operator, monkeypatch):
     )
 
 
-@pytest.mark.parametrize("scenario", ["success", "pending", "wrong-version", "failed-start"])
+@pytest.mark.parametrize(
+    "scenario", ["success", "pending", "wrong-version", "failed-start", "connector-drift"]
+)
 def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     operator, monkeypatch, scenario
 ):
@@ -729,6 +731,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         write(ActivationRecord("applied", plan.revision, "e" * 32))
     record = {"Id": "old", "Image": IMAGE, "State": {"Running": True}}
     calls = []
+    connector_receipt = {"cloudflared": (("connector", True, "started"), (b"credential",))}
 
     def inspect(op):
         assert op.image == record["Image"]
@@ -757,6 +760,8 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert record["State"]["Running"] is False
         record.update(Id="new", Image=target, State={"Running": True})
         calls.append("start")
+        if scenario == "connector-drift":
+            connector_receipt["cloudflared"] = (("connector", True, "changed"), (b"credential",))
         if scenario == "failed-start":
             raise OSError("injected failure")
 
@@ -779,6 +784,9 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     monkeypatch.setattr(LinuxOperator, "_anonymous_401", lambda self: True)
     monkeypatch.setattr(LinuxOperator, "_receipt", lambda self, row: plan.revision)
     monkeypatch.setattr(upgrade, "_network_identity", lambda op, cid: "network")
+    monkeypatch.setattr(
+        LinuxOperator, "_connector_identity", lambda self, *args: connector_receipt.copy()
+    )
     monkeypatch.setattr(upgrade, "verify_file_core", lambda *args: True)
     monkeypatch.setattr(
         upgrade,
@@ -792,7 +800,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert calls == []
         assert (operator.root / ".env").read_bytes() == operator.raw
         assert read_record(operator.derived).phase == "applied"
-    elif scenario == "failed-start":
+    elif scenario in {"failed-start", "connector-drift"}:
         with pytest.raises(ActivationFailed):
             upgrade.upgrade_file_only("fixture", target, base=operator.base)
         assert calls == ["stop", "start", "stop"]
