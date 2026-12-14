@@ -177,7 +177,8 @@ def test_release_bundle_gate_is_shared_by_integration_and_stable() -> None:
     release_assets = candidate.split("  release-assets:", 1)[1]
     assert (
         "if: github.ref_name == 'integration/v0.27.0' || "
-        "github.ref_name == 'integration/v0.28.0'"
+        "github.ref_name == 'integration/v0.28.0' || "
+        "github.ref_name == 'integration/v0.29.0'"
     ) in release_assets
     for gate in (
         "linux-gate",
@@ -191,7 +192,8 @@ def test_release_bundle_gate_is_shared_by_integration_and_stable() -> None:
     ):
         assert f"      - {gate}" in release_assets
     assert (
-        "release_tag: ${{ github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}"
+        "release_tag: ${{ github.ref_name == 'integration/v0.29.0' && 'v0.29.0' || "
+        "github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}"
         in release_assets
     )
 

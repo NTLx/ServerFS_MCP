@@ -1,6 +1,6 @@
 ---
 name: serverfs-upgrade
-description: Upgrade an existing v0.27.0 component to v0.28.0 through a supported forward migration; preserve identity, private state and fail-closed recovery.
+description: Upgrade an existing v0.28.0 component to v0.29.0 through a supported forward migration; preserve identity, private state and fail-closed recovery.
 ---
 
 # Upgrade ServerFS
@@ -15,7 +15,7 @@ Ordinary managed policy edits/restart, unclear owner, automatic migration of leg
 
 ## Preflight
 
-Record exact platform, IDs, current/target versions, installed artifact identities, active policy, grants, dependent components, tasks/leases and state schema. Verify trusted version-matched artifacts and whether the target is published. Identify the documented forward migration for that exact topology and a verified same-version recovery boundary before stopping anything. Fresh v0.28.0 installation and upgrade from v0.27.0 are supported; other version paths and cross-version downgrade are out of scope.
+Record exact platform, IDs, current/target versions, installed artifact identities, active policy, grants, dependent components, tasks/leases and state schema. Verify trusted version-matched artifacts and whether the target is published. Identify the documented forward migration for that exact topology and a verified same-version recovery boundary before stopping anything. Fresh v0.29.0 installation and forward upgrade from v0.28.0 are the target scope; execute only a documented and verified path for the exact topology. Other version paths and cross-version downgrade are out of scope.
 
 ## Platform branches
 
@@ -23,9 +23,9 @@ Read only the matching packaged reference: [Linux](references/linux.md), [macOS]
 
 ## Authoritative sources
 
-Use the [v0.28.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.28.0) and verified matching artifacts, not the evolving default branch. This Skill targets v0.28.0. If the installed version is v0.27.0, follow the documented forward migration. Stop on other versions or an unsupported topology; do not apply v0.28.0 commands to an older instance unless the migration procedure explicitly requires it. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
+Use the [v0.29.0 tagged source](https://github.com/NTLx/ServerFS_MCP/tree/v0.29.0) and verified matching artifacts, not the evolving default branch. If the target release/tag or verified artifacts are absent, do not treat the candidate as stable or mutate an installed instance. This Skill targets v0.29.0. If the installed version is v0.28.0, follow only a documented and verified forward migration for the exact topology. The historical v0.27.0-to-v0.28.0 migration is not evidence for this upgrade. Stop on other versions or an unsupported topology; do not apply v0.29.0 commands to an older instance unless the migration procedure explicitly requires it. Select `linux/`, `macos/` or `windows/` as the platform root. Paths to platform runbooks, examples and `agent_bridge/` below are relative to that platform root; common `docs/` and `site/` paths are repository-relative. Execute platform commands from the selected platform root.
 
-Resolve source paths using the platform-root convention above; packaged reference links are relative to this Skill. Use v0.28.0 release metadata, the selected platform runbook and installed CLI help. Treat the immediate predecessor as migration input, not as current operating instructions. Stop at a migration plan if compatibility, ownership or supported lifecycle is not established.
+Resolve source paths using the platform-root convention above; packaged reference links are relative to this Skill. Use v0.29.0 release metadata, the selected platform runbook and installed CLI help. Treat the immediate predecessor as migration input, not as current operating instructions. Stop at a migration plan if compatibility, ownership or supported lifecycle is not established.
 
 ## Procedure
 
@@ -33,7 +33,7 @@ Resolve source paths using the platform-root convention above; packaged referenc
 2. Stage and verify target artifacts without replacing current releases. Determine documented compatibility; mixed Core/Bridge versions are not assumed.
 3. If a supported scoped version switch exists, quiesce dependent operations, honor stop guards, and switch only the requested component. Otherwise use an explicitly documented, authorized migration with verified cutover and preserved supported identity, credentials, policy and durable state; do not force create-only helpers. If the topology has no proven migration path, stop at a plan rather than inventing an in-place update.
 4. Establish fresh authenticated MCP and signed IPC/provider readiness as applicable. Verify denied cases and unaffected component identity/state.
-5. If activation fails, keep the affected boundary fail-closed, preserve state and evidence, and use only a documented, verified same-version recovery path. Never select an older executable against state already written by v0.28.0.
+5. If activation fails, keep the affected boundary fail-closed, preserve state and evidence, and use only a documented, verified same-version recovery path. Never select an older executable against state already written by v0.29.0.
 
 ## Safety / stop conditions
 

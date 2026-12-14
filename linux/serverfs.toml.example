@@ -1,4 +1,4 @@
-# ServerFS — Linux managed named Core policy (v0.28.0)
+# ServerFS — Linux managed named Core policy (v0.29.0)
 # Reference only. Replace active paths with existing absolute Linux host roots.
 # Follow deployment/linux/README.md and docs/managed-instance-operations.md.
 # Keep the policy directory mode 0700 and serverfs.toml mode 0600, owned by

@@ -1,4 +1,4 @@
-# ServerFS MCP v0.28.0 — native Windows policy
+# ServerFS MCP v0.29.0 — native Windows policy
 # Copy to a private TOML; replace ALL active example paths before use.
 # Local stdio: serverfs serve --config /absolute/path/serverfs.toml
 # Read-only diagnosis: serverfs doctor --config /absolute/path/serverfs.toml
