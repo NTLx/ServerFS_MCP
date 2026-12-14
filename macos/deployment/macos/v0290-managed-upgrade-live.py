@@ -23,8 +23,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from serverfs_mcp import SERVER_VERSION, darwin_service
 from serverfs_mcp import darwin_instance_runtime as runtime
-from serverfs_mcp import darwin_service
+from serverfs_mcp import darwin_managed_readiness as readiness
 from serverfs_mcp.darwin_instances import APP_NAME, instance_service_home
 from serverfs_mcp.darwin_managed_lifecycle import stop_managed_core
 from serverfs_mcp.instance_identity import InstanceIdentity
@@ -180,6 +181,7 @@ def main():
     parser.add_argument("--candidate-sha", required=True)
     args = parser.parse_args()
     assert sys.platform == "darwin" and platform.machine() == "arm64" and os.getuid() != 0
+    assert SERVER_VERSION == "0.29.0"
     assert run("git", "rev-parse", "HEAD", cwd=REPO) == args.candidate_sha
     assert not run("git", "status", "--porcelain", "--untracked-files=no", cwd=REPO)
     old = args.released_wheel.resolve(strict=True)
@@ -198,22 +200,26 @@ def main():
     staged = passed = False
     manifest = None
     try:
-        baseline = temporary / "baseline"
-        baseline.mkdir()
-        archive = temporary / "baseline.tar"
-        run("git", "archive", "--output", archive, BASELINE + ":macos", cwd=REPO)
-        with tarfile.open(archive) as bundle:
-            assert all(m.isfile() or m.isdir() for m in bundle.getmembers())
-            bundle.extractall(baseline, filter="data")
-        run(uv, "build", "--offline", "--wheel", "--out-dir", temporary / "candidate")
-        wheels = list((temporary / "candidate").glob("serverfs_mcp-0.29.0-*.whl"))
+        sources = {}
+        for name, sha in (("baseline", BASELINE), ("candidate", args.candidate_sha)):
+            source = temporary / name
+            source.mkdir()
+            archive = temporary / f"{name}.tar"
+            run("git", "archive", "--output", archive, sha + ":macos", cwd=REPO)
+            with tarfile.open(archive) as bundle:
+                assert all(m.isfile() or m.isdir() for m in bundle.getmembers())
+                bundle.extractall(source, filter="data")
+            sources[name] = source
+        output = temporary / "candidate-wheels"
+        run(uv, "build", "--offline", "--wheel", "--out-dir", output, cwd=sources["candidate"])
+        wheels = list(output.glob("serverfs_mcp-0.29.0-*.whl"))
         assert len(wheels) == 1
         candidate = wheels[0]
         print("CANDIDATE_WHEEL_SHA256=" + hashlib.sha256(candidate.read_bytes()).hexdigest())
         venv = temporary / "venv"
         run(uv, "venv", "--offline", "--python", sys.executable, venv)
         python = venv / "bin/python"
-        site = install(uv, python, baseline, old, "0.28.0", temporary)
+        site = install(uv, python, sources["baseline"], old, "0.28.0", temporary)
         build = temporary / "signed-app"
         run("bash", site / "serverfs_mcp/_darwin_service_manager/build.sh", build)
         data = temporary / "data"
@@ -274,6 +280,7 @@ def main():
         before = tuple(p.read_bytes() for p in protected)
         signature = app_identity(root / APP_NAME)
         revision = None
+        generations = set()
         for index, wheel in enumerate((old, candidate, candidate)):
             assert peers(label) == baseline_peers
             assert not darwin_service._launchd_job_present(label)
@@ -282,12 +289,19 @@ def main():
                     "not-registered",
                     "not-found",
                 }
-                install(uv, python, ROOT, wheel, "0.29.0", temporary)
+                install(uv, python, sources["candidate"], wheel, "0.29.0", temporary)
                 assert tuple(p.read_bytes() for p in protected) == before
                 assert app_identity(root / APP_NAME) == signature
             native("start", "--component", "core")
             status = runtime.instance_status(identity)
             assert status["configuration_state"] == "applied"
+            pid = darwin_service._launchd_job_pid(label)
+            assert pid is not None
+            birth = readiness.process_birth(pid)
+            assert birth is not None
+            generation = (pid, birth)
+            assert generation not in generations
+            generations.add(generation)
             gate = read_record(root)
             assert gate.phase == "applied" and status["effective_revision"] == gate.revision
             if revision is None:
@@ -302,6 +316,7 @@ def main():
             assert app_identity(root / APP_NAME) == signature
             assert read_record(root).revision == revision
             assert peers(label) == baseline_peers
+        assert len(generations) == 3
         passed = True
     finally:
         if staged:

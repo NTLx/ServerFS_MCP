@@ -125,6 +125,8 @@ def _install(
     release: tuple[Path, Path, Path], python: Path, sid: str, uv: str, env: dict[str, str]
 ) -> None:
     product, kernel, req = release
+    version = product.name.split("-")[1]
+    assert kernel.name.split("-")[1] == version and version in {"0.28.0", "0.29.0"}
     _run(uv, "pip", "sync", "--python", str(python), str(req), cwd=ROOT, env=env)
     _run(
         uv,
@@ -161,9 +163,12 @@ def _install(
         "-B",
         "-c",
         "import pathlib,sys,serverfs_mcp,serverfs_windows_native;"
+        "from importlib.metadata import version;"
+        "assert version('serverfs-mcp') == version('serverfs-windows-native') == sys.argv[1];"
         "assert all(pathlib.Path(m.__file__).resolve().is_relative_to("
         "pathlib.Path(sys.prefix).resolve()) "
         "for m in (serverfs_mcp,serverfs_windows_native))",
+        version,
         cwd=venv,
         env=env,
     )
@@ -176,7 +181,7 @@ def _private_file(path: Path, content: str, sid: str) -> None:
     storage.check_private(path, directory=False, sid=sid)
 
 
-async def _mcp_read(port: int, token: str) -> None:
+async def _mcp_read(port: int, token: str, *, candidate: bool) -> None:
     async with httpx2.AsyncClient(
         headers={"Authorization": f"Bearer {token}"}, timeout=10, trust_env=False
     ) as http:
@@ -196,6 +201,11 @@ async def _mcp_read(port: int, token: str) -> None:
                 {"workdir": "Fixture", "path": "denied.txt", "content": "denied"},
             )
             assert denied.is_error
+            if candidate:
+                resource = await client.read_resource("serverfs://capabilities")
+                document = json.loads(resource.contents[0].text)
+                assert document["server"]["version"] == "0.29.0"
+                assert document["workdirs"][0]["access"] == "read-only"
 
 
 def _protected_tasks(excluded: str = "") -> dict[str, tuple[str, str, tuple]]:
@@ -477,7 +487,7 @@ def _exercise_file_only_upgrade(
             generation = (identity.pid, identity.creation_time)
             assert generation not in generations
             generations.add(generation)
-            asyncio.run(_mcp_read(port, token))
+            asyncio.run(_mcp_read(port, token, candidate=index > 0))
             assert not (workspace / "denied.txt").exists()
             stopped = native("stop")
             assert stopped["enabled"] is False and stopped["running"] is False
