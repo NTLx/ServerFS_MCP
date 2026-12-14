@@ -33,7 +33,13 @@ def exercise_migrated_core_upgrade(
     assert not providers or published
     cf = "cloudflared" in providers
     oa = "openai-tunnel" in providers
-    mode = "dual" if cf and oa else "cf" if cf else "oa" if oa else "http" if published else "direct"
+    mode = "http" if published else "direct"
+    if cf and oa:
+        mode = "dual"
+    elif cf:
+        mode = "cf"
+    elif oa:
+        mode = "oa"
     root = tmp_path / ("migrated-" + mode)
     root.mkdir(mode=0o700)
     base = root / "instances"
@@ -157,8 +163,13 @@ def exercise_migrated_core_upgrade(
         docker(*compose, "up", "-d", "--no-build", "--pull", "never", *services)
         docker(*compose, "stop", *services)
         old_id = docker(
-            "ps", "-aq", "--no-trunc", "--filter", label,
-            "--filter", "label=com.docker.compose.service=serverfs-mcp",
+            "ps",
+            "-aq",
+            "--no-trunc",
+            "--filter",
+            label,
+            "--filter",
+            "label=com.docker.compose.service=serverfs-mcp",
         )
         assert len(old_id) == 64
         run(
@@ -209,7 +220,7 @@ def exercise_migrated_core_upgrade(
         assert set(before.connectors) == set(providers)
         for service in providers:
             before._compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", service)
-        if oa:
+        if cf and oa:
             docker("stop", "-t", "2", before._connector_identity()["openai-tunnel"][0][0])
         connector_receipt = before._connector_identity()
         private_credentials = {
@@ -218,32 +229,51 @@ def exercise_migrated_core_upgrade(
             for name, _ in connector.mounts
         }
 
+        for service, (identity, _) in connector_receipt.items():
+            assert identity[1] is (not (cf and oa and service == "openai-tunnel"))
+        for name, raw in private_credentials.items():
+            assert raw == (root / name).read_bytes()
+
         def route():
-            if cf:
-                assert docker(
-                    "exec",
-                    connector_receipt["cloudflared"][0][0],
-                    "python",
-                    "-c",
-                    "import urllib.request, urllib.error; "
-                    "r=urllib.request.Request('http://serverfs-mcp:8000/mcp', "
-                    "headers={'Host':'fixture.invalid'}); "
-                    "exec('try:\\n urllib.request.urlopen(r, timeout=3)\\n"
-                    "except urllib.error.HTTPError as exc:\\n print(exc.code)')",
-                ) == "401"
+            for service, (identity, _) in connector_receipt.items():
+                if not identity[1]:
+                    continue
+                host = "fixture.invalid" if service == "cloudflared" else "serverfs-mcp:8000"
+                assert (
+                    docker(
+                        "exec",
+                        identity[0],
+                        "python",
+                        "-c",
+                        "import urllib.request, urllib.error, sys; "
+                        "r=urllib.request.Request('http://serverfs-mcp:8000/mcp', "
+                        "headers={'Host':sys.argv[1]}); "
+                        "exec('try:\\n urllib.request.urlopen(r, timeout=3)\\n"
+                        "except urllib.error.HTTPError as exc:\\n print(exc.code)')",
+                        host,
+                    )
+                    == "401"
+                )
 
         route()
         gate = read_record(before.derived)
         policy = before.config_path().read_bytes()
         projection = (before.derived / "core.json").read_bytes()
         # A malformed or unsupported historical receipt refuses without fencing.
-        for raw in (b"{}", json.dumps({**json.loads(historical), "schema": 99}).encode()):
+        invalid = [b"{}", json.dumps({**json.loads(historical), "schema": 99}).encode()]
+        if providers:
+            mutated = json.loads(historical)
+            peers = [mutated["connector"]] if schema == 3 else list(mutated["connectors"].values())
+            peers[0]["State"]["Running"] = True
+            invalid.append(json.dumps(mutated).encode())
+        for raw in invalid:
             receipt.write_bytes(raw)
             try:
                 with pytest.raises(OperatorRefusal):
                     upgrade_core(instance, images[1], base=base)
                 assert read_record(before.derived) == gate
                 assert before._container()["Id"] == record["Id"]
+                assert before._connector_identity() == connector_receipt
                 assert (installed / ".env").read_bytes() == before.raw
             finally:
                 receipt.write_bytes(historical)
@@ -287,7 +317,10 @@ def exercise_migrated_core_upgrade(
         assert after._connector_identity() == connector_receipt
         route()
         if providers:
-            print(f"SAME_INSTANCE_MIGRATED_CONNECTOR_{mode.upper()}_FORWARD_UPGRADE=PASS", flush=True)
+            print(
+                f"SAME_INSTANCE_MIGRATED_CONNECTOR_{mode.upper()}_FORWARD_UPGRADE=PASS",
+                flush=True,
+            )
         elif published:
             print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)
         else:

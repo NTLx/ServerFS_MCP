@@ -330,8 +330,12 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
             run(
                 [
                     *daemon,
-                    "build", "--pull=false", "--network=none",
-                    "-t", provider_tag, str(provider_context),
+                    "build",
+                    "--pull=false",
+                    "--network=none",
+                    "-t",
+                    provider_tag,
+                    str(provider_context),
                 ],
                 extra={"DOCKER_BUILDKIT": "0"},
                 timeout=120,
