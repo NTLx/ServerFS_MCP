@@ -477,6 +477,14 @@ def test_v029_forward_upgrade_uses_released_v028_baseline() -> None:
         assert f'BASELINE = "{baseline}:{subtree}"' in source
 
 
+def test_container_gate_requires_live_managed_operability() -> None:
+    gate = text("container.yml").split("  container-check:", 1)[1].split("  publish:", 1)[0]
+    assert "tests/test_linux_legacy_migration.py::test_managed_file_only_operability_on_installed_image" in gate
+    assert '"test_managed_file_only_operability_on_installed_image"' in gate
+    assert 'case.find(outcome) is None' in gate
+    assert '("failure", "error", "skipped")' in gate
+
+
 def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  linux-systemd-rollback:\n", 1)[1].split(

@@ -437,6 +437,7 @@ jobs:
             tests/test_linux_v0250_file_only_docker.py \
             tests/test_linux_v0250_docker_e2e.py \
             tests/test_linux_v0250_dual_connector_lifecycle.py \
+            tests/test_linux_legacy_migration.py::test_managed_file_only_operability_on_installed_image \
             --junitxml="$RUNNER_TEMP/linux-docker-topologies.xml"
           # Require each live topology, including the new Repo-only scenario.
           # A skipped opt-in test must never satisfy the publication gate.
@@ -451,6 +452,7 @@ jobs:
               "test_docker_core_with_host_v2_bridge[shared-multi-workdir]",
               "test_docker_core_with_host_v2_bridge[repo-only-four-tools]",
               "test_two_offline_connectors_are_lifecycle_independent",
+              "test_managed_file_only_operability_on_installed_image",
           }
           observed_cases = {case.attrib["name"] for case in cases}
           assert len(cases) == len(expected_cases) and observed_cases == expected_cases, (

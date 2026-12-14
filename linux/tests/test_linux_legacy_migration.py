@@ -4,6 +4,7 @@ import asyncio
 import base64
 import copy
 import hashlib
+import io
 import json
 import os
 import secrets
@@ -12,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import pytest
@@ -228,6 +230,7 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
 
     docker = LinuxOperator._docker
     from serverfs_mcp.linux_managed_install import stage_file_only
+    from serverfs_mcp.managed_operator import run_operator
 
     source = tmp_path / "new-private"
     source.mkdir(mode=0o700)
@@ -249,6 +252,74 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
     assert not docker("network", "ls", "-q", "--filter", label)
     op = LinuxOperator(instance, base=base)
     bearer = op.deployment["SERVERFS_HTTP_API_KEY"]
+    contracts = Path(__file__).resolve().parents[2] / "contracts/v0.29.0"
+
+    def validate_contract(name, document):
+        from jsonschema import Draft202012Validator
+
+        schema = json.loads((contracts / name).read_text(encoding="utf-8"))
+        Draft202012Validator(schema).validate(document)
+
+    def snapshot():
+        record = op._container()
+        return (
+            record["Id"],
+            record["State"]["StartedAt"],
+            op.config_path().read_bytes(),
+            (op.root / ".env").read_bytes(),
+            (op.derived / "activation.json").read_bytes(),
+            (op.derived / "core.json").read_bytes(),
+            tuple(sorted(p.name for p in data.iterdir())),
+        )
+
+    def observe(operation, *, success=True):
+        before = snapshot()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = run_operator(
+                lambda target: LinuxOperator(target, base=base),
+                [operation, "--instance", instance],
+            )
+        assert (code == 0) == success
+        raw = output.getvalue()
+        assert bearer not in raw and str(data) not in raw and str(op.root) not in raw
+        document = json.loads(raw)
+        schema = (
+            "configuration-preview.schema.json"
+            if operation == "preview"
+            else "support-bundle.schema.json"
+        )
+        validate_contract(schema, document)
+        assert snapshot() == before, "diagnostic operation changed installed state"
+        return document
+
+    def preview(action, *, before_access=None, after_access=None):
+        result = observe("preview")
+        assert result["outcome"] == "ok"
+        assert result["container_action"] == action
+        assert result["restart_required"] == (action != "none")
+        assert result["container_recreation_required"] == (action == "recreate")
+        diff = result["before_after_capability_diff"]
+        assert diff["status"] == "available"
+        assert diff["source"] == "authenticated_local_mcp_resource"
+        if before_access is None:
+            assert diff["change_count"] == 0
+        else:
+            assert diff["change_count"] == 2
+            assert {
+                "scope": "workdir",
+                "alias": "alpha",
+                "field": "access",
+                "before": before_access,
+                "after": after_access,
+            } in diff["changes"]
+            assert {
+                "scope": "capability",
+                "field": "capabilities.filesystem.write",
+                "before": before_access == "read-write",
+                "after": after_access == "read-write",
+            } in diff["changes"]
+        return result
 
     async def probe(name, writable):
         import httpx2
@@ -262,6 +333,25 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
                 f"http://127.0.0.1:{port}/mcp", http_client=http, terminate_on_close=False
             )
             async with Client(transport, mode="2026-07-28", raise_exceptions=True) as client:
+                resource = await client.read_resource("serverfs://capabilities")
+                assert resource.contents and isinstance(resource.contents[0].text, str)
+                raw = resource.contents[0].text
+                assert bearer not in raw and str(data) not in raw
+                capabilities = json.loads(raw)
+                validate_contract("capabilities-resource.schema.json", capabilities)
+                assert capabilities["capabilities"]["filesystem"] == {
+                    "read": True,
+                    "write": writable,
+                    "binary_transfer": False,
+                }
+                assert capabilities["components"]["agent_bridge"] == {
+                    "configured": False,
+                    "availability": "disabled",
+                }
+                assert capabilities["workdirs"][0]["alias"] == "alpha"
+                assert capabilities["workdirs"][0]["access"] == (
+                    "read-write" if writable else "read-only"
+                )
                 result = await client.call_tool(
                     "create_text_file",
                     {"workdir": "alpha", "path": name, "content": "fixture"},
@@ -274,15 +364,28 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
     assert op.status()["configuration_state"] == "applied"
     original = op._container()["Id"]
     asyncio.run(probe("denied.txt", False))
+    preview("none")
+    bundle = observe("support-bundle")
+    assert bundle["bridge"] == {"mode": "disabled", "availability": "disabled"}
+    assert bundle["connectors"]["availability"] == "not_checked"
+    assert bundle["connectors"]["process_inventory"] == "known"
+    assert bundle["connectors"]["processes"] == []
+    assert bundle["agent_tasks"]["availability"] == "not_applicable"
+    assert bundle["logs"]["status"] == "omitted"
     op.config_path().write_text(policy(True, "metadata"))
+    preview("restart")
     op.restart()
     assert op._container()["Id"] == original
+    preview("none")
     op.config_path().write_text(policy(False))
+    preview("recreate", before_access="read-only", after_access="read-write")
     op.restart()
     writable_id = op._container()["Id"]
     assert writable_id != original
     asyncio.run(probe("allowed.txt", True))
+    preview("none")
     op.config_path().write_text(policy(True))
+    preview("recreate", before_access="read-write", after_access="read-only")
     op.restart()
     final = op._container()
     assert final["Id"] != writable_id and final["Image"] == image_id
@@ -290,7 +393,59 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
     asyncio.run(probe("denied-again.txt", False))
     assert op.status()["configuration_state"] == "applied"
     assert (op.root / ".env").read_bytes() == op.raw
+    preview("none")
+    # Invalid policy must not erase independent Connector process evidence or
+    # mutate the effective installation. Restore the fixture input afterward.
+    valid_policy = op.config_path().read_bytes()
+    try:
+        op.config_path().write_text("[[invalid")
+        invalid = observe("preview", success=False)
+        assert invalid["outcome"] != "ok" and invalid["restart_required"] is None
+        bundle = observe("support-bundle", success=False)
+        assert bundle["core"]["reason_code"] is not None
+        assert bundle["connectors"]["process_inventory"] == "known"
+        assert bundle["connectors"]["availability"] == "not_checked"
+        assert bundle["bridge"]["availability"] == "disabled"
+    finally:
+        op.config_path().write_bytes(valid_policy)
+    preview("none")
     print("FRESH_LINUX_MANAGED_STAGE_RESTART_REVOCATION=PASS", flush=True)
+    print("LIVE_LINUX_MANAGED_OPERABILITY=PASS", flush=True)
+
+
+def test_managed_file_only_operability_on_installed_image(tmp_path):
+    """Exercise the exact built image without a checkout source overlay."""
+    image = os.environ.get("SERVERFS_LINUX_DOCKER_TEST_IMAGE")
+    if not image:
+        pytest.skip("explicit disposable Docker image required")
+    from serverfs_mcp.instance_identity import InstanceIdentity
+    from serverfs_mcp.instance_operator import LinuxOperator
+
+    docker = LinuxOperator._docker
+    instance = "v29ops-" + secrets.token_hex(5)
+    project = InstanceIdentity(instance).linux_compose_project()
+    label = f"label=com.docker.compose.project={project}"
+    image_id = json.loads(docker("image", "inspect", image))[0]["Id"]
+    assert image_id.startswith("sha256:") and len(image_id) == 71
+    assert not docker("ps", "-aq", "--filter", label)
+    assert not docker("network", "ls", "-q", "--filter", label)
+    assert f"{project}_default" not in docker("network", "ls", "--format", "{{.Name}}").splitlines()
+    base = tmp_path / "instances"
+    base.mkdir(mode=0o700)
+    (tmp_path / "alpha").mkdir(mode=0o700)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    try:
+        exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, label)
+    finally:
+        for container in docker("ps", "-aq", "--filter", label).splitlines():
+            docker("rm", "-f", container)
+        for network in docker("network", "ls", "-q", "--filter", label).splitlines():
+            docker("network", "rm", network)
+        assert not docker("ps", "-aq", "--filter", label)
+        assert not docker("network", "ls", "-q", "--filter", label)
+        assert json.loads(docker("image", "inspect", image))[0]["Id"] == image_id
 
 
 @pytest.mark.parametrize(
