@@ -304,6 +304,51 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
             published_source=legacy_source,
         )
 
+        # Local provider stand-ins; the historical Compose declarations are
+        # unmodified and no external provider credential or connection is used.
+        provider_context = tmp_path / "legacy-provider"
+        provider_context.mkdir()
+        script = provider_context / "provider"
+        script.write_text(
+            "#!/app/.venv/bin/python\nimport sys, time\n"
+            "if sys.argv[1:2] == ['health']: sys.exit(0)\n"
+            "while True: time.sleep(1)\n"
+        )
+        script.chmod(0o755)
+        provider_tags = {}
+        for service, entry in (
+            ("cloudflared", "/usr/local/bin/cloudflared"),
+            ("openai-tunnel", "/usr/bin/tunnel-client"),
+        ):
+            provider_tag = f"serverfs-upgrade-test:{suffix}-{service}-legacy"
+            assert not run([*daemon, "image", "ls", "-q", provider_tag])
+            tags.append(provider_tag)
+            (provider_context / "Dockerfile").write_text(
+                f"FROM {legacy_tag}\nCOPY provider {entry}\n"
+                + ('ENTRYPOINT ["cloudflared"]\n' if service == "cloudflared" else "")
+            )
+            run(
+                [
+                    *daemon,
+                    "build", "--pull=false", "--network=none",
+                    "-t", provider_tag, str(provider_context),
+                ],
+                extra={"DOCKER_BUILDKIT": "0"},
+                timeout=120,
+            )
+            provider_tags[service] = provider_tag
+        for services in (("cloudflared",), ("openai-tunnel",), tuple(provider_tags)):
+            exercise_migrated_core_upgrade(
+                tmp_path,
+                legacy_image,
+                images,
+                baseline_python,
+                suffix,
+                run,
+                published_source=legacy_source,
+                providers={service: provider_tags[service] for service in services},
+            )
+
         from test_linux_connector_forward_upgrade import exercise_connector_upgrade
 
         exercise_connector_upgrade(tmp_path, images, baseline_python, suffix, run, tags)

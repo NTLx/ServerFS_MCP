@@ -18,10 +18,23 @@ from test_linux_v0250_http_e2e import _port, _tool
 
 
 def exercise_migrated_core_upgrade(
-    tmp_path, legacy_image, images, baseline_python, suffix, run, *, published_source=None
+    tmp_path,
+    legacy_image,
+    images,
+    baseline_python,
+    suffix,
+    run,
+    *,
+    published_source=None,
+    providers=None,
 ):
     published = published_source is not None
-    root = tmp_path / ("migrated-published-forward" if published else "migrated-forward")
+    providers = providers or {}
+    assert not providers or published
+    cf = "cloudflared" in providers
+    oa = "openai-tunnel" in providers
+    mode = "dual" if cf and oa else "cf" if cf else "oa" if oa else "http" if published else "direct"
+    root = tmp_path / ("migrated-" + mode)
     root.mkdir(mode=0o700)
     base = root / "instances"
     base.mkdir(mode=0o700)
@@ -31,7 +44,7 @@ def exercise_migrated_core_upgrade(
     empty = root / "empty"
     empty.mkdir(mode=0o700)
     (empty / ".serverfs-disabled").touch()
-    instance = ("v29pub-" if published else "v29mig-") + suffix
+    instance = f"v29mig-{mode}-{suffix}"
     project = InstanceIdentity(instance).linux_compose_project()
     label = f"label=com.docker.compose.project={project}"
     docker = LinuxOperator._docker
@@ -92,15 +105,43 @@ def exercise_migrated_core_upgrade(
         )
         for slot in range(1, 17):
             env[f"WORKDIR_{slot:02d}_PATH"] = mounts[slot - 1]["source"]
-        env_file = root / "legacy.env"
-        env_file.write_text("".join(f"{key}={value}\n" for key, value in env.items()))
-        env_file.chmod(0o600)
+        credentials = {}
         overlays = (
             "compose.yml",
             "compose.http.yml",
             "deployment/linux/compose.publish-http.yml",
             "deployment/linux/compose.bridge-disabled.yml",
         )
+        if cf:
+            credentials["cloudflare.token"] = secrets.token_urlsafe(32)
+            env.update(
+                CLOUDFLARED_IMAGE=providers["cloudflared"],
+                CLOUDFLARED_UID=str(os.getuid()),
+                CLOUDFLARED_GID=str(os.getgid()),
+                CLOUDFLARE_TUNNEL_TOKEN_FILE=str(root / "cloudflare.token"),
+            )
+            env["SERVERFS_HTTP_ALLOWED_HOSTS"] += ",fixture.invalid"
+            overlays += (
+                "compose.cloudflare.yml",
+                "deployment/linux/compose.cloudflare-profile.yml",
+            )
+        if oa:
+            credentials["openai-control-plane.key"] = secrets.token_urlsafe(32)
+            credentials["openai-core-bearer.key"] = f"Bearer {token}"
+            env.update(
+                OPENAI_TUNNEL_IMAGE=providers["openai-tunnel"],
+                CONTROL_PLANE_TUNNEL_ID="tunnel_" + secrets.token_hex(16),
+                OPENAI_CONTROL_PLANE_KEY_FILE=str(root / "openai-control-plane.key"),
+                SERVERFS_CORE_BEARER_FILE=str(root / "openai-core-bearer.key"),
+            )
+            overlays += ("deployment/linux/compose.openai-http.yml",)
+        for name, value in credentials.items():
+            path = root / name
+            path.write_text(value)
+            path.chmod(0o600)
+        env_file = root / "legacy.env"
+        env_file.write_text("".join(f"{key}={value}\n" for key, value in env.items()))
+        env_file.chmod(0o600)
         compose = (
             "compose",
             "-p",
@@ -108,11 +149,17 @@ def exercise_migrated_core_upgrade(
             "--env-file",
             str(env_file),
             *(item for path in overlays for item in ("-f", str(published_source / path))),
+            *(("--profile", "cloudflare") if cf else ()),
+            *(("--profile", "openai-http") if oa else ()),
         )
+    services = ("serverfs-mcp", *providers)
     try:
-        docker(*compose, "up", "-d", "--no-build", "--pull", "never", "serverfs-mcp")
-        docker(*compose, "stop", "serverfs-mcp")
-        old_id = docker("ps", "-aq", "--no-trunc", "--filter", label)
+        docker(*compose, "up", "-d", "--no-build", "--pull", "never", *services)
+        docker(*compose, "stop", *services)
+        old_id = docker(
+            "ps", "-aq", "--no-trunc", "--filter", label,
+            "--filter", "label=com.docker.compose.service=serverfs-mcp",
+        )
         assert len(old_id) == 64
         run(
             [
@@ -134,7 +181,8 @@ def exercise_migrated_core_upgrade(
         receipt = installed / "legacy-v0270.json"
         historical = receipt.read_bytes()
         assert json.loads(historical)["legacy"]["Id"] == old_id
-        assert json.loads(historical)["schema"] == (2 if published else 1)
+        schema = 4 if oa else 3 if cf else 2 if published else 1
+        assert json.loads(historical)["schema"] == schema
         docker(*compose, "down")
         assert not docker("ps", "-aq", "--filter", label)
         assert not docker("network", "ls", "-q", "--filter", label)
@@ -158,11 +206,38 @@ def exercise_migrated_core_upgrade(
         assert record["Id"] != old_id and record["Image"] == images[0]
         bindings = before._previous(record)
         assert [(b.slot, b.alias) for b in bindings] == [(3, "archive")]
+        assert set(before.connectors) == set(providers)
+        for service in providers:
+            before._compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", service)
+        if oa:
+            docker("stop", "-t", "2", before._connector_identity()["openai-tunnel"][0][0])
+        connector_receipt = before._connector_identity()
+        private_credentials = {
+            name: (installed / name).read_bytes()
+            for connector in before.connectors.values()
+            for name, _ in connector.mounts
+        }
+
+        def route():
+            if cf:
+                assert docker(
+                    "exec",
+                    connector_receipt["cloudflared"][0][0],
+                    "python",
+                    "-c",
+                    "import urllib.request, urllib.error; "
+                    "r=urllib.request.Request('http://serverfs-mcp:8000/mcp', "
+                    "headers={'Host':'fixture.invalid'}); "
+                    "exec('try:\\n urllib.request.urlopen(r, timeout=3)\\n"
+                    "except urllib.error.HTTPError as exc:\\n print(exc.code)')",
+                ) == "401"
+
+        route()
         gate = read_record(before.derived)
         policy = before.config_path().read_bytes()
         projection = (before.derived / "core.json").read_bytes()
         # A malformed or unsupported historical receipt refuses without fencing.
-        for raw in (b"{}", json.dumps({**json.loads(historical), "schema": 4}).encode()):
+        for raw in (b"{}", json.dumps({**json.loads(historical), "schema": 99}).encode()):
             receipt.write_bytes(raw)
             try:
                 with pytest.raises(OperatorRefusal):
@@ -180,10 +255,16 @@ def exercise_migrated_core_upgrade(
             assert set(after._allowed_hosts().split(",")) == {
                 f"127.0.0.1:{port}",
                 "serverfs-mcp:8000",
+                *({"fixture.invalid"} if cf else set()),
             }
         assert after._container()["Id"] != record["Id"]
         assert after._previous(after._container()) == bindings
         assert receipt.read_bytes() == historical
+        assert after._connector_identity() == connector_receipt
+        assert all(
+            (installed / name).read_bytes() == raw for name, raw in private_credentials.items()
+        )
+        route()
         assert after.config_path().read_bytes() == policy
         assert (after.derived / "core.json").read_bytes() == projection
         assert read_record(after.derived).revision == gate.revision
@@ -203,7 +284,11 @@ def exercise_migrated_core_upgrade(
         after.restart()
         assert after.status()["configuration_state"] == "applied"
         assert receipt.read_bytes() == historical
-        if published:
+        assert after._connector_identity() == connector_receipt
+        route()
+        if providers:
+            print(f"SAME_INSTANCE_MIGRATED_CONNECTOR_{mode.upper()}_FORWARD_UPGRADE=PASS", flush=True)
+        elif published:
             print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)
         else:
             print("SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS", flush=True)
@@ -211,7 +296,14 @@ def exercise_migrated_core_upgrade(
         for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
             row = json.loads(docker("inspect", cid))[0]
             assert row["Config"]["Labels"]["com.docker.compose.project"] == project
-            assert row["Image"] in {legacy_image, *images}
+            service = row["Config"]["Labels"]["com.docker.compose.service"]
+            if service == "serverfs-mcp":
+                assert row["Image"] in {legacy_image, *images}
+            else:
+                assert service in providers
+                assert row["Image"] == docker(
+                    "image", "inspect", "--format", "{{.Id}}", providers[service]
+                )
             docker("rm", "-f", cid)
         for nid in docker("network", "ls", "-q", "--filter", label).splitlines():
             docker("network", "rm", nid)

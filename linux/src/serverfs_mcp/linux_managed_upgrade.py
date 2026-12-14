@@ -103,8 +103,16 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
     return tuple(sorted(rows.items()))
 
 
+def _migration_peers(saved: dict) -> dict:
+    if saved["schema"] == 3:
+        return {"cloudflared": saved["connector"]}
+    if saved["schema"] == 4:
+        return saved["connectors"]
+    return {}
+
+
 def _migration_receipt(operator: LinuxOperator) -> bytes | None:
-    """Only completed direct File-only migrations without Connectors are eligible.
+    """Only completed File-only migrations with verified native topology are eligible.
 
     The original migration receipt is historical evidence, not an editable
     image selector. Never use its slots to recreate a missing Core here.
@@ -121,9 +129,8 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
         if (
             operator.bridge_id is not None
             or operator.ingress
-            or operator.connectors
             or type(saved["schema"]) is not int
-            or saved["schema"] not in {1, 2}
+            or saved["schema"] not in {1, 2, 3, 4}
             or legacy["Config"]["Labels"][_PROJECT] != operator.project
             or legacy["Config"]["Labels"].get("io.github.ntlx.serverfs.installation") is not None
             or legacy["State"]["Status"] != "exited"
@@ -133,6 +140,23 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
             or _private_bytes(operator.root, "legacy-v0270.json") != raw
         ):
             raise ValueError
+        peers = _migration_peers(saved)
+        if set(peers) != set(operator.connectors):
+            raise ValueError
+        ids = {legacy["Id"]}
+        for service, peer in peers.items():
+            labels = peer["Config"]["Labels"]
+            if (
+                labels[_PROJECT] != operator.project
+                or labels.get("com.docker.compose.service") != service
+                or labels.get("io.github.ntlx.serverfs.installation") is not None
+                or peer["State"]["Status"] != "exited"
+                or peer["State"]["Running"] is not False
+                or not re.fullmatch(r"[0-9a-f]{64}", peer["Id"])
+                or peer["Id"] in ids
+            ):
+                raise ValueError
+            ids.add(peer["Id"])
     except (ValueError, KeyError, TypeError, AttributeError):
         raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
     return raw
@@ -144,7 +168,7 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
     The isolated file-ingress sidecar shares the Core image selector. An
     attached Owner must already be running with compatible installed worker
     capabilities, unchanged authority and signed readiness. Completed direct
-    File-only migrations without Connectors retain their historical receipt unchanged.
+    File-only migrations retain their historical receipt unchanged.
     No automatic downgrade or missing-container recovery.
     """
     if (
@@ -278,8 +302,13 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
                     if historical["schema"] == 1
                     else set(historical["network_ids"].values())
                 )
-                if record["Id"] == historical["legacy"]["Id"] or any(
-                    row[0] in legacy_networks for _, row in current_network
+                legacy_ids = {
+                    historical["legacy"]["Id"],
+                    *(peer["Id"] for peer in _migration_peers(historical).values()),
+                }
+                if (
+                    any(row["Id"] in legacy_ids for row in operator._project_records().values())
+                    or any(row[0] in legacy_networks for _, row in current_network)
                 ):
                     raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             previous = old._previous(record)

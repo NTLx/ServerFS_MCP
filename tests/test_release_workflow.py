@@ -573,6 +573,8 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     )
     assert "SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS" in migrated
     assert "SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS" in migrated
+    assert "SAME_INSTANCE_MIGRATED_CONNECTOR_{mode.upper()}_FORWARD_UPGRADE=PASS" in migrated
+    assert '("cloudflared",), ("openai-tunnel",), tuple(provider_tags)' in fixture
     assert "published_source=legacy_source" in fixture
     assert "stage_legacy_file_core(i, image, base=Path(base))" in migrated
     connector_fixture = (
