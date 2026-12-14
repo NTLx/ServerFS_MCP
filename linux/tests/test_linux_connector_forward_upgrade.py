@@ -5,17 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
+import subprocess
+import sys
 
 from serverfs_mcp.instance_identity import InstanceIdentity
 from serverfs_mcp.instance_operator import LinuxOperator
 from serverfs_mcp.linux_managed_upgrade import upgrade_core
+from serverfs_mcp.managed_activation import lock_active, read_record
+from serverfs_mcp.managed_http_probe import verify_file_core
 from test_linux_v0250_http_e2e import _port, _tool
 
 
 def exercise_connector_upgrade(
-    tmp_path, images, baseline_python, suffix, run, tags, *, ingress=False
+    tmp_path, images, baseline_python, suffix, run, tags, *, ingress=False, interrupted=False
 ):
-    root = tmp_path / ("ingress-upgrade" if ingress else "connector-upgrade")
+    assert not (ingress and interrupted)
+    variant = "interrupted" if interrupted else "ingress" if ingress else "connector"
+    root = tmp_path / (variant + "-upgrade")
     root.mkdir(mode=0o700)
     data = root / "data"
     data.mkdir(mode=0o700)
@@ -35,7 +41,7 @@ def exercise_connector_upgrade(
         "COPY tunnel-client /usr/bin/tunnel-client\n"
     )
     docker = LinuxOperator._docker
-    tag = "serverfs-upgrade-test:" + suffix + ("-ingress" if ingress else "-connector")
+    tag = "serverfs-upgrade-test:" + suffix + "-" + variant
     assert not docker("image", "ls", "-q", tag)
     tags.append(tag)
     # The isolated fixture must use the local engine's exact test-owned
@@ -58,7 +64,7 @@ def exercise_connector_upgrade(
     )
     assert docker("image", "inspect", "--format", "{{.Id}}", tags[0]) == images[0]
     provider = json.loads(docker("image", "inspect", tag))[0]["Id"]
-    instance = ("v29ingress-" if ingress else "v29connect-") + suffix
+    instance = f"v29{variant}-" + suffix
     project = InstanceIdentity(instance).linux_compose_project()
     label = f"label=com.docker.compose.project={project}"
     assert not docker("ps", "-aq", "--filter", label)
@@ -143,7 +149,57 @@ def exercise_connector_upgrade(
             assert result == "401"
 
         route()
-        assert upgrade_core(instance, images[1], base=base)["configuration_state"] == "applied"
+        if interrupted:
+            # Crash the real manager process after the candidate's authenticated
+            # readiness probe succeeds, but before the journal is committed.
+            # os._exit deliberately bypasses exception cleanup and finally.
+            child = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    "-c",
+                    "import os, sys; from pathlib import Path; "
+                    "from serverfs_mcp import linux_managed_upgrade as upgrade; "
+                    "real_probe = upgrade.verify_file_core; "
+                    "calls = 0\n"
+                    "def probe(*args):\n"
+                    "    global calls\n"
+                    "    calls += 1\n"
+                    "    ready = real_probe(*args)\n"
+                    "    if calls == 2 and ready:\n"
+                    "        os._exit(73)\n"
+                    "    return ready\n"
+                    "upgrade.verify_file_core = probe\n"
+                    "upgrade.upgrade_core(sys.argv[1], sys.argv[2], base=Path(sys.argv[3]))",
+                    instance,
+                    images[1],
+                    str(base),
+                ],
+                capture_output=True,
+                timeout=120,
+                check=False,
+            )
+            assert child.returncode == 73, "upgrade interruption not reached"
+            stranded = LinuxOperator(instance, base=base)
+            stranded_record = stranded._container()
+            assert stranded_record["Image"] == images[1] and stranded_record["Id"] != core
+            gate = read_record(stranded.derived)
+            assert gate.phase == "authorized"
+            assert not lock_active(stranded.derived, admission=True)
+            assert stranded.status()["configuration_state"] == "failed"
+            assert not verify_file_core(port, token, (("fixture", "read-only"),))
+            assert stranded._connector_identity() == receipt
+            assert (stranded.derived / "core.json").read_bytes() == projection
+            # Only the explicit local restart may re-authorize the selected
+            # candidate after revalidating its existing native topology.
+            stranded.restart()
+            assert stranded.status()["configuration_state"] == "applied"
+            assert read_record(stranded.derived).phase == "applied"
+            assert read_record(stranded.derived).transaction != gate.transaction
+            assert stranded._container()["Id"] == stranded_record["Id"]
+        else:
+            assert upgrade_core(instance, images[1], base=base)["configuration_state"] == "applied"
         after = LinuxOperator(instance, base=base)
         assert after._container()["Id"] != core
         assert after.image == images[1]
@@ -177,6 +233,8 @@ def exercise_connector_upgrade(
         if ingress:
             assert after._ingress_ready(new_sidecar)
             print("SAME_INSTANCE_MANAGED_CORE_INGRESS_PAIR_FORWARD_UPGRADE=PASS", flush=True)
+        elif interrupted:
+            print("SAME_INSTANCE_INTERRUPTED_CORE_UPGRADE_RESTART=PASS", flush=True)
         else:
             print("SAME_INSTANCE_MANAGED_CONNECTORS_UNCHANGED_FORWARD_UPGRADE=PASS", flush=True)
     finally:

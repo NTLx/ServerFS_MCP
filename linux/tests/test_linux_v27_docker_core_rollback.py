@@ -363,6 +363,9 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
         exercise_connector_upgrade(
             tmp_path, images, baseline_python, suffix, run, tags, ingress=True
         )
+        exercise_connector_upgrade(
+            tmp_path, images, baseline_python, suffix, run, tags, interrupted=True
+        )
 
         # Exercise the actual candidate image, not a source overlay or old
         # published image. Keep this managed project independent of the historical image build.
