@@ -938,16 +938,20 @@ class LinuxOperator:
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         return record
 
+    def _missing_previous(self):
+        from .linux_legacy_migration import LegacyMigrationError, read_migration_slots
+
+        try:
+            return read_migration_slots(self.root, bridge_id=self.bridge_id, image=self.image), None
+        except LegacyMigrationError:
+            from .linux_managed_upgrade import recover_migrated_file_slots
+
+            recovery = recover_migrated_file_slots(self)
+            return recovery.bindings, recovery
+
     def _previous(self, record: dict | None) -> tuple[MountBinding, ...]:
         if record is None:
-            from .linux_legacy_migration import LegacyMigrationError, read_migration_slots
-
-            try:
-                return read_migration_slots(self.root, bridge_id=self.bridge_id, image=self.image)
-            except LegacyMigrationError:
-                from .linux_managed_upgrade import recover_migrated_file_slots
-
-                return recover_migrated_file_slots(self)
+            return self._missing_previous()[0]
         try:
             identities = json.loads(record["Config"]["Labels"][_SLOTS])
             mounts = {item["Destination"]: item for item in record["Mounts"]}
@@ -1781,19 +1785,32 @@ class LinuxOperator:
         transaction = None
         initial_capture = None
         ingress_identity = None
+        recovery = None
         connector_identity = self._connector_identity()
         owner_directory = self.bridge_root / "bridge/state" if self.bridge_root else None
 
         def capture():
-            nonlocal previous, old_id, captured_attachment, initial_capture
+            nonlocal previous, old_id, captured_attachment, initial_capture, recovery
             self._image_check()
             self._network_check()
             if self._connector_identity() != connector_identity:
                 raise ActivationChanged("Connector identity changed")
             if previous is None:
                 record = self._container()
-                previous = self._previous(record)
+                if record is None:
+                    previous, recovery = self._missing_previous()
+                    if recovery is not None:
+                        # Version probing starts a disposable isolated image.
+                        # Never perform that operation in status or preview.
+                        from .linux_managed_upgrade import _image_version
+
+                        if _image_version(self) != "0.29.0":
+                            raise OperatorRefusal("NOT_VERIFIED")
+                else:
+                    previous = self._previous(record)
                 old_id = record["Id"] if record else None
+            if recovery is not None:
+                recovery.check(self)
             candidate = self._capture()
             # Once both journals are fenced, applied-owner preflight cannot
             # run again. apply_request independently revalidates the entire
@@ -1836,7 +1853,7 @@ class LinuxOperator:
             record = self._container()
             # Missing-container recovery was preflighted under the manager
             # lock before the journal was blocked. It has no process to stop.
-            if record is not None or old_id is not None:
+            if record is not None or recovery is None:
                 self._previous(record)
             if forward is not None and (record is None or record["Id"] != forward_record["Id"]):
                 raise ActivationError("Core stop identity changed")
@@ -1878,6 +1895,8 @@ class LinuxOperator:
                 if not self._ingress_ready(forward_ingress):
                     raise ActivationChanged("File Ingress identity changed")
                 ingress_identity = forward_ingress
+            if recovery is not None:
+                recovery.check(self)
             if record is not None and not plan.recreate_core:
                 self._docker("start", old_id)
             else:
@@ -1943,6 +1962,8 @@ class LinuxOperator:
                     ):
                         return False
                     after = self._container()
+                    if recovery is not None:
+                        recovery.check(self)
                     if (
                         not self._ingress_ready(ingress_identity)
                         or self._connector_identity() != connector_identity

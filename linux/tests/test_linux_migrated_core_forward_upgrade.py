@@ -357,6 +357,8 @@ def exercise_migrated_core_upgrade(
             retained_compose = (installed / "compose.json").read_bytes()
             retained_network = docker("network", "ls", "-q", "--filter", label)
             assert retained_network and after._container() is None
+            assert after.status()["configuration_state"] == "pending"
+            assert after._container() is None
             from serverfs_mcp.linux_legacy_migration import LegacyMigrationError
 
             for path, changed in (
@@ -388,6 +390,15 @@ def exercise_migrated_core_upgrade(
                 _tool(port, token, "read_text_file", {"workdir": "archive", "path": "marker.txt"})
             )
             assert not result.is_error and "historical-migrated-content" in str(result.content)
+            denied = asyncio.run(
+                _tool(
+                    port,
+                    token,
+                    "create_text_file",
+                    {"workdir": "archive", "path": "denied.txt", "content": "denied"},
+                )
+            )
+            assert denied.is_error and not (workspace / "denied.txt").exists()
             print(f"SAME_INSTANCE_MIGRATED_{mode.upper()}_MISSING_CORE_RECOVERY=PASS", flush=True)
             if published:
                 print("SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS", flush=True)

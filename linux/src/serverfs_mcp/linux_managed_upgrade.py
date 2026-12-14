@@ -11,6 +11,7 @@ import copy
 import json
 import re
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import SERVER_VERSION
@@ -23,6 +24,7 @@ from .instance_operator import (
     _private_bytes,
     _publish,
 )
+from .linux_managed_core import MountBinding
 from .managed_activation import (
     ActivationChanged,
     ActivationError,
@@ -162,7 +164,43 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
     return raw
 
 
-def recover_migrated_file_slots(operator: LinuxOperator) -> tuple:
+def _recovery_network(operator: LinuxOperator) -> str:
+    operator._network_check()
+    ids = operator._docker(
+        "network", "ls", "-q", "--filter", f"label={_PROJECT}={operator.project}"
+    ).splitlines()
+    if len(ids) != 1:
+        raise OperatorRefusal("NOT_VERIFIED")
+    record = operator._container()
+    row = operator._one("network", "inspect", ids[0])
+    if (
+        row.get("Driver") != "bridge"
+        or row.get("Internal") is not False
+        or set(row.get("Containers") or {}) - ({record["Id"]} if record else set())
+    ):
+        raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+    return row["Id"]
+
+
+@dataclass(frozen=True)
+class MigratedFileRecovery:
+    bindings: tuple[MountBinding, ...]
+    network: str
+    historical: bytes = field(repr=False)
+    projection: bytes = field(repr=False)
+    compose: bytes = field(repr=False)
+
+    def check(self, operator: LinuxOperator) -> None:
+        if (
+            _private_bytes(operator.root, "legacy-v0270.json") != self.historical
+            or _private_bytes(operator.derived, "core.json") != self.projection
+            or _private_bytes(operator.root, "compose.json") != self.compose
+            or _recovery_network(operator) != self.network
+        ):
+            raise ActivationChanged("migrated Core recovery inputs changed")
+
+
+def recover_migrated_file_slots(operator: LinuxOperator) -> MigratedFileRecovery:
     """Recover only the unchanged, applied direct File-only mount generation.
 
     The historical receipt is not sufficient authority. Require the retained
@@ -181,9 +219,9 @@ def recover_migrated_file_slots(operator: LinuxOperator) -> tuple:
             or operator.connectors
             or saved["schema"] not in {1, 2}
             or saved["target_image"] == operator.image
-            or _image_version(operator) != _TARGET
         ):
             raise ValueError
+        operator._image_check()
         historical = copy.copy(operator)
         historical.image = saved["target_image"]
         if _migration_receipt(historical) != raw:
@@ -209,34 +247,18 @@ def recover_migrated_file_slots(operator: LinuxOperator) -> tuple:
             else set(saved["network_ids"].values())
         )
 
-        def network():
-            operator._network_check()
-            ids = operator._docker(
-                "network", "ls", "-q", "--filter", f"label={_PROJECT}={operator.project}"
-            ).splitlines()
-            if len(ids) != 1 or operator._project_records():
-                raise ValueError
-            row = operator._one("network", "inspect", ids[0])
-            if (
-                row["Id"] in legacy_networks
-                or row.get("Driver") != "bridge"
-                or row.get("Internal") is not False
-                or row.get("Containers")
-            ):
-                raise ValueError
-            return row["Id"]
-
-        retained = network()
+        retained = _recovery_network(operator)
+        if retained in legacy_networks or operator._container() is not None:
+            raise ValueError
+        recovery = MigratedFileRecovery(bindings, retained, raw, projection, compose)
+        recovery.check(operator)
         if (
             operator._capture() != candidate
             or read_record(operator.derived) != gate
-            or _private_bytes(operator.root, "legacy-v0270.json") != raw
-            or _private_bytes(operator.derived, "core.json") != projection
-            or _private_bytes(operator.root, "compose.json") != compose
-            or network() != retained
+            or operator._container() is not None
         ):
             raise ValueError
-        return bindings
+        return recovery
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ActivationError):
         raise LegacyMigrationError("migrated Core recovery is not verified") from None
 
