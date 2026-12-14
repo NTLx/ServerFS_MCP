@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 ServerFS MCP v0.28.0 的 Linux 独立实现。使用 [v0.28.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0) 对应的源码、安装产物及本平台运维手册。
+本目录是 ServerFS MCP v0.29.0 的 Linux 独立实现。使用 [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) 对应的源码、安装产物及本平台运维手册。
 
 ## 原生边界
 
@@ -12,7 +12,7 @@ Core 负责 MCP 接口和 workdir 策略；可选 Bridge 负责宿主机 Agent �
 
 ## 日常配置
 
-新建持久实例优先使用 managed 模式。在所属宿主机运行 `serverfs instance config-path --instance <id>`，编辑私有 TOML 后运行 `serverfs instance restart --instance <id>`，并检查 `serverfs instance status --instance <id>`。`.env` 仅用于部署选择；挂载变更可能重建目标 Core 容器，但不重新构建镜像。 Shared Owner 的策略须由 Owner 管理，不由 Core 自行授权。升级仅支持从 v0.27.0 正向迁移，不支持跨版本降级。
+新建持久实例优先使用 managed 模式。在所属宿主机运行 `serverfs instance config-path --instance <id>`，编辑私有 TOML 后运行 `serverfs instance restart --instance <id>`，并检查 `serverfs instance status --instance <id>`。`.env` 仅用于部署选择；挂载变更可能重建目标 Core 容器，但不重新构建镜像。 Shared Owner 的策略须由 Owner 管理，不由 Core 自行授权。正向升级仅面向 v0.28.0，须有适用拓扑的已验证迁移方案；不支持跨版本降级。
 
 ## 开发与验证
 

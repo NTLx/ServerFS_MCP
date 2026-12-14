@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent Linux implementation of ServerFS MCP v0.28.0. Use matching [v0.28.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0) source, installation artifacts and this platform's runbook.
+This is the independent Linux implementation of ServerFS MCP v0.29.0. Use matching [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) source, installation artifacts and this platform's runbook.
 
 ## Native boundary
 
@@ -12,7 +12,7 @@ The Core owns the MCP surface and workdir policy. An optional Bridge owns host A
 
 ## Daily configuration
 
-Prefer managed mode for new persistent instances. On the owning host use `serverfs instance config-path --instance <id>`, edit the private TOML, apply it with `serverfs instance restart --instance <id>` and check `serverfs instance status --instance <id>`. The .env selects deployment; mount changes may recreate only the selected Core from its existing image. Shared Owner policy requires independent owner authority. Upgrade from v0.27.0 only; cross-version downgrade is unsupported.
+Prefer managed mode for new persistent instances. On the owning host use `serverfs instance config-path --instance <id>`, edit the private TOML, apply it with `serverfs instance restart --instance <id>` and check `serverfs instance status --instance <id>`. The .env selects deployment; mount changes may recreate only the selected Core from its existing image. Shared Owner policy requires independent owner authority. Forward upgrades target v0.28.0 only and require verified migration for the exact topology; cross-version downgrade is unsupported.
 
 ## Develop and validate
 

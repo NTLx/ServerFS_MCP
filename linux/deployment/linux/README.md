@@ -1,6 +1,6 @@
 # Linux Docker deployment
 
-This runbook covers ServerFS MCP v0.28.0 on Linux amd64/arm64. Use verified matching artifacts and run commands from the `linux/` platform root. Managed named instances are the preferred installation path for the supported direct-HTTP topologies; the explicit Compose path below remains for deployments that require its independently selected ingress/auth/sidecar overlays. Do not mix their activation or policy editors. Upgrade existing v0.27.0 instances only through a documented forward migration.
+This runbook covers ServerFS MCP v0.29.0 on Linux amd64/arm64. Use these operations only with verified published matching artifacts, not an unpublished candidate as a stable installation. Use verified matching artifacts and run commands from the `linux/` platform root. Managed named instances are the preferred installation path for the supported direct-HTTP topologies; the explicit Compose path below remains for deployments that require its independently selected ingress/auth/sidecar overlays. Do not mix their activation or policy editors. Forward upgrade targets v0.28.0 only through a documented, verified path for the exact topology.
 
 ## Managed file-only installation
 
@@ -8,7 +8,7 @@ Use a matching host Core CLI, a verified existing local Core image ID, Docker Co
 
 ```bash
 # Use the verified local release image; inspect does not pull it.
-IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.28.0
+IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.29.0
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
 serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id "${IMAGE_ID:?Verified local image ID required}" --http-port 18080
 serverfs instance validate --instance blue
@@ -76,7 +76,7 @@ The publication defaults to host loopback. It adds a non-internal ingress networ
 
 Prerequisites: Docker, Compose v2.24+ (for the internal overlay's reset tag), an actual version-matched ServerFS image or trusted locally built image, and an existing directory the configured nonroot container UID/GID can read. The checkout's `.empty/.serverfs-disabled` placeholder must be present for unused workdir slots. Do not publish the default example's `/srv/projects` automatically.
 
-Create a private environment file (mode 0600) outside exposed workdirs and Git, using `.env.example` only as a starting reference. Do not overwrite an existing configuration. For an explicitly selected non-managed, read-only Compose deployment, the relevant settings are below. For a new managed direct-HTTP instance use the first section instead. Replace example paths/UID/GID and the image tag with real verified values; a local build must use its own scratch tag, not overwrite the published v0.28.0 image. The example placeholder for the API key must be replaced locally with a unique high-entropy secret before use.
+Create a private environment file (mode 0600) outside exposed workdirs and Git, using `.env.example` only as a starting reference. Do not overwrite an existing configuration. For an explicitly selected non-managed, read-only Compose deployment, the relevant settings are below. For a new managed direct-HTTP instance use the first section instead. Replace example paths/UID/GID and the image tag with real verified values; a local build must use its own scratch tag, not overwrite the published v0.29.0 image. The example placeholder for the API key must be replaced locally with a unique high-entropy secret before use.
 
 ```dotenv
 SERVERFS_IMAGE=<verified-version-matched-image>
@@ -125,7 +125,7 @@ Skip the pull when using an already built local image. If building from source, 
 
 The healthcheck proves the listener accepts TCP connections; it does not prove authenticated MCP. Configure a Streamable HTTP client with `http://127.0.0.1:18080/mcp` and the private bearer key. Verify initialize, `tools/list` (11 tools with all optional capabilities disabled), `list_workdirs`, and a safe read of the intended workdir. Verify missing/wrong credential denial and rejected mutation in the read-only workdir. Use a new session for each transport test. No Agent task or Tunnel is needed.
 
-For an internal-only deployment replace the publication overlay with the internal overlay. Test from a client on an authorized network. For OAuth use [the OAuth guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/oauth.md) and the separate auth service; do not apply the static bearer example unchanged. For binary transfer/file ingress, enable the appropriate policies and optional sidecar independently. See [configuration](https://ntlx.github.io/ServerFS_MCP/docs/configuration/) and [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/api-key.md).
+For an internal-only deployment replace the publication overlay with the internal overlay. Test from a client on an authorized network. For OAuth use [the OAuth guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/oauth.md) and the separate auth service; do not apply the static bearer example unchanged. For binary transfer/file ingress, enable the appropriate policies and optional sidecar independently. See [configuration](https://ntlx.github.io/ServerFS_MCP/docs/configuration/) and [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/api-key.md).
 
 ## 3. Add or operate a Connector
 
@@ -146,7 +146,7 @@ cf=("${core[@]}" -f compose.cloudflare.yml
 "${cf[@]}" ps cloudflared
 ```
 
-See [Cloudflare Connector](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/cloudflare-tunnel.md) for public route and admission verification.
+See [Cloudflare Connector](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/cloudflare-tunnel.md) for public route and admission verification.
 
 ### OpenAI HTTP
 
@@ -287,9 +287,9 @@ each installed release, ideally including its version and commit). For example:
 repo="$(pwd)"
 uv_bin="$(command -v uv)"
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
-  stage bridge-blue v0.28.0-blue --source "$repo/agent_bridge" --uv "$uv_bin"
+  stage bridge-blue v0.29.0-blue --source "$repo/agent_bridge" --uv "$uv_bin"
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
-  select bridge-blue v0.28.0-blue
+  select bridge-blue v0.29.0-blue
 uv run --project agent_bridge --no-sync python -m serverfs_agent_bridge.linux_v0250_install \
   install-template --source "$repo/deployment/linux/serverfs-agent-bridge@.service"
 ```
@@ -396,41 +396,12 @@ Keep each Core's complete Compose selection, private env, image pin and host Bri
 
 For retirement, stop the selected ingress first, then its Core. Remove only the intended disabled resources after verifying scope. Stop or retire a Bridge only with owner authorization and after its attached Cores and active work are accounted for. Do not issue a whole-project removal while unrelated components must remain available. Retain private state and credentials according to an explicit retention plan; no implicit deletion or global cleanup.
 
-## Forward migration from v0.27.0
+## Forward upgrade from v0.28.0
 
-Use the supported offline file-only migration only for the exact documented layouts. Obtain separate instance migration authorization and verify the installed artifacts, private state and native inventory before stopping. Do not infer a general Bridge-enabled migration command from internal test/coordinator options.
+The target is an existing v0.28.0 deployment, not a new managed installation. Verify the exact installed topology, immutable artifact identity, active tasks/leases, credentials and private state before any authorized cutover. Use a documented, verified component-scoped version switch only where it applies. The named host Bridge has staged immutable release selection as described above; the explicit non-managed Compose path may replace only the selected service with its verified target image. Neither proves an in-place version switch for an existing managed Core. Do not edit derived manifests or invoke raw Compose or systemd against a managed instance to invent an upgrade procedure.
 
-The native `serverfs_mcp.cli migrate-v0270 --instance ID --image-id sha256:...`
-entry point (invoked with the installed v0.28.0 Python, `python -m`) stages
-a new private managed instance from a stopped legacy named Compose project.
-The local target image must already exist and carry the ServerFS identity.
-Supported file-only sources are the exact minimal direct-HTTP layout,
-the documented direct-HTTP overlays, and the published layouts with Cloudflare,
-non-proxy OpenAI HTTP, or both Connectors. The selected old containers must be
-stopped and match the inspected native inventory. The OpenAI source must use
-the published launcher and file-backed control-plane and Core bearer keys,
-with the supported default control-plane URL, startup timeout and logging
-settings. The planner refuses unrepresentable policies, unexpected mounts or
-network members, custom proxy or launcher settings, unsupported Connector
-layouts and Bridge-enabled sources.
-
-The private migration record retains old identities, effective slot mappings,
-pinned Connector images, hostname authorities and credential digests. Original
-credential files stay untouched; their exact bytes are staged in the new private
-configuration directory. OpenAI and dual-Connector migration use a schema-4
-backup and require the exact Core bearer credential match. The installation selector is published
-last. Retry of an interrupted stage requires the same inspected inventory and
-private inputs. The stage operation neither removes old containers nor starts
-new ones. Retirement of the old Compose project and activation of the managed
-Core are separate explicit operations, and the Connector is started separately
-through its selected Compose service. Preserve the old deployment and private
-records; never use broad Docker cleanup to force an upgrade.
-
-The isolated published-wheel fixture verifies these supported layouts with a
-local base image and dummy Connector executables, including retained credential
-bytes, authenticated local MCP origin routes, restart isolation and cleanup.
-Verify actual provider registration and authenticated public ingress during the authorized migration. The isolated fixture is not evidence of every production layout; unsupported Bridge-enabled or customized source topology must stop at a separately reviewed migration plan.
+The historical [v0.27.0-to-v0.28.0 legacy migration](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md#forward-migration-from-v0270) is retained with its original release and is not the upgrade path for v0.28.0 managed state. Do not re-run `migrate-v0270` or stage a new instance to simulate a same-instance upgrade. Stop at a migration plan if the exact topology lacks verified support. See the [release checklist](../../../docs/v0.29.0-release-checklist.md) for actual acceptance and remaining gaps.
 
 ## Acceptance
 
-Verify the selected Core, Bridge and Connector identities, authenticated MCP, applicable signed grants, allowed/denied operations and retained state. For a Linux v2 deployment attachment, confirm the signed preflight and the live host/container peer identity. For shared owners, live multi-Core acceptance must demonstrate per-Core grant isolation, independently scoped lifecycle operations, writer-lease enforcement and continued access by unaffected peers. For signed-v2 Agent tasks, use scoped discovery and only the negotiated managed Codex idempotency capability described in the [Agent Bridge guide](../../agent_bridge/README.md). See the [v0.28.0 release notes](../../../docs/releases/v0.28.0.md) and [release checklist](../../../docs/v0.28.0-release-checklist.md).
+Verify the selected Core, Bridge and Connector identities, authenticated MCP, applicable signed grants, allowed/denied operations and retained state. For a Linux v2 deployment attachment, confirm the signed preflight and the live host/container peer identity. For shared owners, live multi-Core acceptance must demonstrate per-Core grant isolation, independently scoped lifecycle operations, writer-lease enforcement and continued access by unaffected peers. For signed-v2 Agent tasks, use scoped discovery and only the negotiated managed Codex idempotency capability described in the [Agent Bridge guide](../../agent_bridge/README.md). See the [v0.29.0 release notes](../../../docs/releases/v0.29.0.md) and [release checklist](../../../docs/v0.29.0-release-checklist.md).

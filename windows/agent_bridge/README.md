@@ -6,7 +6,7 @@ The optional host-side Bridge owns Agent execution, task state, writer coordinat
 
 - [Windows native Task Scheduler and Named Pipe](../deployment/windows/native-operations.md)
 
-This is the Windows Bridge implementation for ServerFS MCP v0.28.0. Use matching Core and Bridge artifacts and the platform runbook.
+This is the Windows Bridge implementation for ServerFS MCP v0.29.0. Use matching Core and Bridge artifacts and the platform runbook.
 
 Repo Ops and Agent delegation are independently gated per workdir. Repo Ops never submits a provider task. Native Codex, Claude and Qoder plus fixed operator-configured ACP profiles are supported as documented; ACP needs workspace-write and must not infer unsupported capabilities. Provider authorization is provider-owned. Jev is advisory only. See the [Agent Bridge guide](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) for task lifecycle, model discovery, recovery, diagnostics and limits.
 

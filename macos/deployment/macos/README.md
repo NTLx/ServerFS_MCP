@@ -2,7 +2,7 @@
 
 Use Apple Silicon, native arm64, macOS 27.x and local APFS. ServerFS runs as the current user and respects macOS filesystem permissions and privacy controls. Persistent services use signed SMAppService / LaunchAgents, without Docker, Rosetta or a root LaunchDaemon.
 
-This runbook covers ServerFS MCP v0.28.0. Use verified matching artifacts and execute commands from the `macos/` platform root. Prefer managed staging for new named instances; upgrade v0.27.0 installations only through an explicitly supported forward migration.
+This runbook covers ServerFS MCP v0.29.0. Use these operations only with verified published matching artifacts, not an unpublished candidate as a stable installation. Use verified matching artifacts and execute commands from the `macos/` platform root. Prefer managed staging for new named instances; forward upgrade targets v0.28.0 only through an explicitly verified migration for the exact topology.
 
 ## 1. Choose your deployment
 
@@ -55,7 +55,7 @@ SERVERFS_HTTP_ALLOWED_HOSTS=mcp.example.invalid,127.0.0.1:18781
 SERVERFS_HTTP_API_KEY=<generate-a-unique-secret-locally>
 ```
 
-Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/oauth.md).
+Replace the example hostname and generate a unique high-entropy key locally. The Host allowlist must be **exactly** the configured hostname followed by the loopback authority, in that order. Choose an unused port. Do not put provider settings or arbitrary process environment into this file. OAuth is an alternative to the static API key, not an additional mode; it requires an independently configured authorization service. See [API Key](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/api-key.md) and [OAuth](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/oauth.md).
 
 ## 3. Stage and start a file-only Core
 
@@ -78,7 +78,7 @@ Connect your Streamable HTTP client to `http://127.0.0.1:18781/mcp` with the pri
 
 ## 4. Optional: owned Bridge
 
-The example below uses managed Owned v2. Managed Owned v1 explicitly selects `--agent-protocol v1` instead; neither path silently converts existing instances. For the documented forward migration of an existing Owned v1 instance, preserve its original signed App and registration; use matching v0.28.0 Core/Bridge runtimes. Do not replace or re-sign the installed App as an ordinary policy operation.
+The example below uses managed Owned v2. Managed Owned v1 explicitly selects `--agent-protocol v1` instead; neither path silently converts existing instances. For an existing Owned v1 instance, preserve its original signed App and registration. A candidate version switch requires separately verified compatibility with those installed identities; do not assume historical migration evidence applies. Do not replace or re-sign the installed App as an ordinary policy operation.
 
 Choose this path **instead of** file-only staging when a Core needs its own native Agent or Repo Ops. A fresh owned instance uses the same ID for Core and Bridge. Prepare disjoint writable roots and a separate locked Bridge environment:
 
@@ -190,7 +190,7 @@ with exact coverage of the owner policy. The initial method scope requires
 Task submission, Repo Ops, Codex and ACP profiles are not enabled by this
 installer. This is not general-purpose Agent execution acceptance.
 
-Using the pinned Core runtime above and a verified v0.28.0 Bridge interpreter:
+Using the pinned Core runtime above and a verified v0.29.0 Bridge interpreter:
 
 ```bash
 owner=("$RUNTIME/bin/serverfs-core-python" -m serverfs_mcp.darwin_instance_cli --instance owner-bridge)
@@ -258,8 +258,8 @@ Use distinct Tunnel resources for separate Connectors. Verify the external regis
 
 Use the same instance identity and ownership selector for each command. For ordinary managed policy edits use `serverfs instance config-path`, `restart` and `status`; do not replace the App or use raw service restart as a policy transaction. To restart a Connector, stop and start only that Connector, then check unrelated PIDs and establish a fresh authenticated MCP session. There is no guarantee of old SSE session replay. The native stop guard refuses to stop a Core/owned pair while its Connectors remain active.
 
-To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and same-version recovery evidence. Cross-version downgrade is not supported; failed upgrades must remain fail-closed. Staging is create-only and not an in-place upgrade or credential-rotation command.
+To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and same-version recovery evidence. Cross-version downgrade is not supported; failed upgrades must remain fail-closed. Staging is create-only and not an in-place upgrade or credential-rotation command. A v0.28.0-to-v0.29.0 migration requires a verified version-switch procedure for the installed topology, including original App/registration, pinned runtimes and state. Stop at a migration plan when that evidence is absent.
 
 ## Acceptance
 
-Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.28.0 release checklist](../../../docs/v0.28.0-release-checklist.md) for acceptance evidence and limits.
+Verify the actual signed App, component jobs, private policy, authenticated MCP, applicable Bridge grants and external ingress separately. See the [v0.29.0 release checklist](../../../docs/v0.29.0-release-checklist.md) for acceptance evidence and limits.

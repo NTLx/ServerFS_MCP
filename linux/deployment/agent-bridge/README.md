@@ -1,6 +1,6 @@
 # Host Agent Bridge deployment
 
-For ServerFS MCP v0.28.0 use the [Linux deployment runbook](../linux/README.md) and verified matching release artifacts. Bridge stays on the host so installed native runtimes remain accessible.
+For ServerFS MCP v0.29.0 use the [Linux deployment runbook](../linux/README.md) and verified matching release artifacts. Bridge stays on the host so installed native runtimes remain accessible.
 
 ## Choose the mode
 
@@ -16,4 +16,4 @@ Enable Agent and Repo Ops independently per workdir. Repo Ops-only needs a ready
 
 ## Existing installations
 
-An existing v0.27.0 installation requires the explicitly supported forward migration path. Do not use singleton scripts to provision a managed named instance. No cross-version downgrade. Keep failed state and recovery guards intact.
+An existing v0.28.0 installation requires a documented, verified forward upgrade path for the exact topology. Do not use singleton scripts to provision a managed named instance. No cross-version downgrade. Keep failed state and recovery guards intact.
