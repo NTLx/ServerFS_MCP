@@ -287,7 +287,11 @@ except Exception as exc:
         run(
             [str(legacy_python if legacy else old_python), "-I", "-B", "-c", provision],
             input_text=json.dumps(
-                [manifest, render_request_from_config(*parse_managed_config(owner_input)), bool(legacy)]
+                [
+                    manifest,
+                    render_request_from_config(*parse_managed_config(owner_input)),
+                    bool(legacy),
+                ]
             ),
         )
         if mode == "shared":
@@ -326,7 +330,14 @@ except Exception as exc:
             for entry in entries:
                 i = entry["instance_id"]
                 legacy_ids[i], legacy_tokens[i] = start_legacy_core(
-                    data, owner, bridge_id, entry, ports[i], legacy_image, policies[i], directories[i]
+                    data,
+                    owner,
+                    bridge_id,
+                    entry,
+                    ports[i],
+                    legacy_image,
+                    policies[i],
+                    directories[i],
                 )
             publish_migration(
                 baseline_python,

@@ -147,7 +147,13 @@ except Exception as exc:
     raise SystemExit(2)
 """
     bridge_site = run(
-        [str(bridge_python), "-I", "-B", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"]
+        [
+            str(bridge_python),
+            "-I",
+            "-B",
+            "-c",
+            "import sysconfig; print(sysconfig.get_path('purelib'))",
+        ]
     )
     run(
         [str(baseline_python), "-I", "-B", "-c", script, str(bridge_source / "src"), bridge_site],
