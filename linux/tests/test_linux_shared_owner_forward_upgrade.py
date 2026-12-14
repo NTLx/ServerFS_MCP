@@ -372,9 +372,7 @@ except Exception as exc:
         }
         old_gate = read_record(owner / "bridge/state")
         if legacy:
-            historical = {
-                i: (op.root / "legacy-v0270.json").read_bytes() for i, op in ops.items()
-            }
+            historical = {i: (op.root / "legacy-v0270.json").read_bytes() for i, op in ops.items()}
             for i, op in ops.items():
                 receipt = json.loads(historical[i])
                 assert receipt["schema"] == 1 and receipt["legacy"]["Id"] == legacy_ids[i]

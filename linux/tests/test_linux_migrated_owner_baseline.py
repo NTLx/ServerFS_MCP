@@ -21,9 +21,10 @@ def capture_old_scope(python, owner, run):
     script = """
 import json, sys
 from dataclasses import asdict
+from pathlib import Path
 from serverfs_agent_bridge.config import BridgeConfig
 from serverfs_agent_bridge.managed_reconciliation import capture_scope
-config = BridgeConfig.load(sys.argv[1])
+config = BridgeConfig.load(Path(sys.argv[1]))
 print(json.dumps([asdict(row) for row in capture_scope(tuple(config.policies._by_alias.values()))]))
 """
     return json.loads(run([str(python), "-I", "-B", "-c", script, str(owner / "config.json")]))
