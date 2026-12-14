@@ -27,6 +27,7 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from serverfs_mcp.managed_activation import read_record
 from serverfs_mcp.native_endpoint import current_user_sid
 from serverfs_mcp.windows_cloudflare_security import _no_reparse_components
 from serverfs_mcp.windows_core_listener import _windows_ipv4_tcp_listeners
@@ -190,6 +191,11 @@ async def _mcp_read(port: int, token: str) -> None:
                 "read_text_file", {"workdir": "Fixture", "path": "marker.txt"}
             )
             assert not read.is_error and read.structured_content["content"] == "upgrade-proof"
+            denied = await client.call_tool(
+                "create_text_file",
+                {"workdir": "Fixture", "path": "denied.txt", "content": "denied"},
+            )
+            assert denied.is_error
 
 
 def _protected_tasks(excluded: str = "") -> dict[str, tuple[str, str, tuple]]:
@@ -326,6 +332,20 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
     assert _existing_instances() == prior_instances
     if not local:
         assert not storage.root().exists() and not storage.root().is_symlink()
+    # The same pinned wheel pair is used for both legacy and already-managed
+    # instances. Neither case may adopt or replace an existing registration.
+    for managed in (False, True):
+        case = tmp_path / ("managed" if managed else "legacy")
+        case.mkdir()
+        _exercise_file_only_upgrade(
+            case, baseline, candidate, uv, env, prior_tasks, prior_instances, managed=managed
+        )
+    print("WINDOWS_HISTORICAL_SCHEDULER_CORE_UPGRADE_RESTART_PASS")
+
+
+def _exercise_file_only_upgrade(
+    tmp_path, baseline, candidate, uv, env, prior_tasks, prior_instances, *, managed
+):
     sid = current_user_sid()
     instance = "w27gate" + uuid4().hex[:16]
     root = storage.root(instance)
@@ -338,7 +358,8 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
         port = probe.getsockname()[1]
     hostname = "core.upgrade.fixture"
     token = secrets.token_hex(32)
-    config = root / "core.toml"
+    home = storage.home("core", instance)
+    config = home / "serverfs.toml" if managed else root / "core.toml"
     auth = root / "auth.env"
     pythonw = storage.pinned_pythonw("core", instance)
     python = pythonw.with_name("python.exe")
@@ -354,6 +375,7 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
                 "auth_file": str(auth),
                 "port": port,
                 "hostname": hostname,
+                **({"policy_mode": "managed-file-only"} if managed else {}),
             },
         }
     )
@@ -381,8 +403,38 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
         env=env,
     )
     _install(baseline, python, sid, uv, env)
-    storage.stage(manifest)
-    home = storage.home("core", instance)
+
+    def native(action, *extra):
+        return json.loads(
+            _run(
+                str(python),
+                "-I",
+                "-B",
+                "-m",
+                "serverfs_mcp.windows_v25.cli",
+                "core",
+                "--instance",
+                instance,
+                action,
+                *extra,
+                cwd=ROOT,
+                env=env,
+            )
+        )
+
+    native(
+        "configure",
+        "--config",
+        str(config),
+        "--auth-file",
+        str(auth),
+        "--port",
+        str(port),
+        "--hostname",
+        hostname,
+        *(("--policy-mode", "managed-file-only") if managed else ()),
+    )
+    assert storage.load("core", instance) == manifest
     protected = (config, auth, home / "service.json")
     expected = {p: p.read_bytes() for p in protected}
     generations = set()
@@ -390,32 +442,52 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
     passed = False
     try:
         attempted = True
-        installed = scheduler.install(manifest)
+        installed = native("install")
         assert installed["enabled"] is False and installed["running"] is False
         task_xml = home / "task.xml"
         expected[task_xml] = task_xml.read_bytes()
+        revision = None
         for index, release in enumerate((baseline, candidate, candidate)):
             assert _protected_tasks(manifest.task_name()) == prior_tasks
             assert _existing_instances() == prior_instances | {instance}
             assert scheduler.status(manifest)["enabled"] is False
             assert _current_identity(manifest) is None
             if index == 1:
+                assert not any(row.port == port for row in _windows_ipv4_tcp_listeners())
+                if managed:
+                    assert read_record(home, sid=sid).revision == revision
                 _install(release, python, sid, uv, env)
-            state = scheduler.start(manifest)
+                assert all(p.read_bytes() == expected[p] for p in expected)
+                assert scheduler.status(manifest)["enabled"] is False
+                assert _current_identity(manifest) is None
+            started = native("start")
+            state = scheduler.status(manifest)
             assert state["running"] is True and state["readiness"] == "verified"
+            if managed:
+                assert started["configuration_state"] == "applied"
+                gate = read_record(home, sid=sid)
+                assert gate.phase == "applied"
+                assert started["effective_revision"] == gate.revision
+                if revision is None:
+                    revision = gate.revision
+                else:
+                    assert revision == gate.revision
             identity = _current_identity(manifest)
             assert identity is not None
             generation = (identity.pid, identity.creation_time)
             assert generation not in generations
             generations.add(generation)
             asyncio.run(_mcp_read(port, token))
-            stopped = scheduler.stop(manifest)
+            assert not (workspace / "denied.txt").exists()
+            stopped = native("stop")
             assert stopped["enabled"] is False and stopped["running"] is False
             assert _current_identity(manifest) is None
             assert not any(row.port == port for row in _windows_ipv4_tcp_listeners())
             assert all(p.read_bytes() == expected[p] for p in expected)
             assert storage.load("core", instance) == manifest
             assert _protected_tasks(manifest.task_name()) == prior_tasks
+            if managed:
+                assert read_record(home, sid=sid).revision == revision
         assert len(generations) == 3
         passed = True
     finally:
@@ -429,7 +501,8 @@ def test_historical_file_only_core_scheduler_upgrade_and_restart(tmp_path: Path)
         assert scheduler.status(manifest)["registered"] is False
         assert _protected_tasks() == prior_tasks
         assert _existing_instances() == prior_instances | {instance}
-        if passed and local:
+        if passed:
             _remove_owned_root(root, instance, sid)
             assert _existing_instances() == prior_instances
-    print("WINDOWS_HISTORICAL_SCHEDULER_CORE_UPGRADE_RESTART_PASS")
+    if managed:
+        print("SAME_INSTANCE_MANAGED_WINDOWS_FILE_ONLY_FORWARD_UPGRADE=PASS")

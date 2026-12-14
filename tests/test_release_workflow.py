@@ -645,6 +645,10 @@ def test_integration_requires_forward_windows_scheduler_upgrade() -> None:
     assert "GetInstances(0)" in fixture and "InstanceGuid" in fixture
     assert "LastRunTime" not in fixture
     assert "SERVERFS_WINDOWS_SCHEDULER_ROLLBACK_LOCAL" in fixture
+    assert "SAME_INSTANCE_MANAGED_WINDOWS_FILE_ONLY_FORWARD_UPGRADE=PASS" in fixture
+    assert "for managed in (False, True):" in fixture
+    assert '("--policy-mode", "managed-file-only")' in fixture
+    assert 'assert revision == gate.revision' in fixture
     assert "_protected_tasks(manifest.task_name()) == prior_tasks" in fixture
     hosted = (
         ROOT / "windows/tests/test_windows_v27_scheduler_hosted_identity.py"
