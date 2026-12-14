@@ -14,6 +14,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from . import private_state
@@ -122,6 +123,10 @@ def _checkpoint_from_row(row: sqlite3.Row, max_bytes: int) -> ResultCheckpoint:
 class TaskStore:
     def __init__(self, state_dir: Path):
         self.state_dir = state_dir
+        # A Bridge owns one TaskStore. Keep its SQLite handle lifecycle and
+        # post-close ACL inspection in one critical section: NTFS can reject
+        # a named ACL query while another connection tears down WAL/SHM.
+        self._connection_lock = Lock()
         private_state.ensure_private_directory(
             state_dir,
             mode=0o700,
@@ -139,20 +144,22 @@ class TaskStore:
 
     @contextmanager
     def _connect(self) -> sqlite3.Connection:
-        con = sqlite3.connect(self.db_path, timeout=5.0)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA foreign_keys = ON")
-        con.execute("PRAGMA busy_timeout = 5000")
-        try:
-            yield con
-        except BaseException:
-            con.rollback()
-            raise
-        else:
-            con.commit()
-        finally:
-            con.close()
-            self._secure_database_files()
+        with self._connection_lock:
+            con = sqlite3.connect(self.db_path, timeout=5.0)
+            try:
+                con.row_factory = sqlite3.Row
+                con.execute("PRAGMA foreign_keys = ON")
+                con.execute("PRAGMA busy_timeout = 5000")
+                try:
+                    yield con
+                except BaseException:
+                    con.rollback()
+                    raise
+                else:
+                    con.commit()
+            finally:
+                con.close()
+                self._secure_database_files()
 
     def _secure_database_files(self) -> None:
         # §29: the WAL and SHM companions SQLite creates must not end up less confined than

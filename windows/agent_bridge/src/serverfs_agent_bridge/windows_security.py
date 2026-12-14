@@ -432,7 +432,8 @@ def read_object_security(path: pathlib.Path) -> ObjectSecurity:
         )
     if code != 0:
         raise BridgeError(
-            "PRIVATE_STATE_CHECK_FAILED", "the object security descriptor could not be read"
+            "PRIVATE_STATE_CHECK_FAILED",
+            f"the object security descriptor could not be read (Win32 error {code})",
         )
     try:
         control = wintypes.WORD()
