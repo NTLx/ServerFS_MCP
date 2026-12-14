@@ -244,9 +244,7 @@ def test_first_block_publication_failure_attempts_both_safeguards(
             verify=unexpected,
         )
     assert events == (
-        ["blocked", "cleanup-write-refused", "stop"]
-        if cleanup_write_fails
-        else ["blocked", "stop"]
+        ["blocked", "cleanup-write-refused", "stop"] if cleanup_write_fails else ["blocked", "stop"]
     )
     for revision in (OLD, NEW):
         with pytest.raises(ActivationError):
