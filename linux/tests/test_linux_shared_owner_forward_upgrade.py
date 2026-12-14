@@ -204,6 +204,11 @@ from serverfs_agent_bridge.linux_v0250_provision import main
 from serverfs_agent_bridge.render_config import build_policy_document
 from serverfs_agent_bridge.sync_config import _merge_derived_policy
 manifest, request, legacy = json.load(sys.stdin)
+# The v0.27 provisioner creates the intermediate bridge directory via
+# mkdir(parents=True). Establish a private umask at original installation;
+# never repair a deployed tree during the migration itself.
+if legacy:
+    os.umask(0o077)
 root = Path(manifest["root"])
 config = _merge_derived_policy({
     "socket_path": str(root / "bridge/run/bridge.sock"),
@@ -294,6 +299,8 @@ except Exception as exc:
                 ]
             ),
         )
+        if legacy:
+            assert (owner / "bridge").stat().st_mode & 0o777 == 0o700
         if mode == "shared":
             (owner / "serverfs.toml").write_bytes(owner_input)
             (owner / "serverfs.toml").chmod(0o600)
