@@ -236,6 +236,7 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
     source.mkdir(mode=0o700)
     config = source / "serverfs.toml"
     data = tmp_path / "alpha"
+    (data / "marker.txt").write_text("operability-fixture", encoding="utf-8")
 
     def policy(read_only, description="initial"):
         return (
@@ -256,9 +257,20 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
 
     def validate_contract(name, document):
         from jsonschema import Draft202012Validator
+        from referencing import Registry, Resource
 
-        schema = json.loads((contracts / name).read_text(encoding="utf-8"))
-        Draft202012Validator(schema).validate(document)
+        schemas = {
+            filename: json.loads((contracts / filename).read_text(encoding="utf-8"))
+            for filename in (
+                "capabilities-resource.schema.json",
+                "configuration-preview.schema.json",
+                "support-bundle.schema.json",
+            )
+        }
+        registry = Registry().with_resources(
+            (schema["$id"], Resource.from_contents(schema)) for schema in schemas.values()
+        )
+        Draft202012Validator(schemas[name], registry=registry).validate(document)
 
     def snapshot():
         record = op._container()
@@ -269,7 +281,8 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
             (op.root / ".env").read_bytes(),
             (op.derived / "activation.json").read_bytes(),
             (op.derived / "core.json").read_bytes(),
-            tuple(sorted(p.name for p in data.iterdir())),
+            (op.root / "compose.json").read_bytes(),
+            tuple(sorted((p.name, p.read_bytes()) for p in data.iterdir())),
         )
 
     def observe(operation, *, success=True):
@@ -352,6 +365,10 @@ def exercise_fresh_managed_file_only(tmp_path, instance, image_id, port, base, l
                 assert capabilities["workdirs"][0]["access"] == (
                     "read-write" if writable else "read-only"
                 )
+                read = await client.call_tool(
+                    "read_text_file", {"workdir": "alpha", "path": "marker.txt"}
+                )
+                assert not read.is_error and "operability-fixture" in str(read.content)
                 result = await client.call_tool(
                     "create_text_file",
                     {"workdir": "alpha", "path": name, "content": "fixture"},
