@@ -725,6 +725,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     from serverfs_mcp import linux_managed_upgrade as upgrade
     from serverfs_mcp.instance_operator import _publish
     from serverfs_mcp.managed_activation import (
+        ActivationChanged,
         ActivationFailed,
         ActivationRecord,
         hold_activation,
@@ -858,7 +859,8 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
         assert (operator.root / ".env").read_bytes() == operator.raw
         assert read_record(operator.derived).phase == "applied"
     elif scenario in {"failed-start", "connector-drift"}:
-        with pytest.raises(ActivationFailed):
+        expected_error = ActivationChanged if scenario == "connector-drift" else ActivationFailed
+        with pytest.raises(expected_error):
             upgrade.upgrade_file_only("fixture", target, base=operator.base)
         assert calls == ["stop", "start", "stop"]
         assert not record["State"]["Running"]
