@@ -38,6 +38,8 @@ def exercise_migrated_core_upgrade(tmp_path, legacy_image, images, baseline_pyth
     token = secrets.token_urlsafe(32)
     env = {
         "SERVERFS_HTTP_API_KEY": token,
+        "SERVERFS_HTTP_HOST": "0.0.0.0",
+        "SERVERFS_HTTP_PORT": "8000",
         "SERVERFS_HTTP_ALLOWED_HOSTS": f"127.0.0.1:{port}",
         "WORKDIR_03_ALIAS": "archive",
     }
