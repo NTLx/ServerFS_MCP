@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
+
 from serverfs_mcp.agent_lifecycle import render_request_from_config
 from serverfs_mcp.instance_identity import InstanceIdentity
 from serverfs_mcp.instance_operator import LinuxOperator

@@ -19,6 +19,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -256,9 +257,12 @@ def _installed_owner_worker(
     selected = _owner_release(bridge_id)
     release = selected
     if forward_release is not None:
+        action = arguments[0] if arguments else None
+        shared = module == "serverfs_agent_bridge.linux_managed_shared_update"
         if (
-            module != "serverfs_agent_bridge.linux_managed_shared_update"
-            or arguments not in (["inspect-upgrade"], ["apply-upgrade"])
+            action not in {"inspect-upgrade", "apply-upgrade"}
+            or (shared and len(arguments) != 1)
+            or (not shared and (len(arguments) != 3 or arguments[1] != "--core-id"))
             or payload.get("previous_release") != selected.name
             or payload.get("release") != forward_release
         ):
@@ -293,7 +297,7 @@ def _installed_owner_worker(
     )
     # A failed upgrade may have selected the candidate before failing;
     # the manager must fence the topology, never restore the old pointer.
-    expected = selected if arguments == ["inspect-upgrade"] else release
+    expected = selected if arguments and arguments[0] == "inspect-upgrade" else release
     if _owner_release(bridge_id) != expected:
         raise ValueError
     if (
@@ -1668,7 +1672,49 @@ class LinuxOperator:
             capability_diff=capability_diff,
         )
 
-    def restart(self):
+    def upgrade_owned(self, release):
+        """Switch only the installed dedicated Bridge, with its Core fenced."""
+        from . import SERVER_VERSION
+
+        if (
+            SERVER_VERSION != "0.29.0"
+            or self.bridge_id is None
+            or self.bridge_mode != "owned"
+            or os.path.lexists(self.root / "legacy-v0270.json")
+            or os.path.lexists(self.bridge_root / "legacy-v027-migration")
+        ):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        previous = _owner_release(self.bridge_id)
+        target = _owner_release(self.bridge_id, release)
+        if previous == target:
+            raise OperatorRefusal("NOT_VERIFIED")
+        with hold_activation(previous.parent.parent, _lock_name=".deployment.lock"):
+            if _owner_release(self.bridge_id) != previous:
+                raise ActivationChanged("Owner release changed")
+            return self.restart(forward=(previous, target))
+
+    def _forward_owned_worker(self, forward, action, payload):
+        previous, target = forward
+        try:
+            return _installed_owner_worker(
+                self.bridge_id,
+                "serverfs_agent_bridge.linux_managed_owner_update",
+                [action, "--core-id", self.identity.instance_id],
+                {**payload, "previous_release": previous.name, "release": target.name},
+                timeout=180,
+                forward_release=target.name,
+            )
+        except Exception:  # noqa: BLE001 - redact private worker evidence
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
+
+    def restart(self, *, forward=None):
+        if forward is not None and (
+            self.bridge_id is None
+            or self.bridge_mode != "owned"
+            or os.path.lexists(self.root / "legacy-v0270.json")
+            or self._fresh_owned_staged()
+        ):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         # A published legacy Owned pair is still blocked. This is not the
         # normal restart transaction (which requires an applied owner).
         if (
@@ -1692,6 +1738,35 @@ class LinuxOperator:
         initial = self._capture()
         initial_attachment = self._attachment(initial)
         coordinated = initial_attachment is not None and "next_generation" in initial_attachment
+        forward_record = forward_ingress = forward_document = forward_plan = None
+        if forward is not None:
+            # Do not apply any pending policy with a version change.
+            if coordinated or not initial_attachment or not initial_attachment["slots"]:
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+            forward_record = self._container()
+            if forward_record is None or not forward_record["State"]["Running"]:
+                raise OperatorRefusal("NOT_VERIFIED")
+            forward_plan = self._plan_candidate(
+                initial, self._previous(forward_record), initial_attachment
+            )
+            forward_document = self._validate_compose(forward_plan).encode()
+            observed = self.status(observation_only=True)
+            if (
+                forward_plan.recreate_core
+                or observed.get("configuration_state") != "applied"
+                or observed.get("component_state") != "ready"
+                or observed.get("effective_revision") != forward_plan.revision
+                or _private_bytes(self.derived, "core.json") != forward_plan.payload
+                or _private_bytes(self.root, "compose.json") != forward_document
+            ):
+                raise OperatorRefusal("NOT_VERIFIED")
+            forward_ingress = self._ingress_identity()
+            request = render_request_from_config(initial.workdirs, initial.settings)
+            if self._forward_owned_worker(
+                forward, "inspect-upgrade", {"request": request, "expected": initial_attachment}
+            ) != {"from_version": "0.28.0", "to_version": "0.29.0"}:
+                raise OperatorRefusal("NOT_VERIFIED")
+            coordinated = True
         if coordinated and self.bridge_mode == "shared":
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         verified_owner = None
@@ -1720,6 +1795,18 @@ class LinuxOperator:
                 if coordinated and initial_capture is not None
                 else self._attachment(candidate)
             )
+            if forward is not None:
+                record = self._container()
+                if (
+                    record is None
+                    or record["Id"] != forward_record["Id"]
+                    or (initial_capture is None and record["State"] != forward_record["State"])
+                    or _private_bytes(self.derived, "core.json") != forward_plan.payload
+                    or _private_bytes(self.root, "compose.json") != forward_document
+                    or not self._ingress_ready(forward_ingress)
+                    or _owner_release(self.bridge_id) not in forward
+                ):
+                    raise ActivationChanged("Owned upgrade identity changed")
             if initial_capture is None:
                 if candidate != initial or attachment != initial_attachment:
                     raise ActivationChanged("owner preflight changed")
@@ -1731,18 +1818,27 @@ class LinuxOperator:
         def stop():
             record = self._container()
             self._previous(record)
+            if forward is not None and (
+                record is None or record["Id"] != forward_record["Id"]
+            ):
+                raise ActivationError("Core stop identity changed")
             if record is not None and record["State"]["Running"]:
                 self._docker("stop", "-t", "10", record["Id"])
             record = self._container()
-            if record is not None and record["State"]["Running"]:
+            if (record is not None and record["State"]["Running"]) or (
+                forward is not None and (record is None or record["Id"] != forward_record["Id"])
+            ):
                 raise ActivationError("Core stop unverified")
 
         def publish(candidate):
             nonlocal plan
             policy, attachment = candidate
             plan = self._plan_candidate(policy, previous, attachment)
-            _publish(self.derived, "core.json", plan.payload)
-            _publish(self.root, "compose.json", self._validate_compose(plan).encode())
+            if forward is None:
+                _publish(self.derived, "core.json", plan.payload)
+                _publish(self.root, "compose.json", self._validate_compose(plan).encode())
+            elif plan != forward_plan or capture() != initial_capture:
+                raise ActivationChanged("Owned policy changed")
 
         def start():
             nonlocal ingress_identity
@@ -1758,7 +1854,12 @@ class LinuxOperator:
                 raise ActivationError("derived Compose declaration changed")
             if self._connector_identity() != connector_identity:
                 raise ActivationChanged("Connector identity changed")
-            ingress_identity = self._ensure_ingress(document)
+            if forward is None:
+                ingress_identity = self._ensure_ingress(document)
+            else:
+                if not self._ingress_ready(forward_ingress):
+                    raise ActivationChanged("File Ingress identity changed")
+                ingress_identity = forward_ingress
             if record is not None and not plan.recreate_core:
                 self._docker("start", old_id)
             else:
@@ -1841,7 +1942,11 @@ class LinuxOperator:
 
         if coordinated:
             assert owner_directory is not None and self.bridge_id is not None
-            generation = initial_attachment["next_generation"]
+            generation = (
+                initial_attachment["generation"]
+                if forward is not None
+                else initial_attachment["next_generation"]
+            )
             owner_revision = hashlib.sha256(
                 b"serverfs-owner-generation-v1\0" + bytes.fromhex(generation)
             ).hexdigest()
@@ -1860,19 +1965,28 @@ class LinuxOperator:
                     self._owner_worker(
                         "stop", {"generation": generation, "transaction": transaction}
                     )
+                    if forward is not None:
+                        # Inactive observation alone cannot certify an interrupted
+                        # version switch; do not report a proven safe recovery.
+                        raise ActivationError("Owned upgrade recovery requires native proof")
                     return
                 if capture() != initial_capture:
                     raise ActivationChanged("configuration changed before owner publication")
-                self._owner_worker(
-                    "apply",
-                    {
-                        "request": request,
-                        "expected": captured_attachment,
-                        "transaction": transaction,
-                    },
-                )
+                payload = {
+                    "request": request,
+                    "expected": captured_attachment,
+                    "transaction": transaction,
+                }
+                if forward is None:
+                    self._owner_worker("apply", payload)
+                elif self._forward_owned_worker(forward, "apply-upgrade", payload) != {
+                    "state": "published"
+                }:
+                    raise ActivationError("Owned release selection unverified")
 
             def start_owner():
+                if forward is not None and _owner_release(self.bridge_id) != forward[1]:
+                    raise ActivationError("Owned release selection changed")
                 if next_slots:
                     self._owner_worker(
                         "start", {"generation": generation, "transaction": transaction}
@@ -1880,7 +1994,9 @@ class LinuxOperator:
 
             def verify_owner(revision):
                 nonlocal verified_owner
-                if revision != owner_revision:
+                if revision != owner_revision or (
+                    forward is not None and _owner_release(self.bridge_id) != forward[1]
+                ):
                     return False
                 payload = {"request": request, "transaction": transaction}
                 deadline = time.monotonic() + 15
@@ -1897,6 +2013,10 @@ class LinuxOperator:
                             )
                             or (not next_slots and receipt["invocation"] is not None)
                             or (verified_owner is not None and receipt != verified_owner)
+                            or (
+                                forward is not None
+                                and receipt["revision"] != captured_attachment["revision"]
+                            )
                         ):
                             return False
                         if not next_slots or self._signed_owner_ready(generation, receipt["slots"]):
@@ -1910,7 +2030,11 @@ class LinuxOperator:
                 return False
 
             app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / self.bridge_id
-            with hold_activation(app, _lock_name=".deployment.lock"):
+            with (
+                hold_activation(app, _lock_name=".deployment.lock")
+                if forward is None
+                else nullcontext()
+            ):
                 result = apply_owned_activation(
                     self.derived,
                     owner_directory,
@@ -1941,6 +2065,15 @@ class LinuxOperator:
                 unchanged_owner_directory=owner_directory,
                 shared_probe=self.bridge_mode == "shared",
             )
+        if forward is not None:
+            if result.configuration_changed or _owner_release(self.bridge_id) != forward[1]:
+                raise ActivationChanged("Owned upgrade configuration changed")
+            observed = self.status(observation_only=True)
+            if (
+                observed.get("configuration_state") != "applied"
+                or observed.get("effective_revision") != result.revision
+            ):
+                raise ActivationError("Owned applied upgrade unverified")
         return {
             "effective_revision": result.revision,
             "configuration_changed": result.configuration_changed,

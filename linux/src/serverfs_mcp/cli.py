@@ -377,7 +377,9 @@ def build_parser() -> argparse.ArgumentParser:
         "upgrade", help="Upgrade an applied managed Core to the current release"
     )
     upgrade.add_argument("--instance", required=True)
-    upgrade.add_argument("--image-id", required=True)
+    selector = upgrade.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--image-id")
+    selector.add_argument("--bridge-release")
 
     return parser
 
@@ -519,7 +521,12 @@ def cmd_instance(args: argparse.Namespace) -> int:
         from .managed_operator import _error
 
         try:
-            result = upgrade_core(args.instance, args.image_id)
+            if args.bridge_release is None:
+                result = upgrade_core(args.instance, args.image_id)
+            else:
+                from .instance_operator import LinuxOperator
+
+                result = LinuxOperator(args.instance).upgrade_owned(args.bridge_release)
         except Exception as exc:  # noqa: BLE001 - redact native failure details
             code, reason = _error(exc)
             print(

@@ -631,6 +631,81 @@ def apply_request(
         )
 
 
+def forward_owned_release(
+    bridge_id: str, core_id: str, *, request, expected, previous_release, release, transaction=None
+):
+    """Candidate worker validates/changes only the dedicated Owner's executable."""
+    from .linux_managed_attachment import _capture_attachment, inspect_attachment
+    from .linux_managed_owner_process import capture_running_owner
+    from .linux_managed_stop_proof import capture_owner_stop_context, issue_owner_stop_proof
+    from .linux_v0250_install import prepare_forward_selection, select_forward_stopped
+
+    prepared = prepare_forward_selection(bridge_id, previous_release, release)
+    _service_action(bridge_id, None)
+
+    def capture():
+        value = _capture_attachment(bridge_id, core_id, request)
+        root, document, config, state, _, _, receipt = value
+        if (
+            not state.prepared_scope
+            or set(os.listdir(root / "core-bindings")) != {core_id}
+            or receipt != {k: v for k, v in expected.items() if k != "invocation"}
+        ):
+            raise ValueError("Owned installed authority differs")
+        # Reuse the policy-transition planner for root/ceiling/provider checks
+        # with a hypothetical new generation, without publishing it.
+        generation = "0" * 32 if receipt["generation"] != "0" * 32 else "1" * 32
+        _require_idle(config, state, {**document, "managed_generation": generation})
+        return value
+
+    def authority(value):
+        return value[:2] + value[3:]
+
+    initial = capture()
+    _, _, config, state, _, _, receipt = initial
+    generation = receipt["generation"]
+
+    def running_matches(running):
+        if (
+            running.invocation != expected["invocation"]
+            or Path(f"/proc/{running.main_pid}/cwd").resolve(strict=True) != prepared[1]
+        ):
+            raise ValueError("Owned running release differs")
+
+    if transaction is None:
+        with capture_running_owner(bridge_id) as running:
+            running_matches(running)
+            if inspect_attachment(bridge_id, core_id, request) != expected or authority(capture()) != authority(initial):
+                raise ValueError("Owned upgrade preflight changed")
+        return {"from_version": "0.28.0", "to_version": "0.29.0"}
+
+    require_blocked_owner(config.state_dir, generation=generation, transaction=transaction)
+    with capture_owner_stop_context(
+        bridge_id, config.state_dir, generation=generation, transaction=transaction
+    ) as context:
+        running_matches(context.running)
+        if authority(capture()) != authority(initial):
+            raise ValueError("Owned upgrade preflight changed")
+        _service_action(bridge_id, "stop")
+        require_owner_stopped(context.running)
+        if authority(capture()) != authority(initial):
+            raise ValueError("Owned stopped authority changed")
+        with _hold_existing_leases(config, state):
+            if (
+                os.path.lexists(config.socket_path)
+                or authority(_capture_attachment(bridge_id, core_id, request)) != authority(initial)
+                or TaskStore.inspect_managed_transition_blockers(
+                    config.state_dir, core_id=core_id, rebound_aliases=()
+                )
+            ):
+                raise ValueError("Owned stopped state is unsafe")
+            issue_owner_stop_proof(context)
+            select_forward_stopped(bridge_id, prepared, context)
+            if authority(_capture_attachment(bridge_id, core_id, request)) != authority(initial):
+                raise ValueError("Owned authority changed during release selection")
+    return {"state": "published"}
+
+
 def _service_action(bridge_id: str, action: str | None, *, require_disabled=False) -> None:
     """Only the installed named user template, never an arbitrary unit."""
     import subprocess
@@ -721,6 +796,8 @@ def main() -> int:
             "prepare",
             "preview",
             "apply",
+            "inspect-upgrade",
+            "apply-upgrade",
             "start",
             "stop",
             "verify",
@@ -787,6 +864,13 @@ def main() -> int:
             )
             if "next_generation" in result:
                 _service_action(args.bridge_id, None)
+        elif args.action in {"inspect-upgrade", "apply-upgrade"}:
+            fields = {"request", "expected", "previous_release", "release"}
+            if args.action == "apply-upgrade":
+                fields.add("transaction")
+            if set(payload) != fields:
+                raise ValueError("invalid Owned upgrade input")
+            result = forward_owned_release(args.bridge_id, args.core_id, **payload)
         elif args.action == "apply":
             apply_request(
                 args.bridge_id,
