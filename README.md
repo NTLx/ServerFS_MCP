@@ -8,9 +8,9 @@
 - [文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**ServerFS MCP v0.28.0**
+**ServerFS MCP v0.29.0**
 
-Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.28.0.md)与[发布验收清单](docs/v0.28.0-release-checklist.md)。
+Linux、macOS 和 Windows 各自拥有独立的 Core、Agent Bridge、构建、测试与部署实现，共享公开 MCP 契约。支持按授权别名发现任务、已提交的部分结果快照和受限的签名 v2 幂等重试。详见[发布说明](docs/releases/v0.29.0.md)与[发布验收清单](docs/v0.29.0-release-checklist.md)。
 
 ServerFS MCP 是一个跨平台、自托管的 MCP 文件系统服务。它将明确配置的本地目录（Workdir）开放给 AI 客户端，默认只读，写入具有 revision 保护；按需增加二进制传输、确定性仓库操作（Repo Ops）和宿主机 Agent 委托。不提供 Shell 或通用命令执行接口。
 
@@ -40,7 +40,7 @@ Shared Core 不拥有 Bridge owner 的生命周期，也不能通过共享用户
 
 ## 修改已有 managed 实例的配置
 
-v0.28.0 将安装、管理员策略与运行状态分离。在所属宿主机定位私有策略文件、使用本地编辑器修改，然后应用配置，无需重新安装服务。将示例 ID `blue` 替换为实际 managed Core ID：
+自 v0.28.0 起，安装、管理员策略与运行状态分离。v0.29.0 在现有管理入口增加只读配置预览和脱敏诊断报告。在所属宿主机定位私有策略文件、使用本地编辑器修改，然后应用配置，无需重新安装服务。将示例 ID `blue` 替换为实际 managed Core ID：
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -48,7 +48,7 @@ serverfs instance restart --instance <id>
 serverfs instance status --instance <id>
 ```
 
-可选的 `validate` 是只读预检，restart 始终重新校验。Linux 挂载变化可能使用已有镜像仅重建目标 Core 容器。Shared Owner 策略变更须独立授权并协调附属 Core。安装、身份、HTTP 准入、凭据轮换与旧版迁移仍属于独立操作。详见[Managed 实例运维指南](docs/managed-instance-operations.md)。
+可选的 `serverfs instance preview --instance <id>` 显示配置影响及证据边界；`validate` 是更深入的只读预检，restart 始终重新校验。Linux 挂载变化可能使用已有镜像仅重建目标 Core 容器。Shared Owner 策略变更须独立授权并协调附属 Core。安装、身份、HTTP 准入、凭据轮换与旧版迁移仍属于独立操作。详见[Managed 实例运维指南](docs/managed-instance-operations.md)。
 
 ## 选择平台
 
@@ -68,6 +68,8 @@ serverfs instance status --instance <id>
 
 Workdir 限制、deny/reserved 路径策略、revision 检查与写入授权不因入口变化而扩大。HTTP Core 配置精确 Host/Origin 准入；公网接入须有调用方认证。Tunnel 凭据与 HTTP 调用方凭据分离。Bridge 接入需要逐 Core 的显式授权，不将同 UID/SID 视为可信身份。
 
+支持 MCP Resources 的 Host 可读取 `serverfs://capabilities` 获取当前实例的配置能力摘要；它不是 Bridge 或 Provider 的在线健康证明，不支持 Resources 时继续使用原有发现工具。管理端可执行 `serverfs instance support-bundle --instance <id>` 获取脱敏 JSON 诊断报告；未知、未检查或部分证据不代表健康。
+
 ## 开发工作目录
 
 各平台独立的源码、构建与测试工作目录分别为 [Linux](linux/)、[macOS](macos/) 和
@@ -83,4 +85,4 @@ Workdir 限制、deny/reserved 路径策略、revision 检查与写入授权不�
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/agent-bridge/) · [Agent Skills](skills/README.md)（七个 Skills 与仅包含 Skills 的 Plugin）
 - [仓库文档索引](docs/README.md) · [维护者指南](docs/maintainers/README.md)
 
-使用 v0.28.0 对应的已验证发布产物。已有 v0.27.0 实例须按平台手册实施显式正向迁移；不支持跨版本降级。迁移失败时保留私有状态和安全门禁，不强制恢复旧权限。实际公网接入在各实例迁移时单独验证。
+使用 v0.29.0 对应的已验证发布产物；若尚未发布，请勿将候选版本当作稳定版本。正向升级仅面向 v0.28.0，须有适用拓扑的明确迁移步骤及验收证据；不支持跨版本降级。迁移失败时保留私有状态和安全门禁，不强制恢复旧权限。实际公网接入在各实例迁移时单独验证。

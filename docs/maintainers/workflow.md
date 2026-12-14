@@ -26,7 +26,7 @@ Never disguise, fragment or relocate instructions to evade a provider safety che
 
 ### Platform runtime / filesystem / security / base deployment
 
-For v0.28.0, run development commands from the owning `linux/`, `macos/` or `windows/` directory. Platform-local validation is not deployment or release authorization.
+Run development commands from the owning `linux/`, `macos/` or `windows/` directory. Platform-local validation is not deployment or release authorization.
 
 In each platform's own Core directory:
 
@@ -95,7 +95,7 @@ uv run --no-project --python 3.12 python deployment/plugin/package_plugin.py bui
 
 The archive must contain exactly one top-level `serverfs/` Plugin, its `plugin.json`, and the seven runtime Skill directories with Markdown references. Verify tag-matched archive contents; no packaged link escapes its Skill directory. It must not contain `skills/README.md`, local configuration, source/VCS state, `mcp.json`, credentials, or a parallel `.codex-plugin/plugin.json`.
 
-The v0.28.0 `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
+The target release's `plugin.json` version must equal all six platform-local Core and Bridge project versions. On a release tag, the packaging command also receives `--tag vX.Y.Z` and fails closed unless tag, project and Plugin versions agree. Agent Skill instructions must keep platform/source-of-truth links current; do not copy the whole `.env`/TOML schema into skill prose merely to satisfy a test.
 
 ### Release metadata and Registry
 

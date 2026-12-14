@@ -8,9 +8,9 @@
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**ServerFS MCP v0.28.0**
+**ServerFS MCP v0.29.0**
 
-Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.28.0.md) and [release checklist](docs/v0.28.0-release-checklist.md).
+Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.29.0.md) and [release checklist](docs/v0.29.0-release-checklist.md).
 
 ServerFS MCP is a cross-platform, self-hosted MCP filesystem service. It exposes explicitly configured local directories (workdirs) to AI clients, with read-only defaults and revision-guarded writes. Optional binary transfer, deterministic repository operations (Repo Ops) and host Agent delegation extend its capabilities. There is no shell or general command-execution interface.
 
@@ -40,7 +40,7 @@ A Shared Core does not own the Bridge lifecycle or gain extra authority from a s
 
 ## Configure an existing managed instance
 
-v0.28.0 separates installation, administrator policy and runtime state. On the owning host, locate the private policy, edit it locally, and apply it without reinstalling the service. Replace the example ID `blue` with the actual managed Core ID:
+Since v0.28.0, installation, administrator policy and runtime state are separate. v0.29.0 adds read-only configuration preview and redacted diagnostics to the existing local management interface. On the owning host, locate the private policy, edit it locally, and apply it without reinstalling the service. Replace the example ID `blue` with the actual managed Core ID:
 
 ```sh
 serverfs instance config-path --instance <id>
@@ -48,7 +48,7 @@ serverfs instance restart --instance <id>
 serverfs instance status --instance <id>
 ```
 
-Optional `validate` is read-only; restart always validates. Linux mount changes may recreate only the selected Core container using its existing image. Shared owner changes require separately authorized owner-level coordination. Installation, identity, HTTP admission, credential rotation and legacy migration remain distinct operations. See [Managed instance operations](docs/managed-instance-operations.md).
+Optional `serverfs instance preview --instance <id>` reports configuration impact and evidence limits; `validate` is a deeper read-only preflight. Restart always validates. Linux mount changes may recreate only the selected Core container using its existing image. Shared owner changes require separately authorized owner-level coordination. Installation, identity, HTTP admission, credential rotation and legacy migration remain distinct operations. See [Managed instance operations](docs/managed-instance-operations.md).
 
 ## Choose a platform
 
@@ -68,6 +68,8 @@ Signed-v2 retry is available only when the current attachment/runtime advertises
 
 Workdir containment, deny/reserved-path policy, revision checks and write authorization do not expand with ingress choice. Configure exact HTTP Host/Origin admission; public ingress requires caller authentication. Tunnel credentials are separate from HTTP caller credentials. Bridge attachment requires explicit per-Core authorization rather than trusting a shared UID/SID.
 
+Hosts supporting MCP Resources can read `serverfs://capabilities` for a compact summary of the current instance's configured capabilities. It is not live Bridge or provider health evidence; fall back to existing discovery tools on other Hosts. Operators can run `serverfs instance support-bundle --instance <id>` for a redacted JSON diagnostic report. Unknown, unchecked and partial evidence do not establish health.
+
 ## Development checkout
 
 The independent source and build/test directory is [Linux](linux/), [macOS](macos/) or
@@ -84,4 +86,4 @@ Choose the intended installation topology first. A minimal file-only Core is suf
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use verified v0.28.0 release artifacts. Upgrade an existing v0.27.0 instance through its explicit platform migration procedure; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.
+Use verified v0.29.0 release artifacts; if not yet published, do not treat the candidate as stable. Forward upgrade targets v0.28.0 installations only, and requires a documented, verified path for the exact topology; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.

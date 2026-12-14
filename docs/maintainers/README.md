@@ -4,7 +4,7 @@
 
 ## Current product scope
 
-ServerFS MCP v0.28.0 is the current documentation target. Read the [release notes](../releases/v0.28.0.md), [release checklist](../v0.28.0-release-checklist.md), [configuration/deployment ADR](../architecture/v0.28.0-configuration-deployment-decoupling.md) and [lifecycle contract](../../contracts/v0.28.0/configuration-lifecycle.md). The three independent implementations share public contracts and release gates. Acceptance and publication are evidence-based and separately authorized.
+ServerFS MCP v0.29.0 is the documentation target. Read the [release notes](../releases/v0.29.0.md), [release checklist](../v0.29.0-release-checklist.md), [configuration/deployment ADR](../architecture/v0.28.0-configuration-deployment-decoupling.md) and [lifecycle contract](../../contracts/v0.28.0/configuration-lifecycle.md). The three independent implementations share public contracts and release gates. Acceptance and publication are evidence-based and separately authorized.
 
 ## Read order
 
