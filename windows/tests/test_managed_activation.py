@@ -245,6 +245,69 @@ def test_invalid_preflight_does_not_stop_or_change_authority(journal):
     assert require_activation(root, OLD, **options).phase == "applied"
 
 
+@pytest.mark.parametrize("cleanup_write_fails", [False, True])
+def test_first_block_publication_failure_attempts_both_safeguards(
+    journal, monkeypatch, cleanup_write_fails
+):
+    from contextlib import contextmanager
+
+    from serverfs_mcp import managed_activation as module
+
+    root, options = journal
+    with hold_activation(root, **options) as write:
+        write(ActivationRecord("applied", OLD, TRANSACTION))
+    real_hold = module.hold_activation
+    events = []
+
+    @contextmanager
+    def hold_with_failure(directory, **kwargs):
+        with real_hold(directory, **kwargs) as write:
+
+            def injected(record):
+                if record.phase == "failed" and cleanup_write_fails:
+                    events.append("cleanup-write-refused")
+                    raise OSError("injected cleanup publication failure")
+                write(record)
+                if record.phase == "blocked":
+                    # The native replacement completed, but publication
+                    # reported failure (e.g. durability/read-back error).
+                    events.append("blocked")
+                    raise OSError("injected post-publication failure")
+
+            yield injected
+
+    def stop():
+        events.append("stop")
+        assert read_record(root, **options).phase == (
+            "blocked" if cleanup_write_fails else "failed"
+        )
+
+    def unexpected(*args):
+        pytest.fail("failed initial publication must not publish or start")
+
+    monkeypatch.setattr(module, "hold_activation", hold_with_failure)
+    message = "recovery is unverified" if cleanup_write_fails else "Core stopped"
+    with pytest.raises(module.ActivationFailed, match=message):
+        apply_activation(
+            root,
+            **options,
+            capture=lambda: NEW,
+            revision_of=lambda c: c,
+            stop=stop,
+            publish=unexpected,
+            start=unexpected,
+            verify=unexpected,
+        )
+    assert events == (
+        ["blocked", "cleanup-write-refused", "stop"]
+        if cleanup_write_fails
+        else ["blocked", "stop"]
+    )
+    for revision in (OLD, NEW):
+        with pytest.raises(ActivationError):
+            require_activation(root, revision, **options)
+
+
 @pytest.mark.parametrize("failure", ["stop", "edit", "publish", "start", "verify"])
 def test_failed_transition_never_allows_stale_start(journal, failure):
     root, options = journal

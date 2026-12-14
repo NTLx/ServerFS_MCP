@@ -692,9 +692,10 @@ def apply_activation(
         candidate = capture()
         revision = revision_of(candidate)
         transaction = secrets.token_hex(16)
-        # This durable block precedes any service mutation.
-        write(ActivationRecord("blocked", revision, transaction))
+        # Even a failed native replacement/read-back can have published
+        # the block. Include the first write in the fail-closed boundary.
         try:
+            write(ActivationRecord("blocked", revision, transaction))
             stop()
             if capture() != candidate:
                 raise ActivationChanged("configuration changed before publication")
