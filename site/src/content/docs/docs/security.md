@@ -57,7 +57,7 @@ Optional Linux file ingress uses a separate egress-enabled sidecar with no workd
 
 ## 5. Configuration and activation authority
 
-Only the trusted local administrator edits private managed TOML. Core cannot issue owner grants. Validate before disrupting service; a refused preflight leaves the old policy in effect. A partially published or unverified generation fails closed. The local manager reconciles derived policy, exact mounts and grants without reinstalling or widening access. Never edit derived state or clear recovery guards. Forward migration from v0.27.0 is supported only on documented paths; cross-version downgrade is not supported.
+Only the trusted local administrator edits private managed TOML. Core cannot issue owner grants. Validate before disrupting service; a refused preflight leaves the old policy in effect. A partially published or unverified generation fails closed. The local manager reconciles derived policy, exact mounts and grants without reinstalling or widening access. Never edit derived state or clear recovery guards. Forward upgrade from v0.28.0 requires a documented, verified path for the exact topology; cross-version downgrade is not supported.
 
 ## 6. Host execution and component identity
 

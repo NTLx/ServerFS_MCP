@@ -114,7 +114,7 @@ A user's cron entry can be used instead, not in addition. Timer status alone is 
 
 ## Publish through ServerFS
 
-For a v0.28.0 managed Core, locate its installed private TOML with `serverfs instance config-path --instance <id>`. Add a unique read-only workdir, explicitly disabling optional execution and binary capability:
+For a v0.29.0 managed Core, locate its installed private TOML with `serverfs instance config-path --instance <id>`. Add a unique read-only workdir, explicitly disabling optional execution and binary capability:
 
 ```toml title="TOML example"
 [[workdirs]]
@@ -130,7 +130,7 @@ repo_ops_enabled = false
 
 Follow [Configuration](../configuration/) to validate, restart and verify the selected Core. Do not edit env slots in a managed deployment.
 
-For explicit non-managed Compose, use the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for a separate read-only workdir and its mount. Do not mix configuration paths. Adding a mount recreates only the selected Core, not unrelated components.
+For explicit non-managed Compose, use the [Linux deployment runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) for a separate read-only workdir and its mount. Do not mix configuration paths. Adding a mount recreates only the selected Core, not unrelated components.
 
 Verify the exact exposed directory, including unexpected entries and symlinks:
 

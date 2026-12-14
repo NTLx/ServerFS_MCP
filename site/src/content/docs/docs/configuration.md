@@ -3,7 +3,7 @@ title: Configuration
 description: Configure a Core, its workdirs and optional capabilities.
 ---
 
-Each Core has its own configuration. For managed named instances, edit the private administrator TOML and restart the selected instance. Installation identity, HTTP admission and Connector credentials remain separate. Existing v0.27.0 installations require explicit forward migration before using managed policy.
+Each Core has its own configuration. For managed named instances, edit the private administrator TOML and restart the selected instance. Installation identity, HTTP admission and Connector credentials remain separate. Existing v0.28.0 instances use their version-matched management commands; upgrading to v0.29.0 requires an explicit, verified path for the exact topology.
 
 ## 1. Choose the configuration format
 
@@ -16,7 +16,7 @@ Each Core has its own configuration. For managed named instances, edit the priva
 
 </div>
 
-Use the v0.28.0 platform-local templates: [Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/serverfs.toml.example), [Linux deployment env](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/.env.example), [macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/serverfs.toml.example) and [Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/serverfs.toml.example). Replace active example paths and keep private inputs outside every exposed workdir. Do not combine legacy Linux env-slot policy with managed TOML.
+Use the v0.29.0 platform-local templates: [Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/serverfs.toml.example), [Linux deployment env](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/.env.example), [macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/serverfs.toml.example) and [Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/windows/serverfs.toml.example). Replace active example paths and keep private inputs outside every exposed workdir. Do not combine legacy Linux env-slot policy with managed TOML.
 
 ## 2. Define the smallest necessary workdir
 
@@ -105,7 +105,7 @@ Default limits include 512 KiB / 500 lines per text-read page, 1 MiB per text mu
 
 ## 4. Configure HTTP admission separately
 
-For Linux, choose internal-only HTTP or direct publication using the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md). The Core listener is independent of the published host port. Empty Linux Host policy derives `serverfs-mcp:<HTTP_PORT>`; admit only the actual authorities needed. Empty Origin policy rejects nonempty Origin. Preserve DNS-rebinding protection and use HTTPS for public access.
+For Linux, choose internal-only HTTP or direct publication using the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md). The Core listener is independent of the published host port. Empty Linux Host policy derives `serverfs-mcp:<HTTP_PORT>`; admit only the actual authorities needed. Empty Origin policy rejects nonempty Origin. Preserve DNS-rebinding protection and use HTTPS for public access.
 
 Named native HTTP admission requires an exact configured hostname and loopback authority; follow the [macOS](../macos-native/) or [Windows](../windows-native/) runbook rather than the Linux env template.
 
@@ -181,4 +181,4 @@ A successful restart means the captured policy was applied and affected readines
 A Shared Core cannot change its owner's authority. Owner-level policy requires separately authorized coordination of the full attached set with `serverfs owner validate/status/restart --bridge-id <id>` (separate verbs). Do not edit derived grants or bindings or blindly retry pending/failed Shared commits. No general cross-invocation recovery mutation is supported; preserve leases and guards and fail closed. Installation, endpoint, authentication and credential changes remain separate operations.
 :::
 
-See [Managed instance operations](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/managed-instance-operations.md) for command results and refusal boundaries. Verify authenticated MCP, expected tools, safe reads and denied operations; configuration text or a running task is not proof. See [Security](../security/).
+See [Managed instance operations](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/managed-instance-operations.md) for command results and refusal boundaries. Verify authenticated MCP, expected tools, safe reads and denied operations; configuration text or a running task is not proof. See [Security](../security/).

@@ -5,7 +5,7 @@ description: Choose a minimal Core topology with optional ingress and host execu
 
 ServerFS MCP gives AI clients controlled access to explicitly configured local directories (workdirs). Read-only is the default; writes require explicit policy and revision checks. Optional capabilities add bounded binary transfer, deterministic Repo Ops and host Agent delegation without exposing a general shell.
 
-Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. In v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. Use the verified [v0.28.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.28.0); existing v0.27.0 instances require an explicit forward migration. Cross-version downgrade is unsupported.
+Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. Since v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. v0.29.0 adds configuration preview, redacted diagnostics and the capability discovery Resource. Use the verified [v0.29.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0); existing v0.28.0 instances require a verified forward-upgrade path for the exact topology. Cross-version downgrade is unsupported.
 
 ## Start here
 
@@ -59,4 +59,4 @@ Committed partial results can be read by snapshot. Signed-v2 retry is restricted
 
 ## Operate and maintain
 
-Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [v0.28.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).
+Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [v0.29.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/v0.29.0-release-checklist.md).

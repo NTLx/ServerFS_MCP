@@ -17,12 +17,12 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Platform | Start here |
 | --- | --- |
 | Linux amd64 / arm64 | Docker Compose; the direct HTTP example below |
-| Apple Silicon macOS 27, APFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [native overview](../macos-native/) · local stdio |
-| Windows 11 x64, NTFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [native overview](../windows-native/) · local stdio |
+| Apple Silicon macOS 27, APFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [native overview](../macos-native/) · local stdio |
+| Windows 11 x64, NTFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [native overview](../windows-native/) · local stdio |
 
 </div>
 
-Use verified v0.28.0 artifacts and matching source. For new instances prefer the supported managed path. Existing v0.27.0 installations require an explicit forward migration; never reinstall to apply ordinary policy.
+Use verified v0.29.0 artifacts and matching source. For new instances prefer the supported managed path. Upgrade an existing v0.28.0 installation only through a verified forward path for its topology; never reinstall to apply ordinary policy.
 
 ## 2. Linux: managed file-only HTTP Core
 
@@ -37,7 +37,7 @@ read_only = true
 
 ```bash title="Bash example"
 # Use the verified local release image; inspect does not pull it.
-IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.28.0
+IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.29.0
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
 serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id "${IMAGE_ID:?Verified local image ID required}" --http-port 18080
 serverfs instance restart --instance blue
@@ -45,7 +45,7 @@ serverfs instance status --instance blue
 serverfs instance config-path --instance blue
 ```
 
-Staging does not pull/build the image or start services. It creates private installation state and a unique bearer credential in the private `.env`; read it locally for client configuration, never print it in logs. For later policy changes, edit the installed TOML returned by `config-path`, then restart the same instance. This is not a legacy migration command. Follow the [v0.28.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) for Owned/Shared provisioning and supported ingress.
+Staging does not pull/build the image or start services. It creates private installation state and a unique bearer credential in the private `.env`; read it locally for client configuration, never print it in logs. For later policy changes, edit the installed TOML returned by `config-path`, then restart the same instance. This is not a legacy migration command. Follow the [v0.29.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) for Owned/Shared provisioning and supported ingress.
 
 For specialized overlay-based deployments (internal-only, OAuth, additional ingress or file ingress), follow the explicit Compose procedure in the current Linux runbook. Do not combine non-managed env-slot configuration with managed TOML.
 
@@ -78,4 +78,4 @@ For a persistent HTTP service, use the platform's managed File-only procedure li
 - Agent delegation or deterministic [Repo Ops](../repo-ops/): choose the platform's supported [host Bridge](../agent-bridge/) installation topology, with the exact Core identity and allowed workdir/method scope. Adding a missing Bridge to an installed file-only instance requires a separate supported installation or migration, not the ordinary policy restart. Do not start a provider runtime just to enable Repo Ops.
 - [Binary transfer](../binary-transfer/): enable the capability explicitly; optional file ingress is a separate sidecar path.
 
-For exact v0.28.0 installation, explicit Compose and forward migration procedures, see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md). Cross-version downgrade is unsupported; keep failed state and authorization fences intact. If operating another platform, use its native runbook rather than translating these Docker commands.
+For v0.29.0 installation, explicit Compose and forward-upgrade boundaries, see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md). Cross-version downgrade is unsupported; keep failed state and authorization fences intact. If operating another platform, use its native runbook rather than translating these Docker commands.

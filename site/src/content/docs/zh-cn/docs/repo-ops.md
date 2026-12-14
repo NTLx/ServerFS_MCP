@@ -45,7 +45,7 @@ agent_mode = "disabled"
 repo_ops_enabled = true
 ```
 
-使用实际平台的绝对路径，按 [配置](../configuration/) 应用。Owned 由该 Core 的权威策略派生 owner 策略；Shared 由独立 owner 授权并协调变更。不要编辑派生 JSON、grant 或绑定。Linux 显式非 managed Compose 部署使用其独立 owner 配置与签名 grant，见 [Linux 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。macOS Shared 不支持 Repo Ops。
+使用实际平台的绝对路径，按 [配置](../configuration/) 应用。Owned 由该 Core 的权威策略派生 owner 策略；Shared 由独立 owner 授权并协调变更。不要编辑派生 JSON、grant 或绑定。Linux 显式非 managed Compose 部署使用其独立 owner 配置与签名 grant，见 [Linux 手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md)。macOS Shared 不支持 Repo Ops。
 
 已授权的只读仓库可执行检查；commit、push 和所有 named action 均要求可写策略及 writer lease，无需 Agent Provider。Named action 定义在对应权威 workdir 策略的 `repo_actions` 中。
 

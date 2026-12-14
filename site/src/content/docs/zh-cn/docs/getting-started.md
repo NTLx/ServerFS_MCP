@@ -17,12 +17,12 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 | 平台 | 部署入口 |
 | --- | --- |
 | Linux amd64 / arm64 | Docker Compose；使用下方直接 HTTP 示例 |
-| Apple Silicon macOS 27、APFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [原生部署概览](../macos-native/) · 本地 stdio |
-| Windows 11 x64、NTFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [原生部署概览](../windows-native/) · 本地 stdio |
+| Apple Silicon macOS 27、APFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [原生部署概览](../macos-native/) · 本地 stdio |
+| Windows 11 x64、NTFS | [纯文件 HTTP 运维步骤](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [原生部署概览](../windows-native/) · 本地 stdio |
 
 </div>
 
-使用经过验证的 v0.28.0 产物及匹配源码。新建实例优先采用受支持的 managed 路径；已有 v0.27.0 实例须显式正向迁移，普通策略变更不得重新安装。
+使用经过验证的 v0.29.0 产物及匹配源码。新建实例优先采用受支持的 managed 路径；已有 v0.28.0 实例仅在相应拓扑的正向升级路径已验证时升级，普通策略变更不得重新安装。
 
 ## 2. Linux：managed 纯文件 HTTP Core
 
@@ -37,7 +37,7 @@ read_only = true
 
 ```bash title="Bash 示例"
 # 确认已验证且存在于本机的版本镜像；inspect 不会拉取镜像。
-IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.28.0
+IMAGE_REF=ghcr.io/ntlx/serverfs_mcp:0.29.0
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
 serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id "${IMAGE_ID:?Verified local image ID required}" --http-port 18080
 serverfs instance restart --instance blue
@@ -45,7 +45,7 @@ serverfs instance status --instance blue
 serverfs instance config-path --instance blue
 ```
 
-Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状态，在私有 `.env` 中生成唯一 bearer 凭据，仅在本地读取并配置客户端，禁止输出到日志。后续修改 `config-path` 返回的已安装 TOML，再重启同一实例。这不是旧版迁移命令。Owned/Shared 配置及支持的入口以 [v0.28.0 Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) 为准。
+Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状态，在私有 `.env` 中生成唯一 bearer 凭据，仅在本地读取并配置客户端，禁止输出到日志。后续修改 `config-path` 返回的已安装 TOML，再重启同一实例。这不是旧版迁移命令。Owned/Shared 配置及支持的入口以 [v0.29.0 Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) 为准。
 
 需要内部网络、OAuth、额外入口或文件入口等特殊 overlay 组合时，使用当前 Linux 手册的显式 Compose 路径，不得将非 managed 的 env 槽位策略与 managed TOML 混用。
 
@@ -78,4 +78,4 @@ serverfs serve --config <absolute-private-config-path>
 - Agent 委托或确定性 [Repo Ops](../repo-ops/)：选择平台支持的[宿主机 Bridge](../agent-bridge/) 安装拓扑，明确 Core 身份和 Workdir/方法范围。已安装的纯文件实例增加 Bridge 需要独立的受支持安装或迁移，而非普通策略重启。不要仅为启用 Repo Ops 而启动 Agent Provider。
 - [二进制传输](../binary-transfer/)：显式启用能力；可选文件入口采用独立 sidecar。
 
-v0.28.0 的完整安装、显式 Compose 配置与正向迁移步骤见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md)。不支持跨版本降级；失败时保留状态与授权门禁。其他平台使用各自原生手册，不直接翻译 Docker 命令。
+v0.29.0 的安装、显式 Compose 配置与正向升级边界见 [Linux 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md)。不支持跨版本降级；失败时保留状态与授权门禁。其他平台使用各自原生手册，不直接翻译 Docker 命令。

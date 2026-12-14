@@ -43,7 +43,7 @@ Owned uses the authoritative Core policy; Shared requires independent owner auth
 
 ## Validate Bridge and runtime
 
-Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. Treat only the current attachment and runtime's own measured behavior as acceptance.
+Use the named [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md), [macOS](../macos-native/) or [Windows](../windows-native/) runbook to verify the owner, attachment and effective workdir policy. `list_agent_runtimes` checks executable availability and reports cached capabilities for the matching profile; it does not launch an Agent or prove authentication. A successful authorized task negotiates the protocol and records measured capabilities. Test on a disposable authorized workdir, inspect the terminal result/events and confirm cleanup. Treat only the current attachment and runtime's own measured behavior as acceptance.
 
 ## Task operation semantics
 

@@ -45,7 +45,7 @@ agent_mode = "disabled"
 repo_ops_enabled = true
 ```
 
-Use the actual absolute native path and apply through [Configuration](../configuration/). Owned derives owner policy from the authoritative Core policy; Shared requires separate owner authorization and coordinated changes. Never edit derived JSON, grants or bindings. Explicit non-managed Linux Compose uses independent owner configuration and signed grants; see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md). macOS Shared does not support Repo Ops.
+Use the actual absolute native path and apply through [Configuration](../configuration/). Owned derives owner policy from the authoritative Core policy; Shared requires separate owner authorization and coordinated changes. Never edit derived JSON, grants or bindings. Explicit non-managed Linux Compose uses independent owner configuration and signed grants; see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md). macOS Shared does not support Repo Ops.
 
 Inspection works on an authorized read-only repository. Commit, push and every named action require writable policy and the writer lease; no Agent provider is required. Define named actions in `repo_actions` under the applicable authoritative workdir policy.
 

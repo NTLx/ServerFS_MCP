@@ -22,7 +22,7 @@ File-only and owned Cores support optional OpenAI and Cloudflare Connectors. Sha
 
 ## Deploy
 
-Use verified v0.28.0 artifacts and the [native runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/macos/deployment/macos/README.md). Existing v0.27.0 instances require an explicit forward migration.
+Use verified v0.29.0 artifacts and the [native runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/deployment/macos/README.md). Upgrade existing v0.28.0 instances only through a verified forward path for the exact topology.
 
 1. From the `macos/` platform root, prepare the version-matched Core (and optional Bridge) environments and build a signed template App in a fresh private location.
 2. Prepare a private native TOML, a distinct loopback port and private HTTP admission input. The Host allowlist must exactly match the configured hostname followed by the loopback authority.
@@ -39,4 +39,4 @@ For same-provider additional Connector IDs, predeclare them at file-only/owned s
 
 Check anonymous denial, authenticated MCP initialization, safe workdir access and any explicitly enabled Agent/Repo Ops tools. A registered job does not prove public reachability. Operate each Connector by its exact identity; check that unrelated components remain running and reinitialize the session after restart.
 
-Stop Connectors before stopping their Core or owned pair. Shared Core operations never manage the owner Bridge. The named staging commands create new instances; use an explicit migration and same-version recovery plan for existing deployments. Cross-version downgrade is not supported. Ordinary launchd process-group cleanup is not a general prior-provider-stop proof; unknown execution retains recovery guards. Release-level acceptance and limitations for the managed lifecycle are tracked in the [v0.28.0 checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/docs/v0.28.0-release-checklist.md).
+Stop Connectors before stopping their Core or owned pair. Shared Core operations never manage the owner Bridge. The named staging commands create new instances; use an explicit migration and same-version recovery plan for existing deployments. Cross-version downgrade is not supported. Ordinary launchd process-group cleanup is not a general prior-provider-stop proof; unknown execution retains recovery guards. Release-level acceptance and limitations for the managed lifecycle are tracked in the [v0.29.0 checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/v0.29.0-release-checklist.md).

@@ -114,7 +114,7 @@ systemctl status serverfs-status.service --no-pager
 
 ## 通过 ServerFS 发布
 
-对于 v0.28.0 Managed Core，使用 `serverfs instance config-path --instance <id>` 找到已安装的私有 TOML，新增唯一的只读 workdir，并显式关闭可选执行及二进制能力：
+对于 v0.29.0 Managed Core，使用 `serverfs instance config-path --instance <id>` 找到已安装的私有 TOML，新增唯一的只读 workdir，并显式关闭可选执行及二进制能力：
 
 ```toml title="TOML 示例"
 [[workdirs]]
@@ -130,7 +130,7 @@ repo_ops_enabled = false
 
 按[配置](../configuration/)流程校验、重启并验证所选 Core。Managed 部署不编辑 env slot。
 
-若使用显式非 managed Compose 拓扑，按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md) 设置独立只读目录及对应挂载。不要混用两种配置路径。新增挂载需重建所选 Core，而非重启无关组件。
+若使用显式非 managed Compose 拓扑，按 [Linux 部署指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) 设置独立只读目录及对应挂载。不要混用两种配置路径。新增挂载需重建所选 Core，而非重启无关组件。
 
 检查实际暴露目录，包括意外条目和符号链接：
 
