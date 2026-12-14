@@ -12,6 +12,8 @@ import os
 import shutil
 import subprocess
 import sys
+import traceback
+from functools import wraps
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,44 @@ from serverfs_mcp.managed_activation import read_record, read_shared_commit
 from serverfs_mcp.managed_operator import OperatorRefusal
 from serverfs_mcp.native_config import parse_managed_config
 from test_linux_v0250_http_e2e import _port, _tool
+
+
+def _trace_core_upgrade(instance_id, image):
+    """Observe actual activation callbacks without bypassing their failure fence."""
+    from serverfs_mcp import linux_managed_upgrade as module
+
+    apply = module.apply_activation
+
+    def trace(name, callback):
+        @wraps(callback)
+        def observed(*args, **kwargs):
+            try:
+                result = callback(*args, **kwargs)
+            except Exception as exc:
+                frames = [
+                    (Path(frame.filename).name, frame.name, frame.lineno)
+                    for frame in traceback.extract_tb(exc.__traceback__)
+                ]
+                # No exception messages, arguments, environment or private data.
+                print(
+                    f"CORE_UPGRADE_CALLBACK_FAILED {name} {type(exc).__name__} {frames}",
+                    flush=True,
+                )
+                raise
+            if name == "verify" and result is False:
+                print("CORE_UPGRADE_CALLBACK_FAILED verify false", flush=True)
+            return result
+
+        return observed
+
+    def traced_apply(*args, **kwargs):
+        for name in ("capture", "revision_of", "stop", "publish", "start", "verify"):
+            kwargs[name] = trace(name, kwargs[name])
+        return apply(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(module, "apply_activation", traced_apply)
+        return upgrade_core(instance_id, image)
 
 
 def exercise_shared_owner_upgrade(
@@ -344,7 +384,8 @@ except Exception as exc:
             assert {k: v for k, v in current.items() if k != "generation"} == {
                 k: v for k, v in bindings[i].items() if k != "generation"
             }
-            assert upgrade_core(i, images[1])["configuration_state"] == "applied"
+            print(f"CANONICAL_CORE_UPGRADE_START {mode} {core_ids.index(i)}", flush=True)
+            assert _trace_core_upgrade(i, images[1])["configuration_state"] == "applied"
             updated = LinuxOperator(i)
             assert updated.image == images[1]
             response = asyncio.run(

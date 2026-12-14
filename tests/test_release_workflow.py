@@ -613,6 +613,7 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     assert "LinuxSharedOwnerOperator(bridge_id).upgrade(release)" in owner_fixture
     assert 'mode="owned"' in fixture
     assert "upgrade_owned(release)" in owner_fixture
+    assert "CORE_UPGRADE_CALLBACK_FAILED" in owner_fixture
     assert 'assert read_record(owner / "bridge/state") == owner_gate' in native
     assert fixture.index("exercise_fresh_bridge_topology(") < fixture.index(
         "enumerate((0, 1, 1))"
