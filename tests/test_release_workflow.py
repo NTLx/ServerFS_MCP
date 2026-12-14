@@ -552,10 +552,10 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     assert "fetch-depth: 0" in job and "persist-credentials: false" in job
     assert 'SERVERFS_LINUX_DOCKER_ROLLBACK: "1"' in job
     assert "tests/test_linux_v27_docker_core_rollback.py" in job
-    assert (
-        'cases[0].get("name") == "test_historical_docker_core_upgrade_and_restart"'
-        in job
-    )
+    assert "scope: [core, owned, shared]" in job
+    assert "fail-fast: false" in job
+    assert 'node="test_historical_docker_core_upgrade_and_restart[$scope]"' in job
+    assert 'cases[0].get("name") == sys.argv[2]' in job
     assert '"failure", "error", "skipped"' in job
     assert "continue-on-error:" not in job
     fixture = (ROOT / "linux/tests/test_linux_v27_docker_core_rollback.py").read_text(
@@ -601,17 +601,15 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     owner_fixture = (
         ROOT / "linux/tests/test_linux_shared_owner_forward_upgrade.py"
     ).read_text(encoding="utf-8")
-    assert (
-        "exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)"
-        in fixture
-    )
+    assert '@pytest.mark.parametrize("scope", ["core", "owned", "shared"])' in fixture
+    assert "tmp_path, sources, images, baseline_python, suffix, mode=scope" in fixture
     assert (
         "SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS"
         in owner_fixture
     )
     assert 'baseline("owner", "restart", "--bridge-id", bridge_id)' in owner_fixture
     assert "LinuxSharedOwnerOperator(bridge_id).upgrade(release)" in owner_fixture
-    assert 'mode="owned"' in fixture
+    assert 'if scope in {"owned", "shared"}:' in fixture
     assert "upgrade_owned(release)" in owner_fixture
     assert "CORE_UPGRADE_CALLBACK_FAILED" in owner_fixture
     assert 'assert read_record(owner / "bridge/state") == owner_gate' in native

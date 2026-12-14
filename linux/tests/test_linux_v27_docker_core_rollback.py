@@ -30,7 +30,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
+@pytest.mark.parametrize("scope", ["core", "owned", "shared"])
+def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) -> None:
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     assert os.getuid() != 0
@@ -166,6 +167,18 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             )
             images.append(image)
             print(f"DOCKER_UPGRADE_IMAGE {label} {image}", flush=True)
+        uv = shutil.which("uv")
+        assert uv
+        run([uv, "sync", "--frozen"], cwd=sources[0], timeout=300)
+        baseline_python = sources[0] / ".venv/bin/python"
+        if scope in {"owned", "shared"}:
+            from test_linux_shared_owner_forward_upgrade import exercise_shared_owner_upgrade
+
+            exercise_shared_owner_upgrade(
+                tmp_path, sources, images, baseline_python, suffix, mode=scope
+            )
+            return
+        assert scope == "core"
         # Upgrade a genuinely staged v0.28.0 managed instance in place, using
         # the released host controller and both independently built images.
         from serverfs_mcp.instance_identity import InstanceIdentity
@@ -191,10 +204,6 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         command = LinuxOperator._docker
         assert not command("ps", "-aq", "--filter", upgrade_label)
         assert not command("network", "ls", "-q", "--filter", upgrade_label)
-        uv = shutil.which("uv")
-        assert uv
-        run([uv, "sync", "--frozen"], cwd=sources[0], timeout=300)
-        baseline_python = sources[0] / ".venv/bin/python"
         try:
             run(
                 [
@@ -335,15 +344,6 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
                     overlay=False,
                     upgrade_to=images[1],
                 )
-
-        from test_linux_shared_owner_forward_upgrade import exercise_shared_owner_upgrade
-
-        # Run the still-unproven dedicated Owner first. A Shared fixture
-        # failure must not prevent that acceptance evidence from being collected.
-        exercise_shared_owner_upgrade(
-            tmp_path, sources, images, baseline_python, suffix, mode="owned"
-        )
-        exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)
 
         # Reuse the same-SHA candidate image as the base for the existing
         # disposable two-Core/systemd stop-proof fixture. The fixture overlays

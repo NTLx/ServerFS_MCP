@@ -32,7 +32,11 @@ permissions:
 
 jobs:
   acceptance:
-    name: Linux forward Docker Core upgrade and restart
+    name: Linux forward upgrade (${{ matrix.scope }})
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [core, owned, shared]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -72,22 +76,26 @@ jobs:
           systemctl --user show --property=Version
           printf 'XDG_RUNTIME_DIR=%s\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
 
-      - name: Verify historical and candidate installed Docker images with shared workspace
+      - name: Verify historical and candidate installed releases
         working-directory: linux
         shell: bash
         env:
           SERVERFS_LINUX_DOCKER_ROLLBACK: "1"
+          SERVERFS_UPGRADE_SCOPE: ${{ matrix.scope }}
         run: |
           set -euo pipefail
           unset DBUS_SESSION_BUS_ADDRESS
-          report="$RUNNER_TEMP/linux-docker-rollback.xml"
+          scope="$SERVERFS_UPGRADE_SCOPE"
+          case "$scope" in core|owned|shared) ;; *) exit 2 ;; esac
+          report="$RUNNER_TEMP/linux-forward-$scope.xml"
+          node="test_historical_docker_core_upgrade_and_restart[$scope]"
           .venv/bin/python -B -m pytest -q -rs -s -o addopts='' \
-            tests/test_linux_v27_docker_core_rollback.py --junitxml="$report"
-          .venv/bin/python -I -B - "$report" <<'PY'
+            "tests/test_linux_v27_docker_core_rollback.py::$node" --junitxml="$report"
+          .venv/bin/python -I -B - "$report" "$node" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
           cases = list(ET.parse(sys.argv[1]).iter("testcase"))
           assert len(cases) == 1
-          assert cases[0].get("name") == "test_historical_docker_core_upgrade_and_restart"
+          assert cases[0].get("name") == sys.argv[2]
           assert all(cases[0].find(k) is None for k in ("failure", "error", "skipped"))
           PY
