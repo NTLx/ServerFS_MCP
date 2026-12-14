@@ -115,11 +115,17 @@ def _stage_and_measure(run, python, instance, policy, image, port, base, version
     setup_ms = round((time.monotonic() - started) * 1000)
     op = LinuxOperator(instance, base=base)
     assert op.image == image
-    measured = asyncio.run(_measure_discovery(port, op.deployment["SERVERFS_HTTP_API_KEY"], version))
+    token = op.deployment["SERVERFS_HTTP_API_KEY"]
+    measured = asyncio.run(_measure_discovery(port, token, version))
     print(
         "LINUX_FILE_ONLY_ONBOARDING="
         + json.dumps(
-            {"version": version, "stage_restart_calls": 2, "stage_restart_ms": setup_ms, **measured},
+            {
+                "version": version,
+                "stage_restart_calls": 2,
+                "stage_restart_ms": setup_ms,
+                **measured,
+            },
             sort_keys=True,
         ),
         flush=True,
