@@ -756,6 +756,8 @@ def apply_shared_request(
     generation: str,
     expected: dict,
     transaction: str,
+    previous_release: str | None = None,
+    release: str | None = None,
 ) -> None:
     """Stop and publish in one worker, retaining the old native process proof."""
     from .linux_managed_owner_update import _service_action
@@ -764,6 +766,13 @@ def apply_shared_request(
     state_dir = root / "bridge/state"
     require_blocked_owner(state_dir, generation=generation, transaction=transaction)
     _service_action(bridge_id, None)
+    forward = None
+    if previous_release is not None or release is not None:
+        from .linux_v0250_install import prepare_forward_selection
+
+        if previous_release is None or release is None or expected["owner_change_required"]:
+            raise ValueError("forward upgrade cannot change policy")
+        forward = prepare_forward_selection(bridge_id, previous_release, release)
     attachments = discover_shared_attachments(root, bridge_id=bridge_id)
 
     def capture():
@@ -786,6 +795,10 @@ def apply_shared_request(
         transaction=transaction,
     ) as context:
         running = context.running
+        if forward is not None and (
+            Path(f"/proc/{running.main_pid}/cwd").resolve(strict=True) != forward[1]
+        ):
+            raise ValueError("running Owner release differs")
         if (
             _receipt(prepared.previous, prepared.old_bindings, running.invocation, prepared)
             != expected
@@ -815,6 +828,10 @@ def apply_shared_request(
         )
         with _hold_stopped_shared_scope(root, bridge_id=bridge_id, generation=generation):
             issue_owner_stop_proof(context)
+            if forward is not None:
+                from .linux_v0250_install import select_forward_stopped
+
+                select_forward_stopped(bridge_id, forward, context)
 
 
 def shared_service_action(
@@ -894,6 +911,8 @@ def main() -> int:
             "prepare",
             "inspect-staged",
             "apply",
+            "inspect-upgrade",
+            "apply-upgrade",
             "start",
             "verify",
             "stop",
@@ -919,10 +938,19 @@ def main() -> int:
             )
         elif args.action == "inspect-staged" and set(payload) == request_fields | {"transaction"}:
             result = inspect_staged_shared_owner(args.bridge_id, **payload)
-        elif args.action == "apply" and set(payload) == request_fields | {
-            "expected",
-            "transaction",
-        }:
+        elif args.action == "inspect-upgrade" and set(payload) == {
+            "previous_release", "release", "generation"
+        } and payload["generation"] is None:
+            from .linux_v0250_install import prepare_forward_selection
+
+            prepare_forward_selection(args.bridge_id, payload["previous_release"], payload["release"])
+            result = {"from_version": "0.28.0", "to_version": "0.29.0"}
+        elif (
+            args.action in {"apply", "apply-upgrade"}
+            and set(payload) == request_fields | {"expected", "transaction"} | (
+                {"previous_release", "release"} if args.action == "apply-upgrade" else set()
+            )
+        ):
             apply_shared_request(args.bridge_id, **payload)
             result = {"state": "published"}
         elif args.action in {"start", "verify", "stop"} and set(payload) == {

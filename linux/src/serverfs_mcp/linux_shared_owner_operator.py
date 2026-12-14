@@ -22,6 +22,7 @@ from .instance_operator import (
     LinuxOperator,
     _deployment,
     _installed_owner_worker,
+    _owner_release,
     _private_bytes,
     _publish,
 )
@@ -382,7 +383,47 @@ class LinuxSharedOwnerOperator:
             ops = {i: LinuxOperator(i, base=self.base) for i in initial.cores}
             return self._restart(initial, ops)
 
-    def _restart(self, initial: SharedPreflight, ops: dict[str, LinuxOperator]):
+    def upgrade(self, release: str):
+        """Forward-switch a staged Shared Owner using its existing joint transaction."""
+        from . import SERVER_VERSION
+
+        if SERVER_VERSION != "0.29.0":
+            raise OperatorRefusal("NOT_VERIFIED")
+        app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / self.bridge_id
+        with hold_activation(app, _lock_name=".deployment.lock"):
+            if self._fresh_staged() or os.path.lexists(self.root / "legacy-v027-migration"):
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+            previous = _owner_release(self.bridge_id)
+            target = _owner_release(self.bridge_id, release)
+            if previous == target:
+                raise OperatorRefusal("NOT_VERIFIED")
+            # The staged worker checks both installed package versions, its own
+            # interpreter and the candidate configuration before any fencing.
+            receipt = self._forward_worker(
+                previous, target, "inspect-upgrade", {"generation": None}
+            )
+            if receipt != {"from_version": "0.28.0", "to_version": "0.29.0"}:
+                raise OperatorRefusal("NOT_VERIFIED")
+            initial = self.validate()
+            if initial.configuration_changed or initial.owner_change_required:
+                raise OperatorRefusal("CONFIG_CHANGED", 5)
+            ops = {i: LinuxOperator(i, base=self.base) for i in initial.cores}
+            return self._restart(initial, ops, forward=(previous, target))
+
+    def _forward_worker(self, previous, target, action, payload):
+        try:
+            return _installed_owner_worker(
+                self.bridge_id,
+                "serverfs_agent_bridge.linux_managed_shared_update",
+                [action],
+                {**payload, "previous_release": previous.name, "release": target.name},
+                timeout=180,
+                forward_release=target.name,
+            )
+        except Exception:  # noqa: BLE001 - private release evidence
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
+
+    def _restart(self, initial: SharedPreflight, ops: dict[str, LinuxOperator], *, forward=None):
         owner_directory = self.root / "bridge/state"
         commit_directory = self.root / "bridge/run"
         generation = initial.next_generation
@@ -396,6 +437,9 @@ class LinuxSharedOwnerOperator:
             if first:
                 if self._validate(generation) != initial:
                     raise ActivationChanged("Shared preflight changed")
+                if forward is not None:
+                    if _owner_release(self.bridge_id) != forward[0]:
+                        raise ActivationChanged("Shared release selection changed")
                 first = False
             if (
                 capture_policy(self.root) != initial.owner_policy
@@ -435,11 +479,16 @@ class LinuxSharedOwnerOperator:
                     raise ActivationError("Shared Owner stop unverified")
                 return
             capture()
-            if self._worker(
-                "apply",
-                {**initial.request, "expected": initial.receipt, "transaction": transaction},
-            ) != {"state": "published"}:
+            request = {**initial.request, "expected": initial.receipt, "transaction": transaction}
+            result = (
+                self._worker("apply", request)
+                if forward is None
+                else self._forward_worker(*forward, "apply-upgrade", request)
+            )
+            if result != {"state": "published"}:
                 raise ActivationError("Shared Owner publication unverified")
+            if forward is not None and _owner_release(self.bridge_id) != forward[1]:
+                raise ActivationError("Shared release selection unverified")
 
         def publish(candidate, transaction):
             if candidate != initial or read_record(owner_directory).transaction != transaction:
@@ -459,12 +508,16 @@ class LinuxSharedOwnerOperator:
             }
 
         def start_owner():
+            if forward is not None and _owner_release(self.bridge_id) != forward[1]:
+                raise ActivationError("Shared release selection changed")
             if self._worker("start", payload()) != {"state": "start"}:
                 raise ActivationError("Shared Owner start unverified")
 
         def verify_owner(revision):
             nonlocal verified_owner
-            if revision != owner_revision:
+            if revision != owner_revision or (
+                forward is not None and _owner_release(self.bridge_id) != forward[1]
+            ):
                 return False
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -596,8 +649,9 @@ def main(argv: list[str] | None = None, *, base: Path | None = None) -> int:
     from .managed_operator import _error
 
     parser = argparse.ArgumentParser(prog="serverfs-linux-shared-owner")
-    parser.add_argument("operation", choices=("validate", "restart", "status"))
+    parser.add_argument("operation", choices=("validate", "restart", "status", "upgrade"))
     parser.add_argument("--bridge-id", required=True)
+    parser.add_argument("--release")
     parser.add_argument("--json", action="store_true", help="JSON result (default)")
     args = parser.parse_args(argv)
     result = {
@@ -615,7 +669,13 @@ def main(argv: list[str] | None = None, *, base: Path | None = None) -> int:
     }
     try:
         operator = LinuxSharedOwnerOperator(args.bridge_id, base=base)
-        receipt = getattr(operator, args.operation)()
+        if (args.operation == "upgrade") != (args.release is not None):
+            raise OperatorRefusal("INVALID_CONFIG", 2)
+        receipt = (
+            operator.upgrade(args.release)
+            if args.operation == "upgrade"
+            else getattr(operator, args.operation)()
+        )
         owner_revision = owner_generation_revision(receipt.generation)
         owner = {"kind": "bridge", "id": args.bridge_id}
         cores = [{"kind": "core", "id": i} for i in receipt.cores]

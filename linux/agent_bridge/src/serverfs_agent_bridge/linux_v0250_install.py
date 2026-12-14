@@ -186,32 +186,131 @@ def _require_stopped(bridge_id: str) -> None:
         raise InstallError("unit-not-stopped") from None
 
 
+def _release_path(root: Path, bridge_id: str, release: str) -> Path:
+    _identity(bridge_id, release)
+    target = _directory(root / "releases" / release, private=True)
+    _require(
+        _private_json(target / _MARKER) == {"bridge_id": bridge_id, "release": release},
+        "release-marker",
+    )
+    return target
+
+
+def _replace_current(root: Path, bridge_id: str, target: Path, *, expected=None) -> None:
+    current = root / "current"
+    if current.is_symlink():
+        old = current.resolve(strict=True)
+        _require(old.parent == root / "releases" and old.is_dir(), "current-target")
+    else:
+        _require(not current.exists(), "current-target")
+        old = None
+    _require(expected is None or old == expected, "current-target")
+    # Temporary link and atomic replacement keep the previous pointer on failure.
+    with tempfile.TemporaryDirectory(prefix=".select-", dir=root) as directory:
+        temporary = Path(directory) / "current"
+        temporary.symlink_to(target)
+        _require_stopped(bridge_id)
+        _require(
+            expected is None or current.resolve(strict=True) == expected, "current-target"
+        )
+        os.replace(temporary, current)
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _version(path: Path) -> str:
+    result = subprocess.run(
+        [
+            str(path / ".venv/bin/python"),
+            "-I",
+            "-B",
+            "-c",
+            "from importlib.metadata import version; print(version('serverfs-agent-bridge'))",
+        ],
+        cwd=path,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    _require(result.returncode == 0, "release-version")
+    return result.stdout.strip()
+
+
+def _require_deployment_lock(root: Path) -> None:
+    # The existing manager lock is named differently from activation.lock.
+    # Do not acquire it recursively; verify that a cooperating manager holds it.
+    fd = os.open(root / ".deployment.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        from .managed_owner_gate import _private_file
+
+        opened = _private_file(fd)
+        named = (root / ".deployment.lock").lstat()
+        _require((opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino), "deployment-lock")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        raise InstallError("deployment-lock")
+    finally:
+        os.close(fd)
+
+
+def prepare_forward_selection(bridge_id: str, previous_release: str, release: str):
+    """Candidate worker validates staged artifacts without selecting or stopping."""
+    root = _directory(_app_root(bridge_id), private=True)
+    previous = _release_path(root, bridge_id, previous_release)
+    target = _release_path(root, bridge_id, release)
+    _require_deployment_lock(root)
+    _require(
+        (root / "current").is_symlink()
+        and (root / "current").resolve(strict=True) == previous
+        and previous != target
+        and Path(sys.prefix).resolve(strict=True) == (target / ".venv").resolve(strict=True),
+        "current-target",
+    )
+    _require(_version(previous) == "0.28.0" and _version(target) == "0.29.0", "release-version")
+    _verify_release(target, _config_root(bridge_id), bridge_id)
+    return root, previous, target
+
+
+def select_forward_stopped(bridge_id: str, prepared, context) -> None:
+    """Private same-worker switch while the original native stop witness is live."""
+    from .linux_managed_owner_process import require_owner_stopped
+    from .linux_managed_start_fence import hold_start_fence, read_start_generation
+    from .linux_managed_stop_proof import _require_manager_lock
+    from .managed_owner_state import require_blocked_owner
+
+    root, previous, target = prepared
+    _require(context.bridge_id == bridge_id, "bridge-id")
+    _require_deployment_lock(root)
+    with hold_start_fence(context.state_dir) as parent:
+        _require_manager_lock(parent)
+        require_blocked_owner(
+            context.state_dir, generation=context.generation, transaction=context.transaction
+        )
+        _require(read_start_generation(parent) == context.start_generation, "start-generation")
+        require_owner_stopped(context.running)
+        _verify_release(target, _config_root(bridge_id), bridge_id)
+        _require_deployment_lock(root)
+        require_owner_stopped(context.running)
+        _replace_current(root, bridge_id, target, expected=previous)
+
+
 def select(bridge_id: str, release: str) -> Path:
     """Select an existing verified release while the instance is stopped."""
     _identity(bridge_id, release)
     config_root = _config_root(bridge_id)
     root = _directory(_app_root(bridge_id), private=True)
-    releases = _directory(root / "releases", private=True)
+    _directory(root / "releases", private=True)
     with _locked(root):
         _require_stopped(bridge_id)
-        target = _directory(releases / release, private=True)
-        _require(
-            _private_json(target / _MARKER) == {"bridge_id": bridge_id, "release": release},
-            "release-marker",
-        )
+        target = _release_path(root, bridge_id, release)
         _verify_release(target, config_root, bridge_id)
-        current = root / "current"
-        if current.is_symlink():
-            old = current.resolve(strict=True)
-            _require(old.parent == releases and old.is_dir(), "current-target")
-        else:
-            _require(not current.exists(), "current-target")
-        # Temporary link and atomic replacement keep the previous pointer on failure.
-        with tempfile.TemporaryDirectory(prefix=".select-", dir=root) as directory:
-            temporary = Path(directory) / "current"
-            temporary.symlink_to(target)
-            _require_stopped(bridge_id)
-            os.replace(temporary, current)
+        _replace_current(root, bridge_id, target)
     return target
 
 

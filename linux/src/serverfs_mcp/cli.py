@@ -361,6 +361,9 @@ def build_parser() -> argparse.ArgumentParser:
         command = owner_sub.add_parser(operation)
         command.add_argument("--bridge-id", required=True)
         command.add_argument("--json", action="store_true", help="JSON result (default)")
+    owner_upgrade = owner_sub.add_parser("upgrade", help="Upgrade an applied Shared Owner")
+    owner_upgrade.add_argument("--bridge-id", required=True)
+    owner_upgrade.add_argument("--release", required=True)
 
     instance = sub.add_parser("instance", help="Manage a named managed Core instance")
     instance_sub = instance.add_subparsers(dest="instance_command", required=True)
@@ -504,7 +507,10 @@ def cmd_service(args: argparse.Namespace) -> int:
 def cmd_owner(args: argparse.Namespace) -> int:
     from .linux_shared_owner_operator import main as owner_main
 
-    return owner_main([args.owner_command, "--bridge-id", args.bridge_id, "--json"])
+    command = [args.owner_command, "--bridge-id", args.bridge_id, "--json"]
+    if args.owner_command == "upgrade":
+        command.extend(("--release", args.release))
+    return owner_main(command)
 
 
 def cmd_instance(args: argparse.Namespace) -> int:

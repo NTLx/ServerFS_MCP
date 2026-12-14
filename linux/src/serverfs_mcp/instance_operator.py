@@ -204,22 +204,26 @@ def _slots(plan: CoreMountPlan) -> str:
     )
 
 
-def _installed_owner_worker(bridge_id, module, arguments, payload, *, timeout=25):
-    """Invoke only a pinned local Bridge release, with bounded private IPC."""
+def _owner_release(bridge_id, name=None):
+    """Pin an existing private release; never resolve a supplied arbitrary path."""
     from .instance_identity import valid_id
 
     valid_id(bridge_id)
-    if bridge_id == "default" or module not in {
-        "serverfs_agent_bridge.linux_managed_owner_update",
-        "serverfs_agent_bridge.linux_managed_shared_update",
-    }:
+    if bridge_id == "default":
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
     app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / bridge_id
     with _directory(app), _directory(app / "releases"):
         pass
     current = app / "current"
-    release = current.resolve(strict=True)
-    if not current.is_symlink() or release.parent != app / "releases":
+    if not current.is_symlink():
+        raise ValueError
+    if name is None:
+        release = current.resolve(strict=True)
+    else:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", name):
+            raise ValueError
+        release = app / "releases" / name
+    if release.parent != app / "releases" or release.resolve(strict=True) != release:
         raise ValueError
     with _directory(release):
         pass
@@ -237,6 +241,32 @@ def _installed_owner_worker(bridge_id, module, arguments, payload, *, timeout=25
     worker = release / ".venv/bin/python"
     if not worker.is_file() or not os.access(worker, os.X_OK):
         raise ValueError
+    return release
+
+
+def _installed_owner_worker(
+    bridge_id, module, arguments, payload, *, timeout=25, forward_release=None
+):
+    """Invoke the selected release, or the exact staged Shared upgrade worker."""
+    if module not in {
+        "serverfs_agent_bridge.linux_managed_owner_update",
+        "serverfs_agent_bridge.linux_managed_shared_update",
+    }:
+        raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+    selected = _owner_release(bridge_id)
+    release = selected
+    if forward_release is not None:
+        if (
+            module != "serverfs_agent_bridge.linux_managed_shared_update"
+            or arguments not in (["inspect-upgrade"], ["apply-upgrade"])
+            or payload.get("previous_release") != selected.name
+            or payload.get("release") != forward_release
+        ):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        release = _owner_release(bridge_id, forward_release)
+        if release == selected:
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+    worker = release / ".venv/bin/python"
     env = {
         k: os.environ[k]
         for k in ("PATH", "HOME", "USER", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
@@ -261,7 +291,10 @@ def _installed_owner_worker(bridge_id, module, arguments, payload, *, timeout=25
         cwd=release,
         check=False,
     )
-    if current.resolve(strict=True) != release:
+    # A failed upgrade may have selected the candidate before failing;
+    # the manager must fence the topology, never restore the old pointer.
+    expected = selected if arguments == ["inspect-upgrade"] else release
+    if _owner_release(bridge_id) != expected:
         raise ValueError
     if (
         module == "serverfs_agent_bridge.linux_managed_owner_update"
