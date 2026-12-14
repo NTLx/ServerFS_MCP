@@ -184,9 +184,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         data = upgrade_root / "data"
         data.mkdir(mode=0o700)
         policy = private / "serverfs.toml"
-        policy.write_text(
-            f"[[workdirs]]\nalias='fixture'\npath='{data}'\nread_only=true\n"
-        )
+        policy.write_text(f"[[workdirs]]\nalias='fixture'\npath='{data}'\nread_only=true\n")
         policy.chmod(0o600)
         (data / "marker.txt").write_text("managed-upgrade-marker")
         upgrade_port = _port()

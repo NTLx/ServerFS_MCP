@@ -783,9 +783,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     monkeypatch.setattr(
         upgrade,
         "_image_version",
-        lambda op: (
-            "0.29.0" if op.image == target or scenario == "wrong-version" else "0.28.0"
-        ),
+        lambda op: "0.29.0" if op.image == target or scenario == "wrong-version" else "0.28.0",
     )
 
     if scenario in {"pending", "wrong-version"}:
