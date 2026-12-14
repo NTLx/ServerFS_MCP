@@ -19,6 +19,7 @@ on:
       - "linux/tests/test_linux_shared_owner_forward_upgrade.py"
       - "linux/src/serverfs_mcp/linux_shared_owner_operator.py"
       - "linux/agent_bridge/src/serverfs_agent_bridge/linux_managed_shared_update.py"
+      - "linux/agent_bridge/src/serverfs_agent_bridge/linux_managed_owner_update.py"
       - "linux/agent_bridge/src/serverfs_agent_bridge/linux_v0250_install.py"
       - "linux/tests/test_linux_fresh_owned_native.py"
       - "linux/Dockerfile"

@@ -339,6 +339,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         from test_linux_shared_owner_forward_upgrade import exercise_shared_owner_upgrade
 
         exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)
+        exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix, mode="owned")
 
         # Reuse the same-SHA candidate image as the base for the existing
         # disposable two-Core/systemd stop-proof fixture. The fixture overlays

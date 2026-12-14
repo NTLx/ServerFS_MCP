@@ -27,7 +27,10 @@ from serverfs_mcp.native_config import parse_managed_config
 from test_linux_v0250_http_e2e import _port, _tool
 
 
-def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix):
+def exercise_shared_owner_upgrade(
+    tmp_path, sources, images, baseline_python, suffix, *, mode="shared"
+):
+    assert mode in {"owned", "shared"}
     import pwd
 
     assert os.environ.get("GITHUB_ACTIONS") == "true"
@@ -48,7 +51,7 @@ def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, su
         for parent in path.parents:
             assert not parent.is_symlink()
     bridge_id = "v29owner-" + suffix
-    core_ids = ("v29a-" + suffix, "v29b-" + suffix)
+    core_ids = ("v29a-" + suffix, "v29b-" + suffix) if mode == "shared" else ("v29a-" + suffix,)
     unit = f"serverfs-agent-bridge@{bridge_id}.service"
     labels = {
         i: f"label=com.docker.compose.project={InstanceIdentity(i).linux_compose_project()}"
@@ -76,6 +79,8 @@ def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, su
             timeout=timeout,
             check=False,
         )
+        if result.returncode and "traceback.extract_tb" in " ".join(args):
+            print(result.stderr, flush=True)  # fixed type/code and source locations only
         assert result.returncode == 0, f"fixture command refused: {args[0]}"
         return result.stdout.strip()
 
@@ -93,7 +98,7 @@ def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, su
     assert uv and candidate_bridge.is_file()
     run([uv, "sync", "--frozen"], cwd=baseline_source, timeout=300)
     old_python = baseline_source / ".venv/bin/python"
-    data = tmp_path / "owner-forward"
+    data = tmp_path / ("owner-forward-" + mode)
     data.mkdir(mode=0o700)
     policies = {}
     entries = []
@@ -103,7 +108,9 @@ def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, su
         workspace = data / alias
         workspace.mkdir(mode=0o700)
         (workspace / "marker.txt").write_text(alias)
-        policy = data / f"{alias}.toml"
+        private_dir = data / (alias + "-private")
+        private_dir.mkdir(mode=0o700)
+        policy = private_dir / "serverfs.toml"
         policy.write_text(
             f"[[workdirs]]\nalias='{alias}'\npath='{workspace}'\n"
             "read_only=true\nrepo_ops_enabled=true\n"
@@ -132,8 +139,11 @@ def exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, su
         "expected_uid": os.getuid(),
         "expected_gid": os.getgid(),
         "existing_writable_roots": [],
-        "cores": entries,
     }
+    if mode == "shared":
+        manifest["cores"] = entries
+    else:
+        manifest["core"] = entries[0]
     provision = """
 import json, os, sys
 from pathlib import Path
@@ -155,7 +165,8 @@ path.chmod(0o600)
 manifest_path = path.parent / "manifest.json"
 manifest_path.write_text(json.dumps(manifest))
 manifest_path.chmod(0o600)
-sys.argv = ["provision", str(manifest_path), "--managed-shared"]
+sys.argv = ["provision", str(manifest_path),
+            "--managed-owned" if "core" in manifest else "--managed-shared"]
 assert main() == 0 and root.is_dir()
 """
 
@@ -167,6 +178,38 @@ assert main() == 0 and root.is_dir()
 
     def baseline(*args):
         return run([str(baseline_python), "-I", "-B", "-m", "serverfs_mcp.cli", *args])
+
+    def baseline_stage(core_id):
+        # Call the exact released stage implementation, not a source overlay.
+        # Report only type and code on refusal, never private values.
+        script = """
+import sys, traceback
+from pathlib import Path
+from serverfs_mcp.linux_managed_install import stage_owned, stage_shared
+mode, i, config, image, port, owner = sys.argv[1:]
+try:
+    (stage_shared if mode == "shared" else stage_owned)(i, Path(config), image, int(port), owner)
+except Exception as exc:
+    print(type(exc).__name__, getattr(exc, "reason_code", ""),
+          [(Path(f.filename).name, f.name, f.lineno) for f in
+           traceback.extract_tb(exc.__traceback__)], file=sys.stderr)
+    raise SystemExit(2)
+"""
+        run(
+            [
+                str(baseline_python),
+                "-I",
+                "-B",
+                "-c",
+                script,
+                mode,
+                core_id,
+                str(policies[core_id]),
+                images[0],
+                str(ports[core_id]),
+                bridge_id,
+            ]
+        )
 
     def identity():
         invocation = ctl("show", unit, "--property=InvocationID", "--value")
@@ -186,8 +229,9 @@ assert main() == 0 and root.is_dir()
                 [manifest, render_request_from_config(*parse_managed_config(owner_input))]
             ),
         )
-        (owner / "serverfs.toml").write_bytes(owner_input)
-        (owner / "serverfs.toml").chmod(0o600)
+        if mode == "shared":
+            (owner / "serverfs.toml").write_bytes(owner_input)
+            (owner / "serverfs.toml").chmod(0o600)
         for name, source in (("baseline", baseline_source), ("candidate", linux / "agent_bridge")):
             install("stage", bridge_id, name, "--source", str(source), "--uv", uv)
         install("select", bridge_id, "baseline", python=old_python)
@@ -201,20 +245,11 @@ assert main() == 0 and root.is_dir()
         template_bytes = template.read_bytes()
         ctl("daemon-reload")
         for i in core_ids:
-            baseline(
-                "stage-shared",
-                "--instance",
-                i,
-                "--config",
-                str(policies[i]),
-                "--image-id",
-                images[0],
-                "--http-port",
-                str(ports[i]),
-                "--bridge-id",
-                bridge_id,
-            )
-        baseline("owner", "restart", "--bridge-id", bridge_id)
+            baseline_stage(i)
+        if mode == "shared":
+            baseline("owner", "restart", "--bridge-id", bridge_id)
+        else:
+            baseline("instance", "restart", "--instance", core_ids[0])
         before = identity()
         assert before[1] == app / "releases/baseline"
         ops = {i: LinuxOperator(i) for i in core_ids}
@@ -226,32 +261,46 @@ assert main() == 0 and root.is_dir()
             for i in core_ids
         }
         old_gate = read_record(owner / "bridge/state")
-        owner_policy = (owner / "serverfs.toml").read_bytes()
-        attachments = (owner / "attachments.json").read_bytes()
+        private_owner = {
+            name: (owner / name).read_bytes()
+            for name in (
+                ("serverfs.toml", "attachments.json")
+                if mode == "shared"
+                else ("config.json", "bridge/state/core-grants.json")
+            )
+        }
         state = owner / "bridge/state"
         state_id = (state.stat().st_dev, state.stat().st_ino)
-        result = LinuxSharedOwnerOperator(bridge_id).upgrade("candidate")
-        assert not result.configuration_changed
+        def upgrade_owner(release):
+            if mode == "shared":
+                return LinuxSharedOwnerOperator(bridge_id).upgrade(release)
+            return ops[core_ids[0]].upgrade_owned(release)
+
+        result = upgrade_owner("candidate")
+        assert not (
+            result.configuration_changed if mode == "shared" else result["configuration_changed"]
+        )
         after = identity()
         assert after[0] != before[0] and after[1] == app / "releases/candidate"
         assert (app / "current").resolve() == after[1]
         assert template.read_bytes() == template_bytes
         assert read_record(state).phase == "applied"
-        assert read_record(state).revision != old_gate.revision
-        assert read_shared_commit(owner / "bridge/run").phase == "committed"
+        assert (read_record(state).revision != old_gate.revision) == (mode == "shared")
+        if mode == "shared":
+            assert read_shared_commit(owner / "bridge/run").phase == "committed"
         assert (state.stat().st_dev, state.stat().st_ino) == state_id
-        assert (owner / "serverfs.toml").read_bytes() == owner_policy
-        assert (owner / "attachments.json").read_bytes() == attachments
+        assert all((owner / name).read_bytes() == raw for name, raw in private_owner.items())
         # Neither a same-version retry nor reverse release selection may
         # disrupt the newly applied topology.
         applied_gate = read_record(state)
-        committed = read_shared_commit(owner / "bridge/run")
+        committed = read_shared_commit(owner / "bridge/run") if mode == "shared" else None
         for release in ("candidate", "baseline"):
             with pytest.raises(OperatorRefusal):
-                LinuxSharedOwnerOperator(bridge_id).upgrade(release)
+                upgrade_owner(release)
             assert identity() == after
             assert read_record(state) == applied_gate
-            assert read_shared_commit(owner / "bridge/run") == committed
+            if mode == "shared":
+                assert read_shared_commit(owner / "bridge/run") == committed
         for i, op in ops.items():
             assert op.raw == selectors[i] and op.config_path().read_bytes() == private[i]
             assert op._container()["Id"] == containers[i]
@@ -260,7 +309,7 @@ assert main() == 0 and root.is_dir()
             current = json.loads(
                 (owner / "core-bindings" / i / "core-bridge-binding.json").read_text()
             )
-            assert current["generation"] != bindings[i]["generation"]
+            assert (current["generation"] != bindings[i]["generation"]) == (mode == "shared")
             assert {k: v for k, v in current.items() if k != "generation"} == {
                 k: v for k, v in bindings[i].items() if k != "generation"
             }
@@ -277,7 +326,9 @@ assert main() == 0 and root.is_dir()
             )
             assert not response.is_error
             assert identity() == after
-        print("SAME_INSTANCE_MANAGED_SHARED_OWNER_AND_CORES_FORWARD_UPGRADE=PASS", flush=True)
+        print(
+            f"SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS", flush=True
+        )
     finally:
         for i, label in labels.items():
             for cid in docker("ps", "-aq", "--filter", label).splitlines():
