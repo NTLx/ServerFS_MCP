@@ -43,7 +43,7 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:windows"
+BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25:windows"
 
 
 def _run(*argv: str, cwd: Path, env: dict[str, str]) -> str:

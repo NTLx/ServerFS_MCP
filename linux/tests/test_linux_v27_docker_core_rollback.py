@@ -23,7 +23,7 @@ from test_linux_v0250_http_e2e import _http_status, _port, _tool
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "666cc04e015ae2cca908cfbf1a6008fbda046d17:linux"
+BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25:linux"
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or os.environ.get("SERVERFS_LINUX_DOCKER_ROLLBACK") != "1",
     reason="explicit hosted Linux forward Docker Core upgrade required",

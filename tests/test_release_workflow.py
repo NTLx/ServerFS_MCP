@@ -462,6 +462,19 @@ def test_macos_hosted_launchd_acceptance_cannot_pass_by_skipping() -> None:
     assert "continue-on-error:" not in gate
 
 
+def test_v029_forward_upgrade_uses_released_v028_baseline() -> None:
+    # Pin the immediately preceding published release, not the v0.27.0
+    # migration source inherited from the previous development cycle.
+    baseline = "f997033c410bd5b42580adb5e243c90183e77e25"
+    for relative, subtree in (
+        ("deployment/native/check_linux_upgrade.py", "linux/agent_bridge"),
+        ("linux/tests/test_linux_v27_docker_core_rollback.py", "linux"),
+        ("windows/tests/test_windows_v27_scheduler_core_rollback.py", "windows"),
+    ):
+        source = (ROOT / relative).read_text(encoding="utf-8")
+        assert f'BASELINE = "{baseline}:{subtree}"' in source
+
+
 def test_integration_requires_forward_linux_systemd_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  linux-systemd-rollback:\n", 1)[1].split(
