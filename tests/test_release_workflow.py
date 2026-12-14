@@ -572,6 +572,8 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
         encoding="utf-8"
     )
     assert "SAME_INSTANCE_MIGRATED_FILE_ONLY_FORWARD_UPGRADE=PASS" in migrated
+    assert "SAME_INSTANCE_MIGRATED_PUBLISHED_HTTP_FORWARD_UPGRADE=PASS" in migrated
+    assert "published_source=legacy_source" in fixture
     assert "stage_legacy_file_core(i, image, base=Path(base))" in migrated
     connector_fixture = (
         ROOT / "linux/tests/test_linux_connector_forward_upgrade.py"
