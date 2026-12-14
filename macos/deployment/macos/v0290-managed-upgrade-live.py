@@ -58,10 +58,7 @@ def peers(exclude):
         for row in run("launchctl", "list").splitlines()
         if row.split() and row.split()[-1].startswith("com.ntlx.serverfs.")
     }
-    return {
-        label: darwin_service._launchd_job_pid(label)
-        for label in sorted(labels - {exclude})
-    }
+    return {label: darwin_service._launchd_job_pid(label) for label in sorted(labels - {exclude})}
 
 
 def app_identity(app):
@@ -131,9 +128,7 @@ def install(uv, python, source, wheel, version, temporary):
     assert site.is_relative_to(temporary) and site.is_dir()
     with zipfile.ZipFile(wheel) as archive:
         files = {
-            n
-            for n in archive.namelist()
-            if n.startswith("serverfs_mcp/") and not n.endswith("/")
+            n for n in archive.namelist() if n.startswith("serverfs_mcp/") and not n.endswith("/")
         }
         assert files
         installed = {
@@ -274,8 +269,7 @@ def main():
         assert set(manifest["services"]) == {"http-origin"}
         assert manifest["services"]["http-origin"]["executable"] == str(python)
         protected = tuple(
-            root / n
-            for n in ("services.json", "http-origin-environment.json", "serverfs.toml")
+            root / n for n in ("services.json", "http-origin-environment.json", "serverfs.toml")
         )
         before = tuple(p.read_bytes() for p in protected)
         signature = app_identity(root / APP_NAME)

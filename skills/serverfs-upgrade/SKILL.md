@@ -19,7 +19,7 @@ Record exact platform, IDs, current/target versions, installed artifact identiti
 
 ## Platform branches
 
-Read only the matching packaged reference: [Linux](references/linux.md), [macOS](references/macos.md), [Windows](references/windows.md). Linux Bridge has explicit release selection; macOS and Windows have platform-specific migration paths. Initial provisioning/staging remains create-only, not an upgrade command.
+Read only the matching packaged reference: [Linux](references/linux.md), [macOS](references/macos.md), [Windows](references/windows.md). Linux has explicit release selection for the host Bridge and a scoped managed direct-HTTP File-only Core upgrade command. macOS and Windows require their platform-specific, verified migration paths. Initial provisioning/staging remains create-only, not an upgrade command.
 
 ## Authoritative sources
 
