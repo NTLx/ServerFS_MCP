@@ -352,7 +352,7 @@ except Exception as exc:
         )
     finally:
         for i, label in labels.items():
-            for cid in docker("ps", "-aq", "--filter", label).splitlines():
+            for cid in docker("ps", "-aq", "--no-trunc", "--filter", label).splitlines():
                 assert LinuxOperator(i)._project_records()["serverfs-mcp"]["Id"] == cid
                 docker("rm", "-f", cid)
             for nid in docker("network", "ls", "-q", "--filter", label).splitlines():
