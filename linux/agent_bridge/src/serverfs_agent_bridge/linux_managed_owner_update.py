@@ -675,10 +675,9 @@ def forward_owned_release(
     if transaction is None:
         with capture_running_owner(bridge_id) as running:
             running_matches(running)
-            if (
-                inspect_attachment(bridge_id, core_id, request) != expected
-                or authority(capture()) != authority(initial)
-            ):
+            if inspect_attachment(bridge_id, core_id, request) != expected or authority(
+                capture()
+            ) != authority(initial):
                 raise ValueError("Owned upgrade preflight changed")
         return {"from_version": "0.28.0", "to_version": "0.29.0"}
 

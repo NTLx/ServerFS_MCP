@@ -271,11 +271,31 @@ except Exception as exc:
         }
         state = owner / "bridge/state"
         state_id = (state.stat().st_dev, state.stat().st_ino)
+
         def upgrade_owner(release):
             if mode == "shared":
                 return LinuxSharedOwnerOperator(bridge_id).upgrade(release)
             return ops[core_ids[0]].upgrade_owned(release)
 
+        # A pending Core policy must not be silently applied with an
+        # executable upgrade. Verify refusal before any journal or stop.
+        changed_core = ops[core_ids[0]]
+        changed_policy = changed_core.config_path()
+        original_policy = changed_policy.read_bytes()
+        original_gates = {i: read_record(op.derived) for i, op in ops.items()}
+        original_commit = read_shared_commit(owner / "bridge/run") if mode == "shared" else None
+        changed_policy.write_bytes(original_policy + b"\ndescription = 'pending fixture edit'\n")
+        try:
+            with pytest.raises(OperatorRefusal):
+                upgrade_owner("candidate")
+            assert identity() == before and (app / "current").resolve() == before[1]
+            assert read_record(state) == old_gate
+            if mode == "shared":
+                assert read_shared_commit(owner / "bridge/run") == original_commit
+            assert all(read_record(op.derived) == original_gates[i] for i, op in ops.items())
+            assert all(op._container()["Id"] == containers[i] for i, op in ops.items())
+        finally:
+            changed_policy.write_bytes(original_policy)
         result = upgrade_owner("candidate")
         assert not (
             result.configuration_changed if mode == "shared" else result["configuration_changed"]
@@ -302,7 +322,8 @@ except Exception as exc:
             if mode == "shared":
                 assert read_shared_commit(owner / "bridge/run") == committed
         for i, op in ops.items():
-            assert op.raw == selectors[i] and op.config_path().read_bytes() == private[i]
+            assert (op.root / ".env").read_bytes() == selectors[i]
+            assert op.config_path().read_bytes() == private[i]
             assert op._container()["Id"] == containers[i]
             assert op._container()["Image"] == images[0]
             assert op.status()["configuration_state"] == "applied"

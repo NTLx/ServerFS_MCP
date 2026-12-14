@@ -422,7 +422,17 @@ Stage the verified v0.29.0 Bridge release under a new immutable release label us
 serverfs owner upgrade --bridge-id bridge-blue --release <verified-staged-v0290-label>
 ```
 
-This is an Owner-wide maintenance operation: every dependent Core is fenced/stopped, the existing joint transaction creates a new activation generation without changing configured policy or credential scope, and the staged Bridge release is selected under the original live native stop witness before activation. It does not change any Core image selector. After the Owner and all Cores are verified and committed, upgrade each Core image separately. Same-version, reverse, pending policy, incomplete inventory or unverifiable stop requests are refused; failure preserves the fenced state, never automatically reselects the previous release. Do not use this operation for Owned or legacy-migrated Owners. Until those separate paths are verified, stop at an explicit migration plan. No raw stop, manual pointer change or guard deletion.
+This is an Owner-wide maintenance operation: every dependent Core is fenced/stopped, the existing joint transaction creates a new activation generation without changing configured policy or credential scope, and the staged Bridge release is selected under the original live native stop witness before activation. It does not change any Core image selector. After the Owner and all Cores are verified and committed, upgrade each Core image separately. Same-version, reverse, pending policy, incomplete inventory or unverifiable stop requests are refused; failure preserves the fenced state, never automatically reselects the previous release. Do not use this operation for Owned or legacy-migrated Owners.
+
+### Owned Bridge release upgrade (candidate; verify acceptance before use)
+
+After staging the verified v0.29.0 Bridge release, use the selected dedicated Core's host controller, with no pending policy changes, active work or unresolved guards:
+
+```bash
+serverfs instance upgrade --instance blue --bridge-release <verified-staged-v0290-label>
+```
+
+This explicitly selects only the dedicated Bridge release, not the Core image. It uses the existing pair activation journals and the same native stop witness, staged release, deployment lock and start fence. It retains the existing Owner generation, grants, configuration and Core projection, checks new invocation and signed readiness, then resumes the original Core container. Upgrade the Core image separately with `--image-id`. These two selectors are mutually exclusive. Do not use this command against a Shared Owner. Legacy-migrated layouts and interrupted upgrades still require separately verified procedures. No raw stop, manual pointer change or guard deletion.
 
 The historical [v0.27.0-to-v0.28.0 legacy migration](https://github.com/NTLx/ServerFS_MCP/blob/v0.28.0/linux/deployment/linux/README.md#forward-migration-from-v0270) is retained with its original release and is not the upgrade path for v0.28.0 managed state. Do not re-run `migrate-v0270` or stage a new instance to simulate a same-instance upgrade. Stop at a migration plan if the exact topology lacks verified support. See the [release checklist](../../../docs/v0.29.0-release-checklist.md) for actual acceptance and remaining gaps.
 

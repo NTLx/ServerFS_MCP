@@ -1800,7 +1800,16 @@ class LinuxOperator:
                 if (
                     record is None
                     or record["Id"] != forward_record["Id"]
-                    or (initial_capture is None and record["State"] != forward_record["State"])
+                    or (
+                        initial_capture is None
+                        and (
+                            record["State"]["Running"] is not True
+                            or record["State"]["StartedAt"] != forward_record["State"]["StartedAt"]
+                            or _owner_release(self.bridge_id) != forward[0]
+                            or read_record(self.derived).phase != "applied"
+                            or read_record(self.derived).revision != forward_plan.revision
+                        )
+                    )
                     or _private_bytes(self.derived, "core.json") != forward_plan.payload
                     or _private_bytes(self.root, "compose.json") != forward_document
                     or not self._ingress_ready(forward_ingress)

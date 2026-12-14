@@ -601,8 +601,14 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     owner_fixture = (
         ROOT / "linux/tests/test_linux_shared_owner_forward_upgrade.py"
     ).read_text(encoding="utf-8")
-    assert "exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)" in fixture
-    assert "SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS" in owner_fixture
+    assert (
+        "exercise_shared_owner_upgrade(tmp_path, sources, images, baseline_python, suffix)"
+        in fixture
+    )
+    assert (
+        "SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS"
+        in owner_fixture
+    )
     assert 'baseline("owner", "restart", "--bridge-id", bridge_id)' in owner_fixture
     assert "LinuxSharedOwnerOperator(bridge_id).upgrade(release)" in owner_fixture
     assert 'mode="owned"' in fixture
