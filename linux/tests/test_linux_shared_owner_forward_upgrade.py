@@ -52,12 +52,16 @@ def exercise_shared_owner_upgrade(
             assert not parent.is_symlink()
     # Different systemd unit identities and Docker project names across
     # modes, even when both fixtures run in the same test process.
-    bridge_id = f"v29owner-{mode}-{suffix}"
+    prefix = "v29s" if mode == "shared" else "v29o"
+    bridge_id = f"{prefix}-{suffix}"
     core_ids = (
-        (f"v29a-shared-{suffix}", f"v29b-shared-{suffix}")
+        (f"{prefix}a-{suffix}", f"{prefix}b-{suffix}")
         if mode == "shared"
-        else (f"v29a-owned-{suffix}",)
+        else (f"{prefix}a-{suffix}",)
     )
+    socket_path = config_parent / "instances" / bridge_id / "bridge/run/bridge.sock"
+    # Both installed releases must fit Linux's 107-byte pathname limit.
+    assert len(os.fsencode(socket_path)) <= 107, "fixture AF_UNIX pathname too long"
     unit = f"serverfs-agent-bridge@{bridge_id}.service"
     labels = {
         i: f"label=com.docker.compose.project={InstanceIdentity(i).linux_compose_project()}"
