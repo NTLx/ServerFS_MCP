@@ -7,6 +7,7 @@ stdout/stderr discipline — doctor diagnostics never enter protocol stdout.
 from __future__ import annotations
 
 import io
+import json
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -163,6 +164,35 @@ class TestInstance:
         with pytest.raises(SystemExit):
             main(["instance", "restart"])
 
+    @pytest.mark.parametrize("selectors", [[], ["--image-id", "image", "--bridge-release", "new"]])
+    def test_upgrade_requires_exactly_one_selector(self, selectors):
+        with pytest.raises(SystemExit) as error:
+            main(["instance", "upgrade", "--instance", "fixture", *selectors])
+        assert error.value.code == 2
+
+    @pytest.mark.parametrize("selector", ["--image-id", "--bridge-release"])
+    def test_upgrade_dispatches_only_selected_component(self, monkeypatch, capsys, selector):
+        calls = []
+
+        def image_upgrade(instance, image):
+            calls.append(("image", instance, image))
+            return {"configuration_state": "applied"}
+
+        class Owned:
+            def __init__(self, instance):
+                self.instance = instance
+
+            def upgrade_owned(self, release):
+                calls.append(("bridge", self.instance, release))
+                return {"configuration_state": "applied"}
+
+        monkeypatch.setattr("serverfs_mcp.linux_managed_upgrade.upgrade_core", image_upgrade)
+        monkeypatch.setattr("serverfs_mcp.instance_operator.LinuxOperator", Owned)
+        assert main(["instance", "upgrade", "--instance", "fixture", selector, "new"]) == 0
+        component = "image" if selector == "--image-id" else "bridge"
+        assert calls == [(component, "fixture", "new")]
+        assert json.loads(capsys.readouterr().out) == {"configuration_state": "applied"}
+
 
 class TestOwner:
     @pytest.mark.parametrize("operation", ["validate", "restart", "status"])
@@ -177,6 +207,19 @@ class TestOwner:
     def test_owner_restart_requires_bridge_id(self):
         with pytest.raises(SystemExit):
             main(["owner", "restart"])
+
+    def test_owner_upgrade_requires_explicit_release(self):
+        with pytest.raises(SystemExit) as error:
+            main(["owner", "upgrade", "--bridge-id", "fixture"])
+        assert error.value.code == 2
+
+    def test_owner_upgrade_dispatches_exact_release(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            "serverfs_mcp.linux_shared_owner_operator.main", lambda argv: calls.append(argv) or 0
+        )
+        assert main(["owner", "upgrade", "--bridge-id", "fixture", "--release", "new"]) == 0
+        assert calls == [["upgrade", "--bridge-id", "fixture", "--json", "--release", "new"]]
 
 
 class TestDiagnostics:

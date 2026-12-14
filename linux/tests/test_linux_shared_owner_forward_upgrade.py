@@ -1,4 +1,4 @@
-"""Exact predecessor-managed Shared Owner forward upgrade on a hosted runner.
+"""Exact predecessor-managed Owner forward upgrade on a hosted runner.
 
 No provider calls, external ingress, source overlays, or substituted service
 locator. The installed native template and both actual release venvs are used.
@@ -50,8 +50,14 @@ def exercise_shared_owner_upgrade(
         assert not os.path.lexists(path), "existing ServerFS installation surface"
         for parent in path.parents:
             assert not parent.is_symlink()
-    bridge_id = "v29owner-" + suffix
-    core_ids = ("v29a-" + suffix, "v29b-" + suffix) if mode == "shared" else ("v29a-" + suffix,)
+    # Different systemd unit identities and Docker project names across
+    # modes, even when both fixtures run in the same test process.
+    bridge_id = f"v29owner-{mode}-{suffix}"
+    core_ids = (
+        (f"v29a-shared-{suffix}", f"v29b-shared-{suffix}")
+        if mode == "shared"
+        else (f"v29a-owned-{suffix}",)
+    )
     unit = f"serverfs-agent-bridge@{bridge_id}.service"
     labels = {
         i: f"label=com.docker.compose.project={InstanceIdentity(i).linux_compose_project()}"
@@ -345,7 +351,23 @@ except Exception as exc:
                     {"workdir": entries[core_ids.index(i)]["alias"], "path": "marker.txt"},
                 )
             )
-            assert not response.is_error
+            assert not response.is_error and entries[core_ids.index(i)]["alias"] in str(
+                response.content
+            )
+            denied = asyncio.run(
+                _tool(
+                    ports[i],
+                    updated.deployment["SERVERFS_HTTP_API_KEY"],
+                    "create_text_file",
+                    {
+                        "workdir": entries[core_ids.index(i)]["alias"],
+                        "path": "denied.txt",
+                        "content": "must not be written",
+                    },
+                )
+            )
+            assert denied.is_error
+            assert not (Path(entries[core_ids.index(i)]["host_path"]) / "denied.txt").exists()
             assert identity() == after
         print(
             f"SAME_INSTANCE_MANAGED_{mode.upper()}_OWNER_AND_CORES_FORWARD_UPGRADE=PASS", flush=True
