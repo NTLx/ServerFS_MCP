@@ -574,7 +574,7 @@ def test_integration_requires_forward_linux_docker_core_upgrade() -> None:
     assert "SAME_INSTANCE_MANAGED_CORE_INGRESS_PAIR_FORWARD_UPGRADE=PASS" in connector_fixture
     assert "ingress=True" in fixture
     assert "stage_file_only(i, Path(c), image, int(p), base=Path(b))" in fixture
-    assert "upgrade_file_only(upgrade_id, images[1], base=upgrade_base)" in fixture
+    assert "upgrade_core(upgrade_id, images[1], base=upgrade_base)" in fixture
     assert 'after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}' in fixture
 
 
@@ -595,6 +595,10 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
         fixture.split()
     )
     assert "SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS" in fixture
+    assert "upgrade_to=images[1]" in fixture
+    native = (ROOT / "linux/tests/test_linux_fresh_owned_native.py").read_text(encoding="utf-8")
+    assert "SAME_INSTANCE_MANAGED_{mode.upper()}_CORE_FORWARD_UPGRADE=PASS" in native
+    assert 'assert read_record(owner / "bridge/state") == owner_gate' in native
     assert fixture.index("exercise_fresh_bridge_topology(") < fixture.index(
         "enumerate((0, 1, 1))"
     )

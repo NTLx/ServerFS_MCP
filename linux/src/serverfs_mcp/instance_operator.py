@@ -351,7 +351,7 @@ class LinuxOperator:
             return mode
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
 
-    def _attachment(self, candidate, *, observation_only=False):
+    def _attachment(self, candidate, *, observation_only=False, previous=None):
         if self.bridge_id is None:
             return None
         if self.bridge_mode == "shared" and (
@@ -362,7 +362,8 @@ class LinuxOperator:
             )
         ):
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
-        previous = self._previous(self._container())
+        if previous is None:
+            previous = self._previous(self._container())
         # Slot assignment is owned by the Core mount planner, not by the
         # Bridge. A placeholder generation changes no mount allocation.
         if candidate.settings.bridge_required:

@@ -95,7 +95,7 @@ def test_fresh_owned_native(tmp_path, monkeypatch, mode):
     exercise_fresh_bridge_topology(tmp_path, monkeypatch, mode, base, overlay=True)
 
 
-def exercise_fresh_bridge_topology(tmp_path, monkeypatch, mode, base, *, overlay):
+def exercise_fresh_bridge_topology(tmp_path, monkeypatch, mode, base, *, overlay, upgrade_to=None):
     assert mode in {"owned", "shared"}
     if not overlay:
         assert os.environ.get("GITHUB_ACTIONS") == "true"
@@ -291,6 +291,49 @@ assert main() == 0 and root.is_dir()
         monkeypatch.setattr(instance_operator, "_installed_owner_worker", worker)
         monkeypatch.setattr(linux_shared_owner_operator, "_installed_owner_worker", worker)
         ops = {}
+
+        def upgrade_installed_core():
+            from serverfs_mcp.linux_managed_upgrade import upgrade_core
+
+            before = {i: op._container() for i, op in ops.items()}
+            gates = {i: read_record(op.derived) for i, op in ops.items()}
+            owner_gate = read_record(owner / "bridge/state")
+            invocation = ctl("show", unit, "--property=InvocationID", "--value").stdout.strip()
+            private = [
+                owner / "config.json",
+                owner / "bridge/state/core-grants.json",
+                *(owner / "core-bindings" / i / "core-bridge-binding.json" for i in core_ids),
+            ]
+            saved = {p: p.read_bytes() for p in private}
+            selected = ops[core_id]
+            selector = selected.deployment.copy()
+            policy_bytes = selected.config_path().read_bytes()
+            projection = (selected.derived / "core.json").read_bytes()
+            shared = read_shared_commit(owner / "bridge/run") if mode == "shared" else None
+            assert upgrade_core(core_id, upgrade_to)["configuration_state"] == "applied"
+            ops[core_id] = updated = LinuxOperator(core_id)
+            assert updated.deployment == {**selector, "SERVERFS_IMAGE_ID": upgrade_to}
+            assert updated._container()["Id"] != before[core_id]["Id"]
+            assert updated._container()["Image"] == upgrade_to
+            assert updated.config_path().read_bytes() == policy_bytes
+            assert (updated.derived / "core.json").read_bytes() == projection
+            assert read_record(updated.derived).revision == gates[core_id].revision
+            assert updated.status()["configuration_state"] == "applied"
+            assert all(p.read_bytes() == raw for p, raw in saved.items())
+            assert read_record(owner / "bridge/state") == owner_gate
+            assert (
+                ctl("show", unit, "--property=InvocationID", "--value").stdout.strip() == invocation
+            )
+            if mode == "shared":
+                assert read_shared_commit(owner / "bridge/run") == shared
+                peer = core_ids[1]
+                record = ops[peer]._container()
+                assert record["Id"] == before[peer]["Id"]
+                assert record["State"]["StartedAt"] == before[peer]["State"]["StartedAt"]
+                assert read_record(ops[peer].derived) == gates[peer]
+                assert ops[peer].status()["configuration_state"] == "applied"
+            print(f"SAME_INSTANCE_MANAGED_{mode.upper()}_CORE_FORWARD_UPGRADE=PASS", flush=True)
+
         try:
             image = original_image
             if overlay:
@@ -386,6 +429,8 @@ assert main() == 0 and root.is_dir()
                 )
                 assert read_shared_commit(owner / "bridge/run") == marker
                 print("FRESH_SHARED_NATIVE_STAGE_ACTIVATE_CORE_ONLY=PASS", flush=True)
+                if upgrade_to is not None:
+                    upgrade_installed_core()
                 return
 
             assert (
@@ -428,6 +473,8 @@ assert main() == 0 and root.is_dir()
             assert op._container()["Id"] == record["Id"]
             assert ctl("show", unit, "--property=InvocationID", "--value").stdout.strip() == before
             print("FRESH_OWNED_NATIVE_STAGE_ACTIVATE_CORE_ONLY=PASS", flush=True)
+            if upgrade_to is not None:
+                upgrade_installed_core()
         finally:
             for i, label in labels.items():
                 for identifier in docker("ps", "-aq", "--filter", label).splitlines():

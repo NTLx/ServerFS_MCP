@@ -170,7 +170,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
         # the released host controller and both independently built images.
         from serverfs_mcp.instance_identity import InstanceIdentity
         from serverfs_mcp.instance_operator import LinuxOperator
-        from serverfs_mcp.linux_managed_upgrade import upgrade_file_only
+        from serverfs_mcp.linux_managed_upgrade import upgrade_core
 
         upgrade_id = "v29upgrade-" + suffix
         upgrade_project = InstanceIdentity(upgrade_id).linux_compose_project()
@@ -223,7 +223,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
             old_key = before.deployment["SERVERFS_HTTP_API_KEY"]
             assert before.image == images[0]
             assert before.status()["configuration_state"] == "applied"
-            outcome = upgrade_file_only(upgrade_id, images[1], base=upgrade_base)
+            outcome = upgrade_core(upgrade_id, images[1], base=upgrade_base)
             assert outcome["configuration_state"] == "applied"
             after = LinuxOperator(upgrade_id, base=upgrade_base)
             assert after.deployment == {**before.deployment, "SERVERFS_IMAGE_ID": images[1]}
@@ -321,6 +321,20 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path) -> None:
                 )
             assert run([*daemon, "image", "inspect", "--format", "{{.Id}}", tags[1]]) == images[1]
             print(f"SAME_SHA_FRESH_MANAGED_{mode.upper()}_ACCEPTANCE=PASS", flush=True)
+            # Baseline Core image against the already candidate Bridge;
+            # the worker fixture selects a real transient systemd invocation.
+            # No second Owner upgrade or policy mutation is permitted.
+            cross_version = tmp_path / ("forward-" + mode)
+            cross_version.mkdir(mode=0o700)
+            with pytest.MonkeyPatch.context() as monkeypatch:
+                exercise_fresh_bridge_topology(
+                    cross_version,
+                    monkeypatch,
+                    mode,
+                    images[0],
+                    overlay=False,
+                    upgrade_to=images[1],
+                )
 
         # Reuse the same-SHA candidate image as the base for the existing
         # disposable two-Core/systemd stop-proof fixture. The fixture overlays

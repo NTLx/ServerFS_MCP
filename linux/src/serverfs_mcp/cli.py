@@ -371,7 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--json", action="store_true", help="JSON result (default)")
 
     upgrade = instance_sub.add_parser(
-        "upgrade", help="Upgrade an applied File-only Core to the current release"
+        "upgrade", help="Upgrade an applied managed Core to the current release"
     )
     upgrade.add_argument("--instance", required=True)
     upgrade.add_argument("--image-id", required=True)
@@ -509,11 +509,11 @@ def cmd_owner(args: argparse.Namespace) -> int:
 
 def cmd_instance(args: argparse.Namespace) -> int:
     if args.instance_command == "upgrade":
-        from .linux_managed_upgrade import upgrade_file_only
+        from .linux_managed_upgrade import upgrade_core
         from .managed_operator import _error
 
         try:
-            result = upgrade_file_only(args.instance, args.image_id)
+            result = upgrade_core(args.instance, args.image_id)
         except Exception as exc:  # noqa: BLE001 - redact native failure details
             code, reason = _error(exc)
             print(

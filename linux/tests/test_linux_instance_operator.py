@@ -854,27 +854,27 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
 
     if scenario in {"pending", "wrong-version"}:
         with pytest.raises(OperatorRefusal, match="NOT_VERIFIED"):
-            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+            upgrade.upgrade_core("fixture", target, base=operator.base)
         assert calls == []
         assert (operator.root / ".env").read_bytes() == operator.raw
         assert read_record(operator.derived).phase == "applied"
     elif scenario in {"failed-start", "connector-drift"}:
         expected_error = ActivationChanged if scenario == "connector-drift" else ActivationFailed
         with pytest.raises(expected_error):
-            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+            upgrade.upgrade_core("fixture", target, base=operator.base)
         assert calls == ["stop", "start", "stop"]
         assert not record["State"]["Running"]
         assert read_record(operator.derived).phase == "failed"
         assert LinuxOperator("fixture", base=operator.base).image == target
     elif scenario == "ingress-failure":
         with pytest.raises(ActivationFailed):
-            upgrade.upgrade_file_only("fixture", target, base=operator.base)
+            upgrade.upgrade_core("fixture", target, base=operator.base)
         assert calls == ["stop", "stop-ingress", "start-ingress", "stop-ingress"]
         assert not record["State"]["Running"] and not sidecar["State"]["Running"]
         assert read_record(operator.derived).phase == "failed"
         assert LinuxOperator("fixture", base=operator.base).image == target
     else:
-        result = upgrade.upgrade_file_only("fixture", target, base=operator.base)
+        result = upgrade.upgrade_core("fixture", target, base=operator.base)
         assert result["configuration_state"] == "applied"
         if paired:
             assert calls == ["stop", "stop-ingress", "start-ingress", "start"]
@@ -889,14 +889,19 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     assert operator.config_path().read_bytes() == initial.snapshot.raw
 
 
-def test_explicit_upgrade_refuses_installed_bridge_before_native_mutation(operator, monkeypatch):
+def test_explicit_upgrade_refuses_unverified_bridge_before_native_mutation(operator, monkeypatch):
     from serverfs_mcp import linux_managed_upgrade as upgrade
 
     (operator.root / ".env").write_bytes(
         operator.raw + b"SERVERFS_BRIDGE_ID=owner\nSERVERFS_BRIDGE_MODE=owned\n"
     )
+    target = "sha256:" + "d" * 64
     monkeypatch.setattr(
-        upgrade, "_image_version", lambda op: pytest.fail("probed unsupported scope")
+        upgrade, "_image_version", lambda op: "0.29.0" if op.image == target else "0.28.0"
     )
-    with pytest.raises(OperatorRefusal, match="OWNER_AUTH_REQUIRED"):
-        upgrade.upgrade_file_only("fixture", "sha256:" + "d" * 64, base=operator.base)
+    monkeypatch.setattr(LinuxOperator, "_image_check", lambda self: None)
+    monkeypatch.setattr(LinuxOperator, "_docker", lambda *args: pytest.fail("native mutation"))
+    monkeypatch.setattr(LinuxOperator, "_project_records", lambda self: {})
+    with pytest.raises((OSError, OperatorRefusal, upgrade.ActivationError)):
+        upgrade.upgrade_core("fixture", target, base=operator.base)
+    assert (operator.root / ".env").read_bytes().startswith(operator.raw)

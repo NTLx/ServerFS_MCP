@@ -8,7 +8,7 @@ import secrets
 
 from serverfs_mcp.instance_identity import InstanceIdentity
 from serverfs_mcp.instance_operator import LinuxOperator
-from serverfs_mcp.linux_managed_upgrade import upgrade_file_only
+from serverfs_mcp.linux_managed_upgrade import upgrade_core
 from test_linux_v0250_http_e2e import _port, _tool
 
 
@@ -143,7 +143,7 @@ def exercise_connector_upgrade(
             assert result == "401"
 
         route()
-        assert upgrade_file_only(instance, images[1], base=base)["configuration_state"] == "applied"
+        assert upgrade_core(instance, images[1], base=base)["configuration_state"] == "applied"
         after = LinuxOperator(instance, base=base)
         assert after._container()["Id"] != core
         assert after.image == images[1]

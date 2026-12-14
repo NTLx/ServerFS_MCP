@@ -1,4 +1,4 @@
-"""Explicit forward image upgrade of an existing Linux managed File-only Core.
+"""Explicit forward image upgrade of an existing Linux managed Core.
 
 Ordinary restart keeps its installed image identity immutable. This operation
 reuses the existing activation journal and exact native mount/Compose checks;
@@ -23,8 +23,15 @@ from .instance_operator import (
     _private_bytes,
     _publish,
 )
-from .managed_activation import ActivationChanged, ActivationError, apply_activation, read_record
-from .managed_http_probe import verify_file_core
+from .managed_activation import (
+    ActivationChanged,
+    ActivationError,
+    apply_activation,
+    owner_generation_revision,
+    read_record,
+    read_shared_probe_token,
+)
+from .managed_http_probe import verify_file_core, verify_owned_core
 from .managed_operator import OperatorRefusal
 
 _PREDECESSOR = "0.28.0"
@@ -96,12 +103,13 @@ def _network_identity(operator: LinuxOperator, container_id: str) -> tuple:
     return tuple(sorted(rows.items()))
 
 
-def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
-    """Switch one applied File-only Core, retaining independent Connectors.
+def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -> dict:
+    """Switch one applied Core, retaining independent Connectors and Owner.
 
-    The isolated file-ingress sidecar, when installed, shares the Core
-    image selector and is upgraded as a fenced pair. Bridge and legacy-
-    migrated installations remain outside this path. No automatic downgrade.
+    The isolated file-ingress sidecar shares the Core image selector. An
+    attached Owner must already be running with compatible installed worker
+    capabilities, unchanged authority and signed readiness. Legacy migration
+    receipts remain outside this path. No automatic downgrade.
     """
     if (
         SERVER_VERSION != _TARGET
@@ -110,11 +118,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     ):
         raise OperatorRefusal("INVALID_CONFIG", 2)
     old = LinuxOperator(instance_id, base=base)
-    if (
-        old.bridge_id is not None
-        or os.path.lexists(old.root / "legacy-v0270.json")
-        or old.image == image_id
-    ):
+    if os.path.lexists(old.root / "legacy-v0270.json") or old.image == image_id:
         raise OperatorRefusal("OWNER_AUTH_REQUIRED")
 
     target = copy.copy(old)
@@ -138,6 +142,49 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
     original_ids = {}
     replacement_ids = {}
     ingress_ready = None
+    owner_directory = old.bridge_root / "bridge/state" if old.bridge_root else None
+    owner_identity = None
+
+    def observe_owner(operator, candidate, bindings):
+        if owner_directory is None:
+            return None
+        gate = read_record(owner_directory)
+        if gate.phase != "applied":
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        attachment = operator._attachment(candidate, observation_only=True, previous=bindings)
+        if (
+            not attachment
+            or "next_generation" in attachment
+            or not attachment["slots"]
+            or not attachment["invocation"]
+            or owner_generation_revision(attachment["generation"]) != gate.revision
+            or not operator._signed_owner_ready(attachment["generation"], attachment["slots"])
+        ):
+            raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        inventory = None
+        if operator.bridge_mode == "shared":
+            # This read-only worker is a v0.29 capability. Never infer
+            # compatible Shared authority merely from a successful old ping.
+            from .linux_shared_owner_operator import LinuxSharedOwnerOperator
+
+            inventory = LinuxSharedOwnerOperator(operator.bridge_id).guard_inventory()
+            if any(inventory[key] != attachment[key] for key in ("generation", "invocation")):
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
+        if read_record(owner_directory) != gate:
+            raise ActivationChanged("Owner activation changed")
+        return attachment, gate, inventory
+
+    def probe(operator, candidate, *, authorized=False):
+        token = operator.deployment["SERVERFS_HTTP_API_KEY"]
+        if owner_directory is None:
+            expected = tuple(sorted((wd.alias, wd.access) for wd in candidate.workdirs))
+            return verify_file_core(operator.port, token, expected)
+        probe_token = (
+            read_shared_probe_token(operator.derived)[1]
+            if authorized and operator.bridge_mode == "shared"
+            else None
+        )
+        return verify_owned_core(operator.port, token, candidate.workdirs, probe_token=probe_token)
 
     def selected(service=_SERVICE):
         records = old._project_records()
@@ -169,7 +216,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
 
     def capture():
         nonlocal initial, plan, previous, old_id, network, old_document, new_document
-        nonlocal connector_identity
+        nonlocal connector_identity, owner_identity
         old._image_check()
         target._image_check()
         operator = target if published else old
@@ -184,7 +231,11 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             raise OperatorRefusal("NOT_VERIFIED")
         if initial is None:
             previous = old._previous(record)
-            plan = old._plan_candidate(candidate, previous, None)
+            owner_identity = observe_owner(old, candidate, previous)
+            attachment = owner_identity[0] if owner_identity is not None else None
+            plan = old._plan_candidate(candidate, previous, attachment)
+            if owner_identity is not None and old._record_mode(record) != old._plan_mode(plan):
+                raise OperatorRefusal("OWNER_AUTH_REQUIRED")
             gate = read_record(old.derived)
             observed = old.status(observation_only=True)
             if (
@@ -209,11 +260,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             new_document = target._validate_compose(plan).encode()
             if _private_bytes(old.root, "compose.json") != old_document:
                 raise OperatorRefusal("NOT_VERIFIED")
-            if not verify_file_core(
-                old.port,
-                old.deployment["SERVERFS_HTTP_API_KEY"],
-                tuple(sorted((wd.alias, wd.access) for wd in candidate.workdirs)),
-            ):
+            if not probe(old, candidate):
                 raise OperatorRefusal("NOT_VERIFIED")
             old_id, network, initial = record["Id"], current_network, candidate
             connector_identity = current_connectors
@@ -221,6 +268,7 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
             candidate != initial
             or current_network != network
             or current_connectors != connector_identity
+            or observe_owner(operator, candidate, previous) != owner_identity
             or _private_bytes(old.derived, "core.json") != plan.payload
             or _private_bytes(old.root, "compose.json")
             != (new_document if published else old_document)
@@ -319,11 +367,8 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
                 and target._anonymous_401()
                 and target._receipt(record) == revision
             ):
-                expected = tuple(sorted((wd.alias, wd.access) for wd in initial.workdirs))
                 return (
-                    verify_file_core(
-                        target.port, target.deployment["SERVERFS_HTTP_API_KEY"], expected
-                    )
+                    probe(target, initial, authorized=True)
                     and capture() == initial
                     and selected()["Id"] == record["Id"]
                     and (not old.ingress or target._ingress_identity() == ingress_ready)
@@ -339,6 +384,8 @@ def upgrade_file_only(instance_id: str, image_id: str, *, base: Path | None = No
         publish=publish,
         start=start,
         verify=verify,
+        unchanged_owner_directory=owner_directory,
+        shared_probe=owner_directory is not None and old.bridge_mode == "shared",
     )
     if result.configuration_changed:
         raise OperatorRefusal("CONFIG_CHANGED", 5)
