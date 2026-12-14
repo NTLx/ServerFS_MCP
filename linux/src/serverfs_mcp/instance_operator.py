@@ -1830,9 +1830,7 @@ class LinuxOperator:
         def stop():
             record = self._container()
             self._previous(record)
-            if forward is not None and (
-                record is None or record["Id"] != forward_record["Id"]
-            ):
+            if forward is not None and (record is None or record["Id"] != forward_record["Id"]):
                 raise ActivationError("Core stop identity changed")
             if record is not None and record["State"]["Running"]:
                 self._docker("stop", "-t", "10", record["Id"])
