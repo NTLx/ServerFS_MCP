@@ -429,8 +429,7 @@ class LinuxSharedOwnerOperator:
             raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
 
     def _restart(
-        self, initial: SharedPreflight, ops: dict[str, LinuxOperator], *, forward=None,
-        migrations=None,
+        self, initial: SharedPreflight, ops: dict[str, LinuxOperator], *, forward=None, migrations=None
     ):
         owner_directory = self.root / "bridge/state"
         commit_directory = self.root / "bridge/run"

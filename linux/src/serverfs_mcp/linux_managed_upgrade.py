@@ -169,7 +169,7 @@ def _migration_receipt(operator: LinuxOperator) -> bytes | None:
 
 
 def capture_bridge_migration(
-    operator: LinuxOperator, *, historical_image: str | None = None
+    operator: LinuxOperator, *, historical_image: str | None = None, record: dict | None = None
 ) -> tuple | None:
     """Pin the original completed direct Bridge migration, not its old authority.
 
@@ -223,12 +223,16 @@ def capture_bridge_migration(
         policy = _private_bytes(staged, "serverfs.toml")
         projection = _private_bytes(staged, "core.json")
         installation = _private_bytes(prepared, "owner-installation.json", mode=0o400)
-        record = operator._container()
+        if record is None:
+            record = operator._container()
         if record is None:
             raise ValueError
         network = _network_identity(operator, record["Id"])
         if (
             json.loads(old_record) != saved["legacy"]
+            or saved["legacy"]["NetworkSettings"]["Networks"][f"{operator.project}_default"][
+                "NetworkID"
+            ] != saved["network_id"]
             or saved["legacy"]["HostConfig"]["RestartPolicy"]
             != {"Name": "no", "MaximumRetryCount": 0}
             or saved["legacy"]["Id"] == record["Id"]
@@ -255,8 +259,16 @@ def capture_bridge_migration(
         # Only the historical artifacts and retained network are pinned here.
         # A Shared Owner legitimately changes the *live* generation.
         return (
-            raw, old_record, old_binding, staged_binding, owner_gate, core_gate,
-            policy, projection, installation, network,
+            raw,
+            old_record,
+            old_binding,
+            staged_binding,
+            owner_gate,
+            core_gate,
+            policy,
+            projection,
+            installation,
+            network,
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ActivationError):
         raise OperatorRefusal("OWNER_AUTH_REQUIRED") from None
@@ -485,12 +497,13 @@ def upgrade_core(instance_id: str, image_id: str, *, base: Path | None = None) -
         if _migration_receipt(old) != migration:
             raise ActivationChanged("migration receipt changed")
         record = selected()
-        if operator.bridge_id and capture_bridge_migration(
-            operator, historical_image=old.image
-        ) != bridge_migration:
-            raise ActivationChanged("Bridge migration evidence changed")
         if record is None:
             raise OperatorRefusal("NOT_VERIFIED")
+        if operator.bridge_id and (
+            capture_bridge_migration(operator, historical_image=old.image, record=record)
+            != bridge_migration
+        ):
+            raise ActivationChanged("Bridge migration evidence changed")
         current_network = _network_identity(operator, record["Id"])
         current_connectors = operator._connector_identity()
         sidecar = selected(_INGRESS) if old.ingress else None
