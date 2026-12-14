@@ -1750,7 +1750,10 @@ class LinuxOperator:
                 initial, self._previous(forward_record), initial_attachment
             )
             forward_document = self._validate_compose(forward_plan).encode()
-            observed = self.status(observation_only=True)
+            # The v0.28 selected worker has prepare, not the v0.29
+            # observation-only preview operation. The unchanged attachment
+            # has already been established; use its supported status path.
+            observed = self.status()
             if (
                 forward_plan.recreate_core
                 or observed.get("configuration_state") != "applied"
