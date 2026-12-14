@@ -30,6 +30,103 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+async def _measure_discovery(port, token, version):
+    """Measure decoded MCP results, not wire bytes or model-token consumption."""
+    import httpx2
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    def size(result):
+        return len(result.model_dump_json().encode("utf-8"))
+
+    async with httpx2.AsyncClient(
+        headers={"Authorization": f"Bearer {token}"}, timeout=8, trust_env=False
+    ) as http:
+        transport = streamable_http_client(
+            f"http://127.0.0.1:{port}/mcp", http_client=http, terminate_on_close=False
+        )
+        async with Client(transport, mode="2026-07-28", raise_exceptions=True) as client:
+            started = time.monotonic()
+            tools = await client.list_tools()
+            workdirs = await client.call_tool("list_workdirs", {})
+            assert {"list_workdirs", "read_text_file"} <= {tool.name for tool in tools.tools}
+            assert not workdirs.is_error and "fixture" in str(workdirs.content)
+            result = {
+                "fallback": {
+                    "calls": 2,
+                    "decoded_result_bytes": size(tools) + size(workdirs),
+                    "elapsed_ms": round((time.monotonic() - started) * 1000),
+                },
+                "resource": None,
+            }
+            if version == "0.29.0":
+                started = time.monotonic()
+                resource = await client.read_resource("serverfs://capabilities")
+                assert len(resource.contents) == 1
+                summary = json.loads(resource.contents[0].text)
+                assert summary["server"]["version"] == version
+                assert summary["workdirs"][0]["alias"] == "fixture"
+                assert summary["workdirs"][0]["access"] == "read-only"
+                assert summary["capabilities"]["filesystem"]["write"] is False
+                assert summary["components"]["agent_bridge"]["availability"] == "disabled"
+                result["resource"] = {
+                    "calls": 1,
+                    "decoded_result_bytes": size(resource),
+                    "elapsed_ms": round((time.monotonic() - started) * 1000),
+                }
+            started = time.monotonic()
+            read = await client.call_tool(
+                "read_text_file", {"workdir": "fixture", "path": "marker.txt"}
+            )
+            denied = await client.call_tool(
+                "create_text_file", {"workdir": "fixture", "path": "denied.txt", "content": "deny"}
+            )
+            assert not read.is_error and "managed-upgrade-marker" in str(read.content)
+            assert denied.is_error
+            result["read_denied_elapsed_ms"] = round((time.monotonic() - started) * 1000)
+            return result
+
+
+def _stage_and_measure(run, python, instance, policy, image, port, base, version):
+    """Identical prebuilt-image onboarding path for both exact controllers."""
+    from serverfs_mcp.instance_operator import LinuxOperator
+
+    started = time.monotonic()
+    run(
+        [
+            str(python),
+            "-I",
+            "-B",
+            "-c",
+            "import sys; from pathlib import Path; "
+            "from serverfs_mcp.linux_managed_install import stage_file_only; "
+            "from serverfs_mcp.instance_operator import LinuxOperator; "
+            "i, c, image, p, b = sys.argv[1:]; "
+            "stage_file_only(i, Path(c), image, int(p), base=Path(b)); "
+            "LinuxOperator(i, base=Path(b)).restart()",
+            instance,
+            str(policy),
+            image,
+            str(port),
+            str(base),
+        ],
+        timeout=120,
+    )
+    setup_ms = round((time.monotonic() - started) * 1000)
+    op = LinuxOperator(instance, base=base)
+    assert op.image == image
+    measured = asyncio.run(_measure_discovery(port, op.deployment["SERVERFS_HTTP_API_KEY"], version))
+    print(
+        "LINUX_FILE_ONLY_ONBOARDING="
+        + json.dumps(
+            {"version": version, "stage_restart_calls": 2, "stage_restart_ms": setup_ms, **measured},
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+    return op
+
+
 @pytest.mark.parametrize("scope", ["core", "owned", "shared"])
 def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) -> None:
     assert os.environ.get("GITHUB_ACTIONS") == "true"
@@ -234,27 +331,17 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
         assert not command("ps", "-aq", "--filter", upgrade_label)
         assert not command("network", "ls", "-q", "--filter", upgrade_label)
         try:
-            run(
-                [
-                    str(baseline_python),
-                    "-I",
-                    "-B",
-                    "-c",
-                    "import sys; from pathlib import Path; "
-                    "from serverfs_mcp.linux_managed_install import stage_file_only; "
-                    "from serverfs_mcp.instance_operator import LinuxOperator; "
-                    "i, c, image, p, b = sys.argv[1:]; "
-                    "stage_file_only(i, Path(c), image, int(p), base=Path(b)); "
-                    "LinuxOperator(i, base=Path(b)).restart()",
-                    upgrade_id,
-                    str(policy),
-                    images[0],
-                    str(upgrade_port),
-                    str(upgrade_base),
-                ],
-                timeout=120,
+            before = _stage_and_measure(
+                run,
+                baseline_python,
+                upgrade_id,
+                policy,
+                images[0],
+                upgrade_port,
+                upgrade_base,
+                "0.28.0",
             )
-            before = LinuxOperator(upgrade_id, base=upgrade_base)
+            assert not (data / "denied.txt").exists()
             before_id = before._container()["Id"]
             before_policy = before.config_path().read_bytes()
             before_projection = (before.derived / "core.json").read_bytes()
@@ -299,6 +386,37 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
                 command("network", "rm", network_id)
             assert not command("ps", "-aq", "--filter", upgrade_label)
             assert not command("network", "ls", "-q", "--filter", upgrade_label)
+
+        # Same prebuilt-image stage/start and client path, on a fresh v0.29
+        # instance. Never mistake upgraded state for fresh onboarding.
+        measure_id = "v29onboard-" + suffix
+        measure_project = InstanceIdentity(measure_id).linux_compose_project()
+        measure_label = f"label=com.docker.compose.project={measure_project}"
+        measure_port = _port()
+        assert not command("ps", "-aq", "--filter", measure_label)
+        assert not command("network", "ls", "-q", "--filter", measure_label)
+        try:
+            _stage_and_measure(
+                run,
+                sys.executable,
+                measure_id,
+                policy,
+                images[1],
+                measure_port,
+                upgrade_base,
+                "0.29.0",
+            )
+            assert not (data / "denied.txt").exists()
+        finally:
+            for container in command("ps", "-aq", "--filter", measure_label).splitlines():
+                command("rm", "-f", container)
+            for network_id in command(
+                "network", "ls", "-q", "--filter", measure_label
+            ).splitlines():
+                command("network", "rm", network_id)
+            assert not command("ps", "-aq", "--filter", measure_label)
+            assert not command("network", "ls", "-q", "--filter", measure_label)
+        print("LINUX_EXACT_PREBUILT_ONBOARDING_COMPARISON=PASS", flush=True)
 
         from test_linux_migrated_core_forward_upgrade import exercise_migrated_core_upgrade
 
