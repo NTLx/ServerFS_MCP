@@ -601,6 +601,22 @@ def test_integration_fresh_linux_bridge_topologies_reuse_exact_candidate_image()
     assert 'if overlay and docker("image", "ls", "-q", tag):' in native
 
 
+def test_macos_managed_forward_upgrade_fixture_pins_previous_release() -> None:
+    source = (
+        ROOT / "macos/deployment/macos/v0290-managed-upgrade-live.py"
+    ).read_text(encoding="utf-8")
+    assert 'BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25"' in source
+    assert (
+        'OLD_SHA = "7e62b969269d666cf4eb25c8a72d4d83e7f2d102f352d5ee30a8d70ea507e008"'
+        in source
+    )
+    assert '"--managed-policy"' in source
+    assert '"--candidate-sha", required=True' in source
+    assert "app_identity(root / APP_NAME) == signature" in source
+    assert "gate.revision == revision" in source
+    assert "SAME_INSTANCE_MANAGED_MACOS_FILE_ONLY_FORWARD_UPGRADE=PASS" in source
+
+
 def test_integration_requires_forward_windows_scheduler_upgrade() -> None:
     gate = text("integration-candidate.yml")
     job = gate.split("  windows-scheduler-rollback:\n", 1)[1].split("  macos-gate:", 1)[
