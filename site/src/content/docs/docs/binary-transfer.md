@@ -16,11 +16,15 @@ Binary transfer is optional. Enable it only if the client supports MCP binary re
 
 </div>
 
-Apply managed policy through [Configuration](../configuration/). Explicit non-managed Linux Compose uses its env-slot settings instead; do not mix policy sources. No Bridge is needed for binary transfer itself. Ordinary workdir authorization still applies: downloads may use read-only roots, uploads require writable roots. If no workdir enables transfer, neither binary tool is exposed.
+Apply managed policy through [Configuration](../configuration/). Explicit non-managed Linux Compose uses its env-slot settings instead; do not mix policy sources. No Bridge is needed for binary transfer itself. Ordinary workdir authorization still applies: downloads may use read-only roots, uploads require writable roots. If no workdir enables transfer, no binary tool is exposed.
 
 ## Download
 
 Call `download_binary_file` with a workdir alias and relative path. The result contains the file bytes as an MCP EmbeddedResource/BlobResourceContents (base64 on the wire) plus structured metadata: size, MIME type, SHA-256 and opaque revision. Use the binary resource, not the metadata, to reconstruct the file. Check the hash when integrity matters.
+
+## Native image reading
+
+`read_image` uses the same alias, relative path and binary permission and returns MCP ImageContent with integrity metadata. The candidate accepts validated non-interlaced 8-bit grayscale/RGB PNG (with or without alpha), capped at 8 MiB, 8192 pixels per axis, 8,388,608 pixels total, and the workdir limit. Use `download_binary_file` for other formats; no conversion, resize or URL access. Actual Host rendering requires separate acceptance.
 
 ## Upload
 

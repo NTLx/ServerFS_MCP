@@ -16,11 +16,15 @@ description: 启用有界整文件下载和受保护上传。
 
 </div>
 
-按[配置](../configuration/)流程应用 managed 策略。显式非 managed Linux Compose 使用其 env 槽位设置，不混用策略来源。二进制传输本身不需要 Bridge。仍执行普通 Workdir 授权：只读目录可以下载，上传需要可写目录。所有 Workdir 都未开启时，不注册两个二进制工具。
+按[配置](../configuration/)流程应用 managed 策略。显式非 managed Linux Compose 使用其 env 槽位设置，不混用策略来源。二进制传输本身不需要 Bridge。仍执行普通 Workdir 授权：只读目录可以下载，上传需要可写目录。所有 Workdir 都未开启时，不注册二进制工具。
 
 ## 下载
 
 调用 `download_binary_file`，传入 Workdir 别名和相对路径。结果包含 MCP EmbeddedResource/BlobResourceContents 中的文件字节（传输层为 Base64），以及大小、MIME type、SHA-256 和不透明 revision 等结构化元数据。重建文件应使用二进制资源而非元数据，需要确认完整性时校验哈希。
+
+## 原生图像读取
+
+`read_image` 使用相同的 Workdir 别名、相对路径及二进制授权，返回标准 MCP ImageContent 和完整性元数据。当前仅支持通过校验的非交错 8 位灰度/RGB（可带 alpha）PNG；最大 8 MiB、边长 8192、总像素 8,388,608，并受 Workdir 上限约束。其他格式继续使用 `download_binary_file`；不自动转换、缩放或访问 URL。Host 实际渲染需另行验收。
 
 ## 上传
 

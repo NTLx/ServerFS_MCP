@@ -11,7 +11,7 @@ Repository-wide maintainer entry point. Use the smallest relevant source set, no
 
 ## Product baseline
 
-ServerFS MCP v0.29.0 target: [release scope](docs/releases/v0.29.0.md), [configuration lifecycle](contracts/v0.28.0/configuration-lifecycle.md), [additive contracts](contracts/README.md), [actual release gates](docs/v0.29.0-release-checklist.md). The preceding published version is v0.28.0 until a new stable release is verified.
+ServerFS MCP v0.30.0 target: [release scope](docs/releases/v0.30.0.md), [configuration lifecycle](contracts/v0.28.0/configuration-lifecycle.md), [additive contracts](contracts/README.md), [actual release gates](docs/v0.30.0-release-checklist.md). The preceding published version is v0.29.0 until a new stable release is verified.
 
 **One product, three independent implementations.** Linux, macOS and Windows own their Core, Bridge, dependencies, tests and deployment assets in their platform subtrees. Share public schemas, external black-box acceptance and distribution tooling, not runtime code or private IPC. Follow the [architecture](docs/architecture/v0.28.0-configuration-deployment-decoupling.md).
 

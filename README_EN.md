@@ -8,9 +8,9 @@
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**ServerFS MCP v0.29.0**
+**ServerFS MCP v0.30.0 — development candidate**
 
-Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.29.0.md) and [release checklist](docs/v0.29.0-release-checklist.md).
+Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.30.0.md) and [release checklist](docs/v0.30.0-release-checklist.md).
 
 ServerFS MCP is a cross-platform, self-hosted MCP filesystem service. It exposes explicitly configured local directories (workdirs) to AI clients, with read-only defaults and revision-guarded writes. Optional binary transfer, deterministic repository operations (Repo Ops) and host Agent delegation extend its capabilities. There is no shell or general command-execution interface.
 
@@ -62,7 +62,9 @@ The public MCP contract and security outcomes are shared, not necessarily the in
 
 ## Capabilities and security
 
-The filesystem surface has 11 tools. Binary transfer adds 2, Agent delegation adds 11, including `list_agent_tasks` (usable on supporting signed-v2 attachments), and Repo Ops adds 4. Capabilities are independently enabled; the full registered surface has 28 tools. Actual operations depend on attachment protocol, grants and runtime support. Repo Ops does not launch an Agent. Agent delegation uses host-native Codex, Claude, Qoder or explicit ACP profiles; Jev is advisory only.
+The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](https://github.com/NTLx/ServerFS_MCP/blob/integration/v0.30.0/contracts/v0.30.0/filesystem.md). The candidate is not a published release.
+
+The filesystem surface has 12 tools. Binary transfer adds 3, Agent delegation adds 11, including `list_agent_tasks` (usable on supporting signed-v2 attachments), and Repo Ops adds 4. Capabilities are independently enabled; the full registered surface has 30 tools. Actual operations depend on attachment protocol, grants and runtime support. Repo Ops does not launch an Agent. Agent delegation uses host-native Codex, Claude, Qoder or explicit ACP profiles; Jev is advisory only.
 
 Signed-v2 retry is available only when the current attachment/runtime advertises `signed_v2_idempotency=true` (accepted scope: managed Codex on Linux/macOS; unavailable on Windows). Signed-v2 native continuation is unavailable. Committed partial results can be read by snapshot; a partial is not task success or recovery of uncommitted output. Provider-native reusable readonly consent is unavailable; prefer policy-checked structured reads. Apps/Elicitation are default-off and not supported Host features; Events, Tasks and Subscriptions are unadvertised.
 
@@ -86,4 +88,4 @@ Choose the intended installation topology first. A minimal file-only Core is suf
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use verified v0.29.0 release artifacts; if not yet published, do not treat the candidate as stable. Forward upgrade targets v0.28.0 installations only, and requires a documented, verified path for the exact topology; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.
+Use verified v0.30.0 release artifacts; until published, do not treat the candidate as stable. Forward upgrade targets v0.29.0 installations only, and requires a documented, verified path for the exact topology; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.

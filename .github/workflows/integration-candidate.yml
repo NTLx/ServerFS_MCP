@@ -137,7 +137,7 @@ jobs:
 
   release-assets:
     name: Release asset gate
-    if: github.ref_name == 'integration/v0.27.0' || github.ref_name == 'integration/v0.28.0' || github.ref_name == 'integration/v0.29.0'
+    if: github.ref_name == 'integration/v0.27.0' || github.ref_name == 'integration/v0.28.0' || github.ref_name == 'integration/v0.29.0' || github.ref_name == 'integration/v0.30.0'
     needs:
       - linux-gate
       - linux-systemd-rollback
@@ -152,4 +152,4 @@ jobs:
       actions: read
     uses: ./.github/workflows/release-assets.yml
     with:
-      release_tag: ${{ github.ref_name == 'integration/v0.29.0' && 'v0.29.0' || github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}
+      release_tag: ${{ github.ref_name == 'integration/v0.30.0' && 'v0.30.0' || github.ref_name == 'integration/v0.29.0' && 'v0.29.0' || github.ref_name == 'integration/v0.28.0' && 'v0.28.0' || '' }}

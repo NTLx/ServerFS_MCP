@@ -1,4 +1,4 @@
-# ServerFS MCP v0.29.0 documentation
+# ServerFS MCP v0.30.0 candidate documentation
 
 Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). Use version-matched source and verified release artifacts.
 
@@ -15,15 +15,17 @@ Start with the [English README](../README_EN.md) or [简体中文 README](../REA
 
 Choose the intended topology at provisioning: file-only for file access, or Owned/Shared for authorized host execution. Enable only required capabilities; changing installation topology is a separate operation. Managed policy is private TOML, applied through the local restart command without reinstalling. Shared Owner changes require owner authority. Installation, credential/endpoint changes and migration remain separate operations.
 
-The v0.29.0 target is fresh installation and forward upgrade from v0.28.0. Verify publication and the exact topology's migration evidence before operating an installed instance. Do not downgrade or delete task state or guards to recover a failed upgrade.
+The v0.30.0 target is fresh installation and forward upgrade from v0.29.0. Verify publication and the exact topology's migration evidence before operating an installed instance. Do not downgrade or delete task state or guards to recover a failed upgrade.
 
 ## Product architecture and maintenance
+
+- [Candidate filesystem contract](../contracts/v0.30.0/filesystem.md)
 
 - [Configuration and deployment architecture](architecture/v0.28.0-configuration-deployment-decoupling.md)
 - [Configuration lifecycle contract](../contracts/v0.28.0/configuration-lifecycle.md)
 - [Public contracts](../contracts/README.md)
 - [Maintainer instructions](../AGENTS.md) and [maintainer guide](maintainers/README.md)
-- [Release notes](releases/v0.29.0.md) and [acceptance/publication record](v0.29.0-release-checklist.md)
+- [Release notes](releases/v0.30.0.md) and [acceptance/publication record](v0.30.0-release-checklist.md)
 
 ## Documentation website
 

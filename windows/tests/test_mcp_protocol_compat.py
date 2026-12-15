@@ -38,7 +38,7 @@ def test_modern_protocol_uses_portable_serverfs_surface() -> None:
     protocol, tools, content = asyncio.run(_exercise("2026-07-28"))
 
     assert protocol == "2026-07-28"
-    assert len(tools) == 11
+    assert len(tools) == 12
     assert "list_workdirs" in tools
     assert "upload_binary_file" not in tools
     assert "submit_agent_task" not in tools
@@ -51,7 +51,7 @@ def test_legacy_protocol_uses_same_portable_serverfs_surface() -> None:
     protocol, tools, content = asyncio.run(_exercise("legacy"))
 
     assert protocol == "2025-11-25"
-    assert len(tools) == 11
+    assert len(tools) == 12
     assert "list_workdirs" in tools
     assert "upload_binary_file" not in tools
     assert "submit_agent_task" not in tools
@@ -120,7 +120,7 @@ def test_native_stdio_negotiates_and_enforces_readonly(
             async with Client(server, mode=mode, read_timeout_seconds=8) as client:
                 assert str(client.protocol_version) == revision
                 tools = {t.name for t in (await client.list_tools()).tools}
-                assert len(tools) == 11
+                assert len(tools) == 12
                 assert "submit_agent_task" not in tools
                 assert "upload_binary_file" not in tools
                 listed = await client.call_tool("list_workdirs", {})
