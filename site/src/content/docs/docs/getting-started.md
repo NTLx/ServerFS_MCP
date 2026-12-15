@@ -22,7 +22,7 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 
 </div>
 
-Use verified v0.29.0 artifacts and matching source. For new instances prefer the supported managed path. Upgrade an existing v0.28.0 installation only through a verified forward path for its topology; never reinstall to apply ordinary policy.
+The current stable release remains v0.29.0. The unpublished v0.30.0 candidate is not for production installation and targets forward upgrades from v0.29.0. Use verified v0.29.0 artifacts and matching source. For new instances prefer the supported managed path. Upgrade an existing v0.28.0 installation only through a verified forward path for its topology; never reinstall to apply ordinary policy.
 
 ## 2. Linux: managed file-only HTTP Core
 
@@ -54,7 +54,7 @@ For specialized overlay-based deployments (internal-only, OAuth, additional ingr
 Configure your MCP client for Streamable HTTP at `http://127.0.0.1:18080/mcp`, with the configured bearer credential in the client's private authorization-header field. Client and Core must be on the same host for this loopback URL unless you explicitly configure another access path.
 
 :::note[Acceptance criteria]
-A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled the tool surface has 11 tools.
+A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled, the stable v0.29.0 surface has 11 tools; the v0.30.0 candidate has 12, adding `preview_edit_text_file`.
 :::
 
 Where the MCP host supports resources, read `serverfs://capabilities` for a compact, redacted summary of effective configured workdir and optional capabilities. `availability: not_checked` is deliberately not a health assertion: this resource does not contact the Bridge or providers. Use `list_agent_runtimes` for live runtime discovery when Agent tools are registered; `list_workdirs` remains the canonical workdir inventory.

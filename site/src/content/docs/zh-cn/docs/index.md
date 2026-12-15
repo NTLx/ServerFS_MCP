@@ -36,7 +36,7 @@ v0.30.0 候选版本新增 `preview_edit_text_file`（有界、revision 校验�
 Connector 不拥有 Core 或 Bridge 的生命周期。每个签名 Bridge 接入需要显式 Core grant；共享 Core 不管理 Bridge owner。Agent 和 Repo Ops 按 Workdir 分别启用。普通策略修改仅在已安装拓扑内生效；增加未安装的 Bridge 或改变入口须通过独立的受支持操作。
 :::
 
-## 能力组合
+## 能力组合（v0.30.0 候选）
 
 工具集合由已启用的能力决定，入口方式不会增加文件或 Agent 权限。
 

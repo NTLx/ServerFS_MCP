@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 ServerFS MCP v0.29.0 的 Windows 独立实现。使用 [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) 对应的源码、安装产物及本平台运维手册。
+本目录是 ServerFS MCP v0.30.0 的 Windows 独立实现。使用 [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) 对应的源码和已发布安装产物进行稳定版运维；本分支是 v0.30.0 开发候选，尚未发布，不得用于生产部署。
 
 ## 原生边界
 
@@ -10,7 +10,7 @@ Windows 11 x64、本地 NTFS、Rust ABI3 文件系统内核、当前用户 Task 
 
 ## 日常配置
 
-新建持久实例优先使用 managed 模式。在所属宿主机运行 `serverfs instance config-path --instance <id>`，编辑私有 TOML 后运行 `serverfs instance restart --instance <id>`，并检查 `serverfs instance status --instance <id>`。 Shared Owner 的策略须由 Owner 管理，不由 Core 自行授权。正向升级仅面向 v0.28.0，须有适用拓扑的已验证迁移方案；不支持跨版本降级。
+新建持久实例优先使用 managed 模式。在所属宿主机运行 `serverfs instance config-path --instance <id>`，编辑私有 TOML 后运行 `serverfs instance restart --instance <id>`，并检查 `serverfs instance status --instance <id>`。 Shared Owner 的策略须由 Owner 管理，不由 Core 自行授权。v0.30.0 的正向升级目标为 v0.29.0，须有适用拓扑的已验证迁移方案；不支持跨版本降级。
 
 ## 开发与验证
 
@@ -43,3 +43,5 @@ uv build --wheel
 - [产品文档](https://ntlx.github.io/ServerFS_MCP/zh-cn/docs/)
 
 构建与测试输入均位于本源码树；仓库级公共契约和发布门禁独立执行。构建成功不代表授权注册原生服务、迁移或发布。
+
+候选文件系统新增 `preview_edit_text_file`（不写入的 revision 校验编辑预览）和可选 `read_image`（受二进制授权约束的原生 PNG 内容）。详见[文件系统契约](../contracts/v0.30.0/filesystem.md)。

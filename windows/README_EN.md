@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent Windows implementation of ServerFS MCP v0.29.0. Use matching [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) source, installation artifacts and this platform's runbook.
+This is the independent Windows implementation of ServerFS MCP v0.30.0. Use matching [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) source and published artifacts for stable operations; this branch is the unpublished v0.30.0 candidate, not for production deployment.
 
 ## Native boundary
 
@@ -10,7 +10,7 @@ Windows 11 x64, local NTFS, Rust ABI3 filesystem kernel, current-user Task Sched
 
 ## Daily configuration
 
-Prefer managed mode for new persistent instances. On the owning host use `serverfs instance config-path --instance <id>`, edit the private TOML, apply it with `serverfs instance restart --instance <id>` and check `serverfs instance status --instance <id>`. Shared Owner policy requires independent owner authority. Forward upgrades target v0.28.0 only and require verified migration for the exact topology; cross-version downgrade is unsupported.
+Prefer managed mode for new persistent instances. On the owning host use `serverfs instance config-path --instance <id>`, edit the private TOML, apply it with `serverfs instance restart --instance <id>` and check `serverfs instance status --instance <id>`. Shared Owner policy requires independent owner authority. v0.30.0 forward upgrades target v0.29.0 only and require verified migration for the exact topology; cross-version downgrade is unsupported.
 
 ## Develop and validate
 
@@ -43,3 +43,5 @@ Stop on every failed command. Full native lifecycle gates require an isolated Wi
 - [Product documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 
 Build and test inputs live in this tree. External contract and release gates are separate. Build success does not authorize native registration, migration or publication.
+
+The candidate adds `preview_edit_text_file` (revision-checked preview without writing) and optional `read_image` (native PNG content under binary authorization). See the [filesystem contract](../contracts/v0.30.0/filesystem.md).

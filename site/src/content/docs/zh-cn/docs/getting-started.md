@@ -22,7 +22,7 @@ description: 部署并验证最小 Core，再按需接入其他组件。
 
 </div>
 
-使用经过验证的 v0.29.0 产物及匹配源码。新建实例优先采用受支持的 managed 路径；已有 v0.28.0 实例仅在相应拓扑的正向升级路径已验证时升级，普通策略变更不得重新安装。
+当前稳定版仍为 v0.29.0；v0.30.0 候选未发布，不能用于生产安装，其正向升级目标为 v0.29.0。使用经过验证的 v0.29.0 产物及匹配源码。新建实例优先采用受支持的 managed 路径；已有 v0.28.0 实例仅在相应拓扑的正向升级路径已验证时升级，普通策略变更不得重新安装。
 
 ## 2. Linux：managed 纯文件 HTTP Core
 
@@ -54,7 +54,7 @@ Staging 不拉取或构建镜像，也不启动服务；它创建私有安装状
 在 MCP 客户端中选择 Streamable HTTP，地址为 `http://127.0.0.1:18080/mcp`，并在客户端私有认证 header 字段中配置 bearer 凭据。该 loopback 地址只适用于客户端和 Core 位于同一宿主机的场景，除非另行配置访问路径。
 
 :::note[验收标准]
-容器运行或 TCP 健康检查成功并不代表 MCP 验收通过。验证 initialize、tools/list、list_workdirs、目标目录的安全读取、只读目录的写入拒绝，以及缺少或错误凭据时的拒绝。关闭全部可选能力时，工具集合包含 11 个工具。
+容器运行或 TCP 健康检查成功并不代表 MCP 验收通过。验证 initialize、tools/list、list_workdirs、目标目录的安全读取、只读目录的写入拒绝，以及缺少或错误凭据时的拒绝。稳定版 v0.29.0 关闭全部可选能力时包含 11 个工具；v0.30.0 候选为 12 个，新增 `preview_edit_text_file`。
 :::
 
 如果 MCP Host 支持 Resources，可读取 `serverfs://capabilities`，获取当前 Core 有效配置的 Workdir 与可选能力摘要；内容经过脱敏，不包含宿主机路径和凭据。`availability: not_checked` 明确表示尚未探测，不代表健康状态；该资源不会连接 Bridge 或 Provider。Agent 工具已注册时，可使用 `list_agent_runtimes` 查询实时 Runtime；`list_workdirs` 仍是 Workdir 清单的权威来源。

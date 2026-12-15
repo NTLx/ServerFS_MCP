@@ -36,7 +36,7 @@ The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, 
 Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins. Policy changes stay within the installed topology; attaching a missing Bridge or changing ingress requires a separate supported operation.
 :::
 
-## Capability surfaces
+## Capability surfaces (v0.30.0 candidate)
 
 The tool set is determined by the enabled capabilities; ingress does not add filesystem or Agent authority.
 
