@@ -19,3 +19,7 @@ The first candidate deliberately accepts only non-interlaced, 8-bit grayscale (w
 Limits are the lower of 8 MiB and the effective Workdir binary byte limit, at most 8192 pixels in either dimension, 8,388,608 pixels total, 32 MiB of inflated scanline data and 4096 chunks. The validator does not reconstruct pixels or claim to verify arbitrary image profiles. Unsupported/mismatched formats return `UNSUPPORTED_IMAGE_FORMAT`, malformed supported PNG streams `INVALID_IMAGE`, image-specific resource excess `IMAGE_LIMIT_EXCEEDED`; existing binary authorization and raw-size errors remain unchanged. Do not log bytes or base64.
 
 Actual multimodal Host rendering is not established by native MCP content tests; retain this as a separate acceptance gate.
+
+## Explicitly excluded from v0.30.0
+
+No move or rename operation is defined or registered. FS-01 is deferred because the reviewed POSIX rename primitives cannot atomically bind source-object identity to the source name at publication time, while a Windows-only handle-bound implementation would not establish the same three-platform contract. The existing no-move invariant remains unchanged. There is no copy/delete fallback.

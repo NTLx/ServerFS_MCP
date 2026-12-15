@@ -1,6 +1,6 @@
 # v0.30.0 development plan — Filesystem Capability Enhancement
 
-Status: implementation in candidate branch `integration/v0.30.0`. FS-02 and FS-03 are implemented in source, contracts and platform tests. FS-01 remains open pending safe three-platform source-object guarantees and explicit disposition; FS-04 is conditional on measured defects; FS-05 is deferred. Exact-SHA CI, version-matched asset validation, native migration and real Host acceptance remain separate gates. This plan confers no release or deployment authorization.
+Status: implementation in candidate branch `integration/v0.30.0`. FS-02 and FS-03 are implemented in source, contracts and platform tests. FS-01 is explicitly deferred from v0.30.0 by the native feasibility decision; the existing no-move invariant remains unchanged. FS-04 is conditional on measured defects; FS-05 is deferred. Exact-SHA CI, version-matched asset validation, native migration and real Host acceptance remain separate gates. This plan confers no release or deployment authorization.
 
 ## Goal and rationale
 
@@ -14,7 +14,7 @@ Binding references: [maintainer invariants](../maintainers/invariants.md), [work
 
 | ID | Priority | Outcome | Release intent |
 | --- | --- | --- | --- |
-| FS-01 | P0 | Same-Workdir revision-aware move/rename | Primary mutation feature; initial no-overwrite regular-file rename |
+| FS-01 | P0 (deferred) | Same-Workdir revision-aware move/rename | Excluded from v0.30.0; no public tool or weaker fallback |
 | FS-02 | P0 | Native image delivery to multimodal MCP Hosts | Reuse existing binary-read authorization and bounded reads |
 | FS-03 | P0 | Read-only bounded text change preview/Diff | Prefer current Git inspection or a narrow deterministic edit preview |
 | FS-04 | P1 | Text encoding/newline compatibility | Only from measured real-world failures, no silent normalization |
@@ -33,6 +33,8 @@ P0 defines the intended release scope, subject to contract review and native saf
 - Preserve v0.28/v0.29 lifecycle and authority semantics. No new permanent component, hot reload or remote configuration administration.
 
 ## FS-01 — Revision-aware move/rename
+
+Decision for v0.30.0: **deferred**. No `move_path` tool, schema or platform implementation is included. The existing no-move invariant remains unchanged. The reviewed POSIX rename primitives cannot atomically bind source-name identity verification to publication; a concurrent replacement can cause a directory to be moved instead of the authorized regular file. A Windows handle-bound design alone does not establish the same public contract across all three platforms. Reconsider only after a defensible cross-platform source-object guarantee is available, or an explicitly approved narrower external-writer threat model is documented. No copy/delete fallback is permitted.
 
 Problem: creating a replacement file and deleting its source is inefficient and can lose atomicity, metadata and user intent. Add a narrow deterministic rename only if native semantics support the required boundary.
 
@@ -93,14 +95,14 @@ Admission decision must cover retention/privacy, disk exhaustion, atomic publica
 ## Implementation sequence and verification
 
 1. Rebaseline against released v0.29.0 and relevant platform filesystem tests. Capture actual call flows and gaps. Review existing native primitives, supported filesystems and public contracts before approving additive schemas.
-2. Freeze the minimal FS-01/02/03 contracts and shared black-box scenarios, including precise limitations and registration conditions. Implement in owning platform subtrees; independent native tests before integrating.
+2. Record FS-01 as deferred with no public schema or registration. Freeze the minimal FS-02/03 contracts and shared black-box scenarios, including precise limitations and registration conditions. Implement in owning platform subtrees; independent native tests before integrating.
 3. Evaluate FS-04 from user evidence and FS-05 against its admission gate. Do not expand filesystem scope or create extra persistence merely to complete a roadmap item.
 4. Run contract and native regressions, actual Host image acceptance and concurrency/fault injection; validate v0.29.0 forward migration, docs/Skills and distribution at one candidate SHA.
 
 Release definition of done:
 
 - [ ] Every included filesystem feature has a reviewed public schema and native evidence, including refused and interrupted operations; existing 28-tool baseline combinations (plus any accepted v0.29.0 delta) remain compatible.
-- [ ] Move never overwrites or falls back to copy/delete in the MVP; no boundary escape, stale-revision write or writer-lease bypass in the specified threat model.
+- [ ] No move/rename tool is registered in v0.30.0; the existing no-move invariant remains, with no copy/delete fallback or weaker single-platform implementation. Any future move requires a reviewed cross-platform source-object safety design and native race acceptance.
 - [ ] Image delivery renders in an actual supported Host; resource ceilings, binary gates and error/metadata contracts hold.
 - [ ] Diff/preview agrees with the edit pipeline and produces no mutation; all optional/deferred features and limitations explicitly documented.
 - [ ] Independent Linux/macOS/Windows tests, native kernel/companion builds where affected, lint and relevant black-box security/contract fixtures pass; exact integrated SHA gates and version-matched artifacts per maintainer workflow.
