@@ -954,7 +954,7 @@ def register_tools(
             workdir: WorkdirArg,
             path: Annotated[str, Field(description="File path relative to the workdir root")],
         ) -> Annotated[CallToolResult, DownloadBinaryFileMetadata]:
-            """Read a validated PNG as native MCP image content through the authorized binary channel."""
+            """Read validated PNG as MCP image content through the authorized binary channel."""
             t0 = time.monotonic()
             binary = _read_binary_for_tool("read_image", workdir, path, t0, image=True)
             metadata = DownloadBinaryFileMetadata(

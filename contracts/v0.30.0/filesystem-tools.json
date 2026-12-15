@@ -144,7 +144,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Read a validated PNG as native MCP image content through the authorized binary channel.",
+        "description": "Read validated PNG as MCP image content through the authorized binary channel.",
         "inputSchema": {
           "properties": {
             "path": {

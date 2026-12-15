@@ -34,7 +34,8 @@ def test_preview_and_actual_edit_agree(workdir) -> None:
     assert payload == b"\xef\xbb\xbf" + "é\r\nb\r\n".encode()
     assert preview["bytes_after"] == result["bytes_after"] == len(payload)
     assert preview["result_sha256"] == hashlib.sha256(payload).hexdigest()
-    assert error_code(call_error(server, "preview_edit_text_file", edit_args)) == "REVISION_CONFLICT"
+    error = call_error(server, "preview_edit_text_file", edit_args)
+    assert error_code(error) == "REVISION_CONFLICT"
 
 
 def test_preview_requires_write_authority(workdir) -> None:

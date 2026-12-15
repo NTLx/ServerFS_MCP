@@ -25,7 +25,7 @@ def test_intermediate_result_is_bounded_even_if_later_edit_shrinks_it() -> None:
 
 
 def test_bom_crlf_and_utf8_byte_budget() -> None:
-    before = b"\xef\xbb\xbf" + "a\r\n".encode()
+    before = b"\xef\xbb\xbf" + b"a\r\n"
     edits = [TextEdit(old_text="a", new_text="é")]
     assert build_edit_payload(before, edits, max_write_bytes=7) == (
         b"\xef\xbb\xbf" + "é\r\n".encode()
