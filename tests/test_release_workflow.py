@@ -764,3 +764,14 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
         )
         == 2
     )
+
+
+def test_windows_native_ci_executes_v030_filesystem_tests() -> None:
+    source = text("windows-native.yml")
+    for filename in (
+        "test_preview_edit_text_file.py",
+        "test_read_image.py",
+        "test_bounded_edit_payload.py",
+    ):
+        # Exercise the staged extension and the clean installed native wheel.
+        assert source.count(f"tests/{filename}") == 2

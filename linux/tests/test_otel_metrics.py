@@ -65,7 +65,9 @@ def test_real_audit_boundaries_export_only_allowlisted_labels(monkeypatch):
         error_code="secret-error",
     )
     _audit_repo("inspect_repo", start, success=True, prompt="secret-prompt")
-    assert len(recorder.rows) == 6
+    _audit("preview_edit_text_file", start, success=True, path="secret-preview")
+    _audit("read_image", start, success=False, path="secret-image")
+    assert len(recorder.rows) == 10
     assert {row[0] for row in recorder.rows} == {
         "serverfs.core.tool.calls",
         "serverfs.core.tool.duration",
@@ -74,6 +76,8 @@ def test_real_audit_boundaries_export_only_allowlisted_labels(monkeypatch):
         (("outcome", "success"), ("tool", "read_text_file")),
         (("outcome", "failure"), ("tool", "submit_agent_task")),
         (("outcome", "success"), ("tool", "inspect_repo")),
+        (("outcome", "success"), ("tool", "preview_edit_text_file")),
+        (("outcome", "failure"), ("tool", "read_image")),
     }
     assert all(row[2] >= 0 for row in recorder.rows)
     assert all(row[1] == ("1" if row[0].endswith("calls") else "s") for row in recorder.rows)
@@ -85,7 +89,7 @@ def test_real_audit_boundaries_export_only_allowlisted_labels(monkeypatch):
         ("read_text_file", 1, 1),
     ]:
         otel_metrics.observe_tool(tool, duration, success)
-    assert len(recorder.rows) == 6
+    assert len(recorder.rows) == 10
 
 
 def test_provider_failure_cannot_break_audit(monkeypatch):

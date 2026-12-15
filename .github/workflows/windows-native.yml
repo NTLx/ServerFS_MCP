@@ -142,6 +142,14 @@ jobs:
           tests/test_native_windows.py
           tests/test_windows_backend.py
           tests/test_windows_mcp_e2e.py
+          tests/test_preview_edit_text_file.py
+          tests/test_read_image.py
+          tests/test_bounded_edit_payload.py
+          tests/test_security.py
+          tests/test_binary_upload.py
+          tests/test_agent_tools.py
+          tests/test_repo_tools.py
+          tests/test_otel_metrics.py
           tests/test_windows_native_stdio.py
           tests/test_windows_path_acceptance.py
           tests/test_cli.py
@@ -194,7 +202,7 @@ jobs:
           uv pip install --python .venv-wheel/Scripts/python.exe $wheel pytest
           uv pip install --python .venv-wheel/Scripts/python.exe -e .
           Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
-          .venv-wheel/Scripts/python.exe -m pytest tests/test_native_windows.py tests/test_windows_backend.py tests/test_windows_mcp_e2e.py tests/test_windows_service.py tests/test_windows_cloudflare_config.py tests/test_windows_cloudflare_runtime.py tests/test_windows_cloudflare_security.py tests/test_windows_cloudflare_acl_native.py tests/test_windows_cloudflare_service.py tests/test_windows_cloudflare_isolated_http.py tests/test_cloudflare_bootstrap.py tests/test_native_http.py -q
+          .venv-wheel/Scripts/python.exe -m pytest tests/test_native_windows.py tests/test_windows_backend.py tests/test_windows_mcp_e2e.py tests/test_preview_edit_text_file.py tests/test_read_image.py tests/test_bounded_edit_payload.py tests/test_windows_service.py tests/test_windows_cloudflare_config.py tests/test_windows_cloudflare_runtime.py tests/test_windows_cloudflare_security.py tests/test_windows_cloudflare_acl_native.py tests/test_windows_cloudflare_service.py tests/test_windows_cloudflare_isolated_http.py tests/test_cloudflare_bootstrap.py tests/test_native_http.py -q
         shell: pwsh
 
       # Separate from the staged Python mocks: a real GitHub-hosted Windows
