@@ -178,9 +178,10 @@ def main() -> None:
                     "repo = Path(sys.argv[1]); "
                     "c = runpy.run_path(str(repo / 'deployment/native/check_mcp_contract.py')); "
                     "platform = c['PLATFORMS'][sys.platform]; "
-                    "expected = c['load_expected'](repo, 'v0.27.0'); "
+                    "expected = c['load_expected'](repo, 'v0.30.0'); "
                     "e = runpy.run_path(str(repo / 'deployment/native/capture_v026_contract.py')); "
-                    "actual = asyncio.run(e['capture']()); "
+                    "actual = asyncio.run(e['capture'](additional_base=frozenset({'preview_edit_text_file'}), "
+                    "additional_binary=frozenset({'read_image'}))); "
                     "c['compare_contract'](actual, expected, platform); "
                     "asyncio.run(c['check_disabled_extensions']()); "
                     "print('INSTALLED_CONTRACT_PASS', platform, len(actual['variants']), "
@@ -191,6 +192,8 @@ def main() -> None:
             tests = (
                 ["tests/test_backends.py", "tests/test_mcp_protocol_compat.py",
                  "tests/test_mcp_http_wire_compat.py", "tests/test_agent_apps.py",
+                 "tests/test_preview_edit_text_file.py", "tests/test_read_image.py",
+                 "tests/test_bounded_edit_payload.py",
                  "tests/test_agent_elicitation.py", "tests/test_private_http_cache.py",
                  "tests/test_otel_metrics.py"]
                 if component == "core" else [
