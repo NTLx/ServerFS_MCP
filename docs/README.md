@@ -1,4 +1,4 @@
-# ServerFS MCP v0.30.0 candidate documentation
+# ServerFS MCP v0.30.0 documentation
 
 Start with the [English README](../README_EN.md) or [简体中文 README](../README.md). Use version-matched source and verified release artifacts.
 
@@ -19,7 +19,7 @@ The v0.30.0 target is fresh installation and forward upgrade from v0.29.0. Verif
 
 ## Product architecture and maintenance
 
-- [Candidate filesystem contract](../contracts/v0.30.0/filesystem.md)
+- [Filesystem contract](../contracts/v0.30.0/filesystem.md)
 
 - [Configuration and deployment architecture](architecture/v0.28.0-configuration-deployment-decoupling.md)
 - [Configuration lifecycle contract](../contracts/v0.28.0/configuration-lifecycle.md)

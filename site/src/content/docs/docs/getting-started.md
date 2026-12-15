@@ -17,12 +17,12 @@ Read [Architecture](../architecture/) first. For local MCP clients, native stdio
 | Platform | Start here |
 | --- | --- |
 | Linux amd64 / arm64 | Docker Compose; the direct HTTP example below |
-| Apple Silicon macOS 27, APFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [native overview](../macos-native/) · local stdio |
-| Windows 11 x64, NTFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [native overview](../windows-native/) · local stdio |
+| Apple Silicon macOS 27, APFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/macos/deployment/macos/README.md#3-stage-and-start-a-file-only-core) · [native overview](../macos-native/) · local stdio |
+| Windows 11 x64, NTFS | [File-only HTTP runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/windows/deployment/windows/native-operations.md#3-install-and-configure-a-file-only-http-core) · [native overview](../windows-native/) · local stdio |
 
 </div>
 
-The current stable release remains v0.29.0. The unpublished v0.30.0 candidate is not for production installation and targets forward upgrades from v0.29.0. Use verified v0.29.0 artifacts and matching source. For new instances prefer the supported managed path. Upgrade an existing v0.28.0 installation only through a verified forward path for its topology; never reinstall to apply ordinary policy.
+Use verified [v0.30.0 release artifacts](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0) and matching source. Upgrade only from the immediate predecessor v0.29.0. For new instances prefer the supported managed path. Upgrade an existing v0.29.0 installation only through a verified forward path for its topology; never reinstall to apply ordinary policy.
 
 ## 2. Linux: managed file-only HTTP Core
 
@@ -45,7 +45,7 @@ serverfs instance status --instance blue
 serverfs instance config-path --instance blue
 ```
 
-Staging does not pull/build the image or start services. It creates private installation state and a unique bearer credential in the private `.env`; read it locally for client configuration, never print it in logs. For later policy changes, edit the installed TOML returned by `config-path`, then restart the same instance. This is not a legacy migration command. Follow the [v0.29.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) for Owned/Shared provisioning and supported ingress.
+Staging does not pull/build the image or start services. It creates private installation state and a unique bearer credential in the private `.env`; read it locally for client configuration, never print it in logs. For later policy changes, edit the installed TOML returned by `config-path`, then restart the same instance. This is not a legacy migration command. Follow the [v0.30.0 Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md) for Owned/Shared provisioning and supported ingress.
 
 For specialized overlay-based deployments (internal-only, OAuth, additional ingress or file ingress), follow the explicit Compose procedure in the current Linux runbook. Do not combine non-managed env-slot configuration with managed TOML.
 
@@ -54,7 +54,7 @@ For specialized overlay-based deployments (internal-only, OAuth, additional ingr
 Configure your MCP client for Streamable HTTP at `http://127.0.0.1:18080/mcp`, with the configured bearer credential in the client's private authorization-header field. Client and Core must be on the same host for this loopback URL unless you explicitly configure another access path.
 
 :::note[Acceptance criteria]
-A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled, the stable v0.29.0 surface has 11 tools; the v0.30.0 candidate has 12, adding `preview_edit_text_file`.
+A running container or TCP healthcheck is not enough. Confirm initialize and tools/list, list_workdirs, a safe read of the selected directory, rejected writes to the read-only workdir, and denied requests with absent/wrong credentials. With all optional capabilities disabled, v0.30.0 has 12 tools, adding `preview_edit_text_file`.
 :::
 
 Where the MCP host supports resources, read `serverfs://capabilities` for a compact, redacted summary of effective configured workdir and optional capabilities. `availability: not_checked` is deliberately not a health assertion: this resource does not contact the Bridge or providers. Use `list_agent_runtimes` for live runtime discovery when Agent tools are registered; `list_workdirs` remains the canonical workdir inventory.
@@ -78,4 +78,4 @@ For a persistent HTTP service, use the platform's managed File-only procedure li
 - Agent delegation or deterministic [Repo Ops](../repo-ops/): choose the platform's supported [host Bridge](../agent-bridge/) installation topology, with the exact Core identity and allowed workdir/method scope. Adding a missing Bridge to an installed file-only instance requires a separate supported installation or migration, not the ordinary policy restart. Do not start a provider runtime just to enable Repo Ops.
 - [Binary transfer](../binary-transfer/): enable the capability explicitly; optional file ingress is a separate sidecar path.
 
-For v0.29.0 installation, explicit Compose and forward-upgrade boundaries, see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md). Cross-version downgrade is unsupported; keep failed state and authorization fences intact. If operating another platform, use its native runbook rather than translating these Docker commands.
+For v0.30.0 installation, explicit Compose and forward-upgrade boundaries, see the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md). Cross-version downgrade is unsupported; keep failed state and authorization fences intact. If operating another platform, use its native runbook rather than translating these Docker commands.

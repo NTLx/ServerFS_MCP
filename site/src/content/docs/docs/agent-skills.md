@@ -54,4 +54,4 @@ python deployment/plugin/package_plugin.py build --output-dir /absolute/private/
 Use Python 3.12 or later. Local build/validation is not release publication or proof of remote service acceptance.
 
 
-The v0.30.0 candidate Skills and Plugin track candidate source. Use `--tag v0.30.0` for matching candidate validation/build; the ZIP is not published. The candidate targets forward upgrade from v0.29.0 only; historical migration evidence is not sufficient. Use edit preview and image reads only when registered and authorized by the actual service.
+The v0.30.0 Skills and Plugin track the version-matched source. Use `--tag v0.30.0` for validation/build and the verified release ZIP for installation. Forward upgrade is from v0.29.0 only; historical migration evidence is not sufficient. Use edit preview and image reads only when registered and authorized by the actual service.

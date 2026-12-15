@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 ServerFS MCP v0.30.0 的 Windows 独立实现。使用 [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) 对应的源码和已发布安装产物进行稳定版运维；本分支是 v0.30.0 开发候选，尚未发布，不得用于生产部署。
+本目录是 ServerFS MCP v0.30.0 的 Windows 独立实现。使用 [v0.30.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0) 对应的源码和已发布安装产物进行稳定版运维；未经验证、未正式发布的构建不得用于生产部署。
 
 ## 原生边界
 
@@ -20,7 +20,7 @@ Windows 11 x64、本地 NTFS、Rust ABI3 文件系统内核、当前用户 Task 
 uv sync --frozen
 cargo test --locked --manifest-path native/windows/Cargo.toml
 uv tool run --from maturin==1.8.2 maturin build --release --features pyo3 --locked -m native/windows/Cargo.toml
-$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.29.0-cp312-abi3-win_amd64.whl)
+$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.30.0-cp312-abi3-win_amd64.whl)
 if ($wheel.Count -ne 1) { throw 'Expected matching native Wheel' }
 uv pip install --no-deps --python .venv/Scripts/python.exe $wheel[0].FullName
 uv run ruff check .
@@ -33,7 +33,7 @@ uv run pytest
 uv build --wheel
 ```
 
-每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。所有 Core、Bridge 和 Native Wheel 必须使用匹配的 0.29.0 版本；按发布验收清单核查完整产物。
+每步失败即停止。完整原生生命周期门禁需要隔离的 Windows 测试账户或主机，不能使用生产 owner。所有 Core、Bridge 和 Native Wheel 必须使用匹配的 0.30.0 版本；按发布验收清单核查完整产物。
 
 ## 本地参考
 
@@ -44,4 +44,4 @@ uv build --wheel
 
 构建与测试输入均位于本源码树；仓库级公共契约和发布门禁独立执行。构建成功不代表授权注册原生服务、迁移或发布。
 
-候选文件系统新增 `preview_edit_text_file`（不写入的 revision 校验编辑预览）和可选 `read_image`（受二进制授权约束的原生 PNG 内容）。详见[文件系统契约](../contracts/v0.30.0/filesystem.md)。
+v0.30.0 文件系统新增 `preview_edit_text_file`（不写入的 revision 校验编辑预览）和可选 `read_image`（受二进制授权约束的原生 PNG 内容）。详见[文件系统契约](../contracts/v0.30.0/filesystem.md)。

@@ -43,7 +43,7 @@ Owned 使用对应 Core 的权威策略；Shared 必须由独立 owner 授权所
 
 ## 验证 Bridge 与 runtime
 
-按 [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/) 命名部署指南验证 owner、接入与有效 workdir 策略。`list_agent_runtimes` 检查可执行文件是否可用并返回匹配 profile 的缓存能力，不会启动 Agent，也不能证明登录有效。成功的授权任务才完成协议协商并记录实测能力。在一次性授权 workdir 执行小任务，检查终态、事件及清理情况。仅对当前实际接入和 runtime 的验收结果作出能力判断。
+按 [Linux](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md)、[macOS](../macos-native/) 或 [Windows](../windows-native/) 命名部署指南验证 owner、接入与有效 workdir 策略。`list_agent_runtimes` 检查可执行文件是否可用并返回匹配 profile 的缓存能力，不会启动 Agent，也不能证明登录有效。成功的授权任务才完成协议协商并记录实测能力。在一次性授权 workdir 执行小任务，检查终态、事件及清理情况。仅对当前实际接入和 runtime 的验收结果作出能力判断。
 
 ## 任务操作语义
 

@@ -1,6 +1,6 @@
 # Managed instance configuration and restart
 
-This guide documents the v0.29.0 local administrative interface for existing managed instances. It does not add a remote MCP configuration tool. Use the matching verified release and the installed CLI; do not apply these instructions to an older instance or treat an unpublished candidate as stable.
+This guide documents the v0.30.0 local administrative interface for existing managed instances. It does not add a remote MCP configuration tool. Use the matching verified release and the installed CLI; do not apply these instructions to an older instance or treat an unpublished candidate as stable.
 
 Run the command on the host that owns the instance, not inside the Core container. If `serverfs` is not installed on the host PATH, invoke the platform project entry point from the repository root: `uv run --project linux serverfs ...` on Linux, `uv run --project macos serverfs ...` on macOS, or `uv run --project windows serverfs ...` on Windows.
 

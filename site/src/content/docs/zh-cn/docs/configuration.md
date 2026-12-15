@@ -3,7 +3,7 @@ title: 配置
 description: 配置 Core、Workdir 与可选能力。
 ---
 
-每个 Core 拥有独立配置。对于 managed 命名实例，编辑私有管理员 TOML 后重启指定实例即可应用普通策略变更。安装身份、HTTP 准入与 Connector 凭据独立管理。已有 v0.28.0 实例使用其版本匹配的管理命令；升级至 v0.29.0 须有适用拓扑的明确迁移方案与验收证据。
+每个 Core 拥有独立配置。对于 managed 命名实例，编辑私有管理员 TOML 后重启指定实例即可应用普通策略变更。安装身份、HTTP 准入与 Connector 凭据独立管理。已有 v0.29.0 实例使用其版本匹配的管理命令；升级至 v0.30.0 须有适用拓扑的明确迁移方案与验收证据。
 
 ## 1. 选择配置格式
 
@@ -16,7 +16,7 @@ description: 配置 Core、Workdir 与可选能力。
 
 </div>
 
-使用 v0.29.0 各平台独立模板：[Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/serverfs.toml.example)、[Linux 部署 env](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/.env.example)、[macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/serverfs.toml.example)、[Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/windows/serverfs.toml.example)。替换所有生效的示例路径，私有输入不得位于暴露的 Workdir 内。不要将 Linux 旧版 env 槽位策略与 managed TOML 混用。
+使用 v0.30.0 各平台独立模板：[Linux TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/serverfs.toml.example)、[Linux 部署 env](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/.env.example)、[macOS TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/macos/serverfs.toml.example)、[Windows TOML](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/windows/serverfs.toml.example)。替换所有生效的示例路径，私有输入不得位于暴露的 Workdir 内。不要将 Linux 旧版 env 槽位策略与 managed TOML 混用。
 
 ## 2. 定义最小必要 Workdir
 
@@ -105,7 +105,7 @@ Linux 未填写的覆盖项继承默认值；额外 deny 规则不能替代全�
 
 ## 4. 独立配置 HTTP 准入
 
-Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md)选择仅内部 HTTP 或直接端口发布。Core 监听端口与宿主机发布端口分离。Linux Host 白名单留空时派生 `serverfs-mcp:<HTTP_PORT>`，只允许实际需要的 authority。Origin 白名单留空拒绝非空 Origin。保留 DNS rebinding 防护，公网访问使用 HTTPS。
+Linux 按[运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md)选择仅内部 HTTP 或直接端口发布。Core 监听端口与宿主机发布端口分离。Linux Host 白名单留空时派生 `serverfs-mcp:<HTTP_PORT>`，只允许实际需要的 authority。Origin 白名单留空拒绝非空 Origin。保留 DNS rebinding 防护，公网访问使用 HTTPS。
 
 命名原生 HTTP 准入要求精确配置 hostname 和 loopback authority，使用 [macOS](../macos-native/) 或 [Windows](../windows-native/) 手册，而非 Linux env 模板。
 
@@ -183,4 +183,4 @@ Shared Core 不能改变 owner 权限。Owner 级策略须获得独立授权，�
 
 Linux 已验证两类严格限定的同版本恢复：候选 Core 通过认证就绪检查、但尚未提交激活事务时升级控制器中断；以及 schema-1/2 历史迁移完成并正向升级后，独立纯文件 Core 容器单独丢失。后一场景要求已应用策略不变、历史槽位完全一致、派生声明完整且保留原 managed 网络。两者均不允许更换已选镜像或重建未知拓扑。显式重启前须阅读 [Linux 恢复手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md#completed-legacy-file-only-migrations-and-narrow-recovery)。其他恢复边界仍须独立验收。正向升级与恢复不同：已完成且保持原策略的 schema-1 直连 Owned/Shared 迁移实例已通过先升级 Owner、再升级 Core 的原生验收，仍须核实历史证据与当前签名授权。参见[历史 Bridge 升级范围](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md#completed-direct-legacy-owned-and-shared-migrations)。
 
-参见 [Managed 实例运维指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/managed-instance-operations.md) 中的命令结果与拒绝边界。验证认证后的 MCP、预期工具、安全读取及拒绝行为；配置文件正确或 task 正在运行不等于权限已经验证。见[安全模型](../security/)。
+参见 [Managed 实例运维指南](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/managed-instance-operations.md) 中的命令结果与拒绝边界。验证认证后的 MCP、预期工具、安全读取及拒绝行为；配置文件正确或 task 正在运行不等于权限已经验证。见[安全模型](../security/)。

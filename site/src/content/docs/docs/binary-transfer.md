@@ -24,7 +24,7 @@ Call `download_binary_file` with a workdir alias and relative path. The result c
 
 ## Native image reading
 
-`read_image` uses the same alias, relative path and binary permission and returns MCP ImageContent with integrity metadata. The candidate accepts validated non-interlaced 8-bit grayscale/RGB PNG (with or without alpha), capped at 8 MiB, 8192 pixels per axis, 8,388,608 pixels total, and the workdir limit. Use `download_binary_file` for other formats; no conversion, resize or URL access. Actual Host rendering requires separate acceptance.
+`read_image` uses the same alias, relative path and binary permission and returns MCP ImageContent with integrity metadata. v0.30.0 accepts validated non-interlaced 8-bit grayscale/RGB PNG (with or without alpha), capped at 8 MiB, 8192 pixels per axis, 8,388,608 pixels total, and the workdir limit. Use `download_binary_file` for other formats; no conversion, resize or URL access. Codex CLI 0.177.4 consumed native MCP image content in the isolated acceptance test; other Hosts and GUI rendering require separate acceptance.
 
 ## Upload
 

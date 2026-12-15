@@ -35,4 +35,4 @@ Check no-key/wrong-key denial, then authenticated MCP initialize, expected tools
 
 There is one active key, without a grace set. Rotation is separate from ordinary managed workdir restart. For explicit Linux Compose, rotate by recreating the selected Core and updating its clients and any affected OpenAI bearer file/Connector; use only a documented managed rotation/migration path for managed instances. Named native staging is create-only; use a deliberate migration or reprovision plan, not an in-place private-manifest edit.
 
-See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/api-key.md) for exact platform routing, credential handling and rotation.
+See the [API Key operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/api-key.md) for exact platform routing, credential handling and rotation.

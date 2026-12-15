@@ -74,4 +74,4 @@ Bridge 可选。Linux 签名接入与 Windows 命名接入使用受限 grant；m
 平台限制见[架构](../architecture/)，策略见[配置](../configuration/)。实际授权及拒绝行为必须独立于进程健康状态验证。
 
 
-v0.30.0 候选版的 `preview_edit_text_file` 沿用实际编辑的可写授权、路径和 revision 校验，但不预留写权限、不获取 Writer Lease、不发布文件；后续实际编辑须重新校验。`read_image` 沿用所选 Workdir 的二进制读取授权，拒绝不受支持的格式与超限内容，不记录原始字节。候选正向升级目标为 v0.29.0，尚未发布；上文稳定版流程不能作为候选实机验收证据。
+v0.30.0 的 `preview_edit_text_file` 沿用实际编辑的可写授权、路径和 revision 校验，但不预留写权限、不获取 Writer Lease、不发布文件；后续实际编辑须重新校验。`read_image` 沿用所选 Workdir 的二进制读取授权，拒绝不受支持的格式与超限内容，不记录原始字节。v0.30.0 仅支持从 v0.29.0 正向升级；历史版本流程不能作为本版本实机验收证据。

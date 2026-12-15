@@ -8,7 +8,7 @@
 - [Documentation](https://ntlx.github.io/ServerFS_MCP/docs/)
 - [Releases](https://github.com/NTLx/ServerFS_MCP/releases)
 
-**ServerFS MCP v0.30.0 — development candidate**
+**ServerFS MCP v0.30.0**
 
 Linux, macOS and Windows have independent Core, Agent Bridge, build, test and deployment implementations with a common public MCP contract. Scoped task discovery, committed partial-result snapshots and restricted signed-v2 idempotent retry are available within their documented authorization boundaries. See the [release notes](docs/releases/v0.30.0.md) and [release checklist](docs/v0.30.0-release-checklist.md).
 
@@ -62,7 +62,7 @@ The public MCP contract and security outcomes are shared, not necessarily the in
 
 ## Capabilities and security
 
-The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](contracts/v0.30.0/filesystem.md). The candidate is not a published release.
+v0.30.0 adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](contracts/v0.30.0/filesystem.md). Use only verified version-matched published artifacts for production.
 
 The filesystem surface has 12 tools. Binary transfer adds 3, Agent delegation adds 11, including `list_agent_tasks` (usable on supporting signed-v2 attachments), and Repo Ops adds 4. Capabilities are independently enabled; the full registered surface has 30 tools. Actual operations depend on attachment protocol, grants and runtime support. Repo Ops does not launch an Agent. Agent delegation uses host-native Codex, Claude, Qoder or explicit ACP profiles; Jev is advisory only.
 
@@ -88,4 +88,4 @@ Choose the intended installation topology first. A minimal file-only Core is suf
 - [Agent Bridge](https://ntlx.github.io/ServerFS_MCP/docs/agent-bridge/) · [Agent Skills](skills/README.md) (seven Skills and a skills-only Plugin)
 - [Repository documentation index](docs/README.md) · [Maintainer guide](docs/maintainers/README.md)
 
-Use verified v0.30.0 release artifacts; until published, do not treat the candidate as stable. Forward upgrade targets v0.29.0 installations only, and requires a documented, verified path for the exact topology; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.
+Use verified [v0.30.0 release artifacts](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0). Forward upgrade targets v0.29.0 installations only, and requires a documented, verified path for the exact topology; cross-version downgrade is unsupported. Preserve private state and safety guards on failure, rather than restoring broader authority. Verify actual public ingress separately during each instance migration.

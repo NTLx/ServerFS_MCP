@@ -157,4 +157,4 @@ Optional provider/CIMD proxy: `SERVERFS_AUTH_USE_PROXY=true` with `SERVERFS_PROX
 | Provider or CIMD timeout | Auth service egress/proxy, not wider Core access |
 | Introspection failure | Private route, endpoint, secret, issuer, resource, expiry; fail closed |
 
-The named OpenAI HTTP Connector requires static bearer admission; do not use it as an OAuth deployment path or disable audience checks. See the [v0.29.0 release checklist](v0.29.0-release-checklist.md) for measured acceptance.
+The named OpenAI HTTP Connector requires static bearer admission; do not use it as an OAuth deployment path or disable audience checks. See the [v0.30.0 release checklist](v0.30.0-release-checklist.md) for measured acceptance.

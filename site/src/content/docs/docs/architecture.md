@@ -101,4 +101,4 @@ Independence means operating a Connector does not implicitly restart Core, Bridg
 - **Agent delegation:** native Codex, Claude, Qoder or explicitly configured ACP profiles; provider-native authentication and permissions remain in effect. See [Agent Bridge](../agent-bridge/) and [ACP](../acp/).
 - **Jev:** optional advisory-only decisions, never execution or approval authority. See [Jev Advisors](../jev-advisors/).
 
-See [Configuration](../configuration/), [Security](../security/) and [HTTP authentication](../api-key/) for policy details. Release-level source/build gates and real native/public acceptance are recorded separately in the [v0.29.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/v0.29.0-release-checklist.md).
+See [Configuration](../configuration/), [Security](../security/) and [HTTP authentication](../api-key/) for policy details. Release-level source/build gates and real native/public acceptance are recorded separately in the [v0.30.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/v0.30.0-release-checklist.md).

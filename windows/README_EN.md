@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent Windows implementation of ServerFS MCP v0.30.0. Use matching [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) source and published artifacts for stable operations; this branch is the unpublished v0.30.0 candidate, not for production deployment.
+This is the independent Windows implementation of ServerFS MCP v0.30.0. Use matching [v0.30.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0) source and published artifacts for stable operations. Do not deploy unpublished or unverified builds to production.
 
 ## Native boundary
 
@@ -20,7 +20,7 @@ From this Windows platform root in PowerShell, with native Python, uv and Rust i
 uv sync --frozen
 cargo test --locked --manifest-path native/windows/Cargo.toml
 uv tool run --from maturin==1.8.2 maturin build --release --features pyo3 --locked -m native/windows/Cargo.toml
-$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.29.0-cp312-abi3-win_amd64.whl)
+$wheel = @(Get-ChildItem native/windows/target/wheels/serverfs_windows_native-0.30.0-cp312-abi3-win_amd64.whl)
 if ($wheel.Count -ne 1) { throw 'Expected matching native Wheel' }
 uv pip install --no-deps --python .venv/Scripts/python.exe $wheel[0].FullName
 uv run ruff check .
@@ -33,7 +33,7 @@ uv run pytest
 uv build --wheel
 ```
 
-Stop on every failed command. Full native lifecycle gates require an isolated Windows test account or host, not a production owner. All Core, Bridge and native Wheels must match version 0.29.0; verify the complete artifacts against the release checklist.
+Stop on every failed command. Full native lifecycle gates require an isolated Windows test account or host, not a production owner. All Core, Bridge and native Wheels must match version 0.30.0; verify the complete artifacts against the release checklist.
 
 ## Local references
 
@@ -44,4 +44,4 @@ Stop on every failed command. Full native lifecycle gates require an isolated Wi
 
 Build and test inputs live in this tree. External contract and release gates are separate. Build success does not authorize native registration, migration or publication.
 
-The candidate adds `preview_edit_text_file` (revision-checked preview without writing) and optional `read_image` (native PNG content under binary authorization). See the [filesystem contract](../contracts/v0.30.0/filesystem.md).
+v0.30.0 adds `preview_edit_text_file` (revision-checked preview without writing) and optional `read_image` (native PNG content under binary authorization). See the [filesystem contract](../contracts/v0.30.0/filesystem.md).

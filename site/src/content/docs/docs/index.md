@@ -5,9 +5,9 @@ description: Choose a minimal Core topology with optional ingress and host execu
 
 ServerFS MCP gives AI clients controlled access to explicitly configured local directories (workdirs). Read-only is the default; writes require explicit policy and revision checks. Optional capabilities add bounded binary transfer, deterministic Repo Ops and host Agent delegation without exposing a general shell.
 
-Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. Since v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. v0.29.0 adds configuration preview, redacted diagnostics and the capability discovery Resource. Use the verified [v0.29.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0); existing v0.28.0 instances require a verified forward-upgrade path for the exact topology. Cross-version downgrade is unsupported.
+Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. Since v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. v0.29.0 adds configuration preview, redacted diagnostics and the capability discovery Resource. Use the verified [v0.30.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0); existing v0.29.0 instances require a verified forward-upgrade path for the exact topology. Cross-version downgrade is unsupported.
 
-The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See [binary transfer and native image reading](./binary-transfer/) and the [security model](./security/). The candidate is not a published release.
+v0.30.0 adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See [binary transfer and native image reading](./binary-transfer/) and the [security model](./security/). Use only verified published version-matched artifacts.
 
 ## Start here
 
@@ -36,7 +36,7 @@ The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, 
 Connectors do not own Core or Bridge lifecycle. Each signed Bridge attachment requires an explicit Core grant; shared Core does not manage the Bridge owner. Agent and Repo Ops are separate per-workdir opt-ins. Policy changes stay within the installed topology; attaching a missing Bridge or changing ingress requires a separate supported operation.
 :::
 
-## Capability surfaces (v0.30.0 candidate)
+## Capability surfaces (v0.30.0)
 
 The tool set is determined by the enabled capabilities; ingress does not add filesystem or Agent authority.
 
@@ -61,4 +61,4 @@ Committed partial results can be read by snapshot. Signed-v2 retry is restricted
 
 ## Operate and maintain
 
-Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [v0.29.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/v0.29.0-release-checklist.md).
+Use [Agent Skills](./agent-skills/) to guide version-matched installation, configuration, diagnosis, upgrade and component operations. See [Host Observability](./host-observability/) and [Restricted-network ARM64](./restricted-network-arm64/) for their specific deployment scenarios.  Exact-release and live acceptance are tracked separately in the [v0.30.0 release checklist](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/v0.30.0-release-checklist.md).

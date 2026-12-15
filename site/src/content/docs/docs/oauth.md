@@ -18,7 +18,7 @@ Native HTTP Cores can use an independently configured auth service; native insta
 
 ## Set up admission
 
-Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
+Follow the [OAuth operator guide](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/oauth.md) for exact env, state preparation, scoped Compose commands and native configuration.
 
 1. Select the exact Core and canonical public HTTPS MCP resource URL.
 2. Prepare a separate HTTPS authorization origin and private auth-state directory. The issuer must equal the auth public URL. Keep the introspection endpoint on a trusted private path.

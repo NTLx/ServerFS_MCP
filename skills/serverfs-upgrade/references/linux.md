@@ -1,6 +1,6 @@
-# Linux forward upgrade (v0.30.0 candidate)
+# Linux forward upgrade (v0.30.0)
 
-Use only published, verified v0.30.0 host controller and matching target image or Bridge artifact. The supported target is the immediately preceding v0.29.0 installation. Exact-topology forward upgrade evidence for this candidate is pending; do not operate an installed instance before that evidence is established.
+Use only published, verified v0.30.0 host controller and matching target image or Bridge artifact. The supported target is the immediately preceding v0.29.0 installation. Consult the v0.30.0 release checklist and native Linux runbook for measured forward-upgrade evidence; do not operate an installed instance without a verified path for its exact topology.
 
 For managed Core, use the version-matched runbook and local `serverfs instance upgrade --instance ID --image-id sha256:<verified-local-image-id>` path only after verifying the actual installed identity, policy, dependencies and safe stop boundary. Preserve exact mounts, private policy, installation identity, independent Connectors, and task/lease state. Core and its coupled File Ingress sidecar, if installed, share an image selector. Do not change policy during upgrade. For Owned/Shared, use the separately authorized Bridge upgrade procedure before Core image upgrade where required: `serverfs instance upgrade --instance ID --bridge-release LABEL` for a dedicated owner, or `serverfs owner upgrade --bridge-id ID --release LABEL` for a Shared owner. Verify the complete dependent Core set and compatible staged release. Do not edit release pointers or receipts, pull/build as part of a managed upgrade, force activation, or downgrade.
 

@@ -3,7 +3,7 @@ title: Restricted-network ARM64 Deployment
 description: Prepare a version-matched Linux ARM64 image set for a restricted or offline host.
 ---
 
-This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows build amd64 and arm64 images. Use the verified published v0.29.0 ARM64 image and matching checkout; an independently built local image is a separate artifact.
+This guide applies to Linux ARM64 Docker deployments. ServerFS release workflows build amd64 and arm64 images. Use the verified published v0.30.0 ARM64 image and matching checkout; an independently built local image is a separate artifact.
 
 ## 1. Separate image acquisition from runtime networking
 
@@ -78,9 +78,9 @@ Stop if the checksum fails, the architecture is not `linux/arm64`, or the image 
 
 ## 4. Start only the selected Core without pulling or rebuilding
 
-For a fresh v0.29.0 managed file-only Core, use the locally loaded, verified image ID (not just its mutable tag) and matching host CLI. Prepare the private TOML and unused loopback port as in [Getting Started](../getting-started/), then use `serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080` and `serverfs instance restart --instance blue`. Staging does not pull or build the image; verify `instance status` and authenticated MCP. Use the [v0.29.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) for the supported managed topology.
+For a fresh v0.30.0 managed file-only Core, use the locally loaded, verified image ID (not just its mutable tag) and matching host CLI. Prepare the private TOML and unused loopback port as in [Getting Started](../getting-started/), then use `serverfs stage-file-only --instance blue --config /absolute/private/serverfs.toml --image-id sha256:<verified-image-id> --http-port 18080` and `serverfs instance restart --instance blue`. Staging does not pull or build the image; verify `instance status` and authenticated MCP. Use the [v0.30.0 runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md) for the supported managed topology.
 
-For explicit non-managed Compose topologies, follow the version-matched [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) and retain the exact project, env and overlays. Start the selected service with `--no-build --pull never`; do not add unneeded services.
+For explicit non-managed Compose topologies, follow the version-matched [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md) and retain the exact project, env and overlays. Start the selected service with `--no-build --pull never`; do not add unneeded services.
 
 Fail closed on missing images or invalid configuration. With all optional capabilities disabled, verify authenticated MCP initialize, tools/list (11 tools), list_workdirs and safe read/negative write checks, as described in Getting Started. The same exact project, env and overlay selection applies to later operations.
 
@@ -93,4 +93,4 @@ Prepare only what the chosen topology needs:
 - OAuth and file ingress: their Linux services use the same `SERVERFS_IMAGE`; prepare their separate configuration, persisted auth state and actual required provider/fetch egress. A local image does not establish runtime external connectivity.
 - Host Agent Bridge: prepare the version-matched Bridge source, uv cache and dependencies on the host. Use the documented offline installer option only when the required cache is available; provider executables, credentials and routing remain host-side. Repo Ops-only does not require a provider execution baseline.
 
-Use the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/linux/deployment/linux/README.md) for exact overlay/profile selection, signed attachment and scoped start/stop. Maintain the complete selected Compose arguments; use `--no-build --pull never` for offline starts, and start/check required dependencies according to their runbooks. Public Connector, OAuth and native Agent behavior requires its own live verification, not merely successful image transfer.
+Use the [Linux runbook](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/linux/deployment/linux/README.md) for exact overlay/profile selection, signed attachment and scoped start/stop. Maintain the complete selected Compose arguments; use `--no-build --pull never` for offline starts, and start/check required dependencies according to their runbooks. Public Connector, OAuth and native Agent behavior requires its own live verification, not merely successful image transfer.

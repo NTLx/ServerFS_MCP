@@ -74,4 +74,4 @@ Signed v2 revalidates current authorization at task admission. Expiring identica
 See [Architecture](../architecture/) for platform limits and [Configuration](../configuration/) for policy. Verify actual authorization and denial behavior independently of process health.
 
 
-The v0.30.0 candidate's `preview_edit_text_file` uses the edit path's writable authority, path and revision gates without reserving a write or publishing; actual edit must revalidate. `read_image` uses the selected Workdir's binary read authorization and rejects unsupported or oversized content without logging bytes. The unpublished candidate targets v0.29.0 as predecessor; historical stable procedures are not candidate native acceptance evidence.
+The v0.30.0 `preview_edit_text_file` uses the edit path's writable authority, path and revision gates without reserving a write or publishing; actual edit must revalidate. `read_image` uses the selected Workdir's binary read authorization and rejects unsupported or oversized content without logging bytes. v0.30.0 targets v0.29.0 as predecessor; historical procedures are not v0.30.0 native acceptance evidence.

@@ -24,7 +24,7 @@ description: 启用有界整文件下载和受保护上传。
 
 ## 原生图像读取
 
-`read_image` 使用相同的 Workdir 别名、相对路径及二进制授权，返回标准 MCP ImageContent 和完整性元数据。当前仅支持通过校验的非交错 8 位灰度/RGB（可带 alpha）PNG；最大 8 MiB、边长 8192、总像素 8,388,608，并受 Workdir 上限约束。其他格式继续使用 `download_binary_file`；不自动转换、缩放或访问 URL。Host 实际渲染需另行验收。
+`read_image` 使用相同的 Workdir 别名、相对路径及二进制授权，返回标准 MCP ImageContent 和完整性元数据。当前仅支持通过校验的非交错 8 位灰度/RGB（可带 alpha）PNG；最大 8 MiB、边长 8192、总像素 8,388,608，并受 Workdir 上限约束。其他格式继续使用 `download_binary_file`；不自动转换、缩放或访问 URL。Codex CLI 0.177.4 已通过隔离实机图像消费验收；其他 Host 及 GUI 渲染需另行验收。
 
 ## 上传
 

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md)
 
-This is the independent Linux implementation of ServerFS MCP v0.30.0. Use matching [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) source and published artifacts for stable operations; this branch is the unpublished v0.30.0 candidate, not for production deployment.
+This is the independent Linux implementation of ServerFS MCP v0.30.0. Use matching [v0.30.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0) source and published artifacts for stable operations. Do not deploy unpublished or unverified builds to production.
 
 ## Native boundary
 
@@ -41,4 +41,4 @@ For Core image validation, run Docker Compose from the platform root with a dist
 
 Build/test inputs live in this tree; the monorepo's external contract and release checks are separate. Build success is not authorization for native registration, service migration or publication.
 
-The candidate adds `preview_edit_text_file` (revision-checked preview without writing) and optional `read_image` (native PNG content under binary authorization). See the [filesystem contract](../contracts/v0.30.0/filesystem.md).
+v0.30.0 adds `preview_edit_text_file` (revision-checked preview without writing) and optional `read_image` (native PNG content under binary authorization). See the [filesystem contract](../contracts/v0.30.0/filesystem.md).

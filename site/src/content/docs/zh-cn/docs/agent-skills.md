@@ -54,4 +54,4 @@ python deployment/plugin/package_plugin.py build --output-dir /absolute/private/
 使用 Python 3.12 或更新版本。本地构建/验证不等同于发布或远程服务验收。
 
 
-v0.30.0 候选版 Skills 与 Plugin 随候选源码同步，版本匹配构建使用 `--tag v0.30.0`；候选 ZIP 尚未发布。候选正向升级仅面向 v0.29.0，不能沿用历史迁移证据。编辑预览和图像读取仅在服务实际注册且授权允许时使用。
+v0.30.0 Skills 与 Plugin 随版本匹配源码同步，构建校验使用 `--tag v0.30.0`；安装使用经过验证的正式发布 ZIP。正向升级仅支持从 v0.29.0 迁移，不能沿用历史迁移证据。编辑预览和图像读取仅在服务实际注册且授权允许时使用。

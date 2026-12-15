@@ -18,7 +18,7 @@ OAuth 是[静态 API Key](../api-key/)的替代方式，解决谁可以进入 HT
 
 ## 配置准入
 
-精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/oauth.md)。
+精确 env、状态目录准备、Compose 组件级命令及原生配置见 [OAuth 运维手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/oauth.md)。
 
 1. 选择精确 Core 与 canonical 公网 HTTPS MCP resource URL。
 2. 准备独立 HTTPS 授权 origin 与私有 auth state 目录。Issuer 必须等于 auth public URL；introspection 仅通过可信私有路径访问。

@@ -22,7 +22,7 @@ ServerFS 支持 Apple Silicon、原生 arm64、macOS 27.x 与本地 APFS，遵�
 
 ## 部署步骤
 
-使用经过验证的 v0.29.0 产物和[原生手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/macos/deployment/macos/README.md)。已有 v0.28.0 实例仅在适用拓扑的正向升级路径已验证时升级。
+使用经过验证的 v0.30.0 产物和[原生手册](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/macos/deployment/macos/README.md)。已有 v0.29.0 实例仅在适用拓扑的正向升级路径已验证时升级。
 
 1. 在 `macos/` 平台根目录准备版本匹配的 Core 环境（按需另备 Bridge 环境），在新的私有位置构建签名模板 App。
 2. 准备私有原生 TOML、独立 loopback 端口及私有 HTTP 准入输入。Host 白名单必须精确匹配所配置的 hostname 及其后的 loopback authority。
@@ -39,4 +39,4 @@ ServerFS 支持 Apple Silicon、原生 arm64、macOS 27.x 与本地 APFS，遵�
 
 检查匿名请求拒绝、认证后 MCP initialize、安全的 Workdir 访问及显式开启的 Agent/Repo Ops 能力。Job 注册成功不能证明公网可达。按精确身份操作 Connector，确认无关组件未停止，并在重启后建立新会话。
 
-先停 Connector，再停相应 Core 或 owned pair。Shared Core 不管理 Bridge owner。命名 staging 命令用于新建实例，已有部署应制定明确的迁移与同版本恢复方案；不支持跨版本降级。普通 launchd 进程组清理不是通用旧 Provider 停止证明，执行状态未知时保留恢复 guard。Managed 生命周期的发布验收及限制见 [v0.29.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.29.0/docs/v0.29.0-release-checklist.md)。
+先停 Connector，再停相应 Core 或 owned pair。Shared Core 不管理 Bridge owner。命名 staging 命令用于新建实例，已有部署应制定明确的迁移与同版本恢复方案；不支持跨版本降级。普通 launchd 进程组清理不是通用旧 Provider 停止证明，执行状态未知时保留恢复 guard。Managed 生命周期的发布验收及限制见 [v0.30.0 清单](https://github.com/NTLx/ServerFS_MCP/blob/v0.30.0/docs/v0.30.0-release-checklist.md)。

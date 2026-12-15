@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-本目录是 ServerFS MCP v0.30.0 的 Linux 独立实现。使用 [v0.29.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0) 对应的源码和已发布安装产物进行稳定版运维；本分支是 v0.30.0 开发候选，尚未发布，不得用于生产部署。
+本目录是 ServerFS MCP v0.30.0 的 Linux 独立实现。使用 [v0.30.0](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.30.0) 对应的源码和已发布安装产物进行稳定版运维；未经验证、未正式发布的构建不得用于生产部署。
 
 ## 原生边界
 
@@ -41,4 +41,4 @@ Core 镜像验证在平台根目录使用 Docker Compose 和独立临时镜像�
 
 构建和测试输入均位于本源码树；仓库级公共契约和发布检查独立执行。构建成功不代表授权注册原生服务、迁移已有实例或发布。
 
-候选文件系统新增 `preview_edit_text_file`（不写入的 revision 校验编辑预览）和可选 `read_image`（受二进制授权约束的原生 PNG 内容）。详见[文件系统契约](../contracts/v0.30.0/filesystem.md)。
+v0.30.0 文件系统新增 `preview_edit_text_file`（不写入的 revision 校验编辑预览）和可选 `read_image`（受二进制授权约束的原生 PNG 内容）。详见[文件系统契约](../contracts/v0.30.0/filesystem.md)。

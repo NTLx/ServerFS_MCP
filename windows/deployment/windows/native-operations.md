@@ -1,6 +1,6 @@
 # Windows native component operations
 
-This runbook covers ServerFS MCP v0.29.0 on Windows 11 x64 and local NTFS. Use these operations only with verified published matching artifacts, not an unpublished candidate as a stable installation. Use verified matching Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
+This runbook covers ServerFS MCP v0.30.0 on Windows 11 x64 and local NTFS. Use these operations only with verified published matching artifacts, not an unpublished candidate as a stable installation. Use verified matching Core, Native and Bridge artifacts and execute commands from the `windows/` platform root. Core, Bridge owner and each Connector run through current-user Task Scheduler with windowless launchers. No WSL, VM, SCM service or elevated administrator process is needed. Existing installations require an explicit migration plan.
 
 ## 1. Choose your deployment
 
@@ -18,13 +18,13 @@ The Core listens on loopback and owns caller authentication. A Connector targets
 
 Use an ordinary, non-elevated PowerShell session. Prepare a trusted installed controller virtual environment containing the matching Core and Native Wheels, not an editable checkout. Python must be native x64, 3.12 or later. Use a trusted uv executable on PATH and a prepopulated offline dependency cache containing the runtime dependencies from the matching checkout's `uv.lock` and, when using a Bridge, `agent_bridge/uv.lock`. Metadata-only resolution is not proof that the required archives are cached. For an alternate cache, set `UV_CACHE_DIR` to its existing absolute path.
 
-Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.29.0 installer expects:
+Obtain the artifacts and independently trusted lowercase SHA256 pins for the intended version. The v0.30.0 installer expects:
 
 | Distribution | Wheel |
 | --- | --- |
-| Core | `serverfs_mcp-0.29.0-py3-none-win_amd64.whl` |
-| Windows Native | `serverfs_windows_native-0.29.0-cp312-abi3-win_amd64.whl` |
-| Agent Bridge (only when used) | `serverfs_agent_bridge-0.29.0-py3-none-win_amd64.whl` |
+| Core | `serverfs_mcp-0.30.0-py3-none-win_amd64.whl` |
+| Windows Native | `serverfs_windows_native-0.30.0-cp312-abi3-win_amd64.whl` |
+| Agent Bridge (only when used) | `serverfs_agent_bridge-0.30.0-py3-none-win_amd64.whl` |
 
 Verify the original trusted digest before installing the controller itself; a digest calculated from an untrusted download is not proof of publisher identity.
 
@@ -48,8 +48,8 @@ The examples use this function to stop on failure. If you already have a verifie
 ```powershell
 $basePython = 'C:\Path\To\Python312\python.exe'
 $controllerDir = 'C:\ServerFS-private\controller'
-$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.29.0-py3-none-win_amd64.whl'
-$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.29.0-cp312-abi3-win_amd64.whl'
+$coreWheel = Join-Path $wheelDir 'serverfs_mcp-0.30.0-py3-none-win_amd64.whl'
+$nativeWheel = Join-Path $wheelDir 'serverfs_windows_native-0.30.0-cp312-abi3-win_amd64.whl'
 
 if (Test-Path -LiteralPath $controllerDir) { throw 'Controller target already exists' }
 if ((Get-FileHash -LiteralPath $coreWheel -Algorithm SHA256).Hash.ToLowerInvariant() -ne $coreSha) { throw 'Core Wheel hash mismatch' }
@@ -67,7 +67,7 @@ uv --no-config pip check --python $ctl
 if ($LASTEXITCODE -ne 0) { throw 'Controller dependency check failed' }
 ```
 
-Confirm the installed packages report 0.29.0 and load from the private controller environment, not the checkout:
+Confirm the installed packages report 0.30.0 and load from the private controller environment, not the checkout:
 
 ```powershell
 Invoke-SF -c 'import importlib.metadata as m; import serverfs_mcp, serverfs_windows_native; print(m.version("serverfs-mcp"), m.version("serverfs-windows-native")); print(serverfs_mcp.__file__, serverfs_windows_native.__file__)'
@@ -113,7 +113,7 @@ Each stage has a distinct purpose:
 
 The generated credential is in the instance's private `services\core\http.env` under `%LOCALAPPDATA%\ServerFS\v25\instances\blue\`. Access it locally to configure the MCP client's private bearer header; do not print or upload it into chat, logs or shared workdirs. The exact Host allowlist is the configured hostname followed by the loopback authority (`mcp.example.invalid,127.0.0.1:18781` in this example).
 
-Connect to `http://127.0.0.1:18781/mcp`. Verify anonymous/wrong-key denial, authenticated initialize, tools/list, list_workdirs and safe read/denied write. Expect 11 tools for v0.29.0, or 12 for the v0.30.0 candidate, with every optional capability disabled. Task registration or enabled status is not proof of a working HTTP listener or authenticated MCP. Direct public HTTPS exposure and any reverse proxy are independently managed.
+Connect to `http://127.0.0.1:18781/mcp`. Verify anonymous/wrong-key denial, authenticated initialize, tools/list, list_workdirs and safe read/denied write. Expect 12 tools for v0.30.0, with every optional capability disabled. Task registration or enabled status is not proof of a working HTTP listener or authenticated MCP. Direct public HTTPS exposure and any reverse proxy are independently managed.
 
 For subsequent managed file-only changes, use the matching installed controller:
 
@@ -176,7 +176,7 @@ The initial helper accepts up to 16 Cores per shared owner and generates distinc
 
 Verify authorized runtime discovery or Repo Ops, depending on enabled capabilities, and denial of foreign tasks/workdirs. Keep private owner state intact. Use `list_agent_tasks` on a granted Agent alias to discover retained tasks; signed-v2 submission does not accept continuation or idempotency keys. The helper covers initial bearer authentication and explicit per-runtime/ACP proxy policy; it does not support live grant append/rotation or automatic update. For OAuth or specialized policies, use the advanced manual path below.
 
-**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. These dedicated input and rejection rules apply to v0.29.0. Do not edit installed private state in place.
+**Named Agent proxy:** with matching source and artifacts, explicitly set `use_proxy = true` in the selected enabled runtime or ACP profile in the owner TOML. Supply `--agent-proxy-env-file` only when at least one runtime opts in. This input is a UTF-8, maximum 4096-byte dedicated file containing `SERVERFS_AGENT_PROXY_URL` and optionally `SERVERFS_AGENT_NO_PROXY` (no empty values, credentials, duplicate keys, dotenv expansion or other fields). Keep it at an absolute ACL-protected path outside the checkout and all exposed workdir roots, with no reparse components. The create-only helper publishes protected `agent-proxy.env` in the owner home; the independent Bridge reads it and passes proxy policy through its private bootstrap. Disabled or direct runtimes do not inherit the opt-in policy. Verify proxy, direct and unavailable-proxy behavior with a disposable named owner before migration. Tunnel, Jev and provider authentication are independent. These dedicated input and rejection rules apply to v0.30.0. Do not edit installed private state in place.
 
 ## 5. Optional: add independent Connectors
 
@@ -228,9 +228,9 @@ Confirm unrelated Core/Bridge/Connector identity remains unchanged, then establi
 
 The installer and configuration helpers are create-only. They leave one-shot `runtime-install-attempt` and `private-config-attempt` records; failed attempts retain evidence and may have partial private state. Do not blindly rerun, overwrite, re-ACL or remove that state. Plan explicit recovery or migration with preserved versions, configuration and state; no automatic in-place rollback or credential rotation is provided.
 
-### v0.30.0 candidate boundary
+### v0.30.0 forward-upgrade boundary
 
-The unpublished candidate targets forward upgrade from v0.29.0 only. Match Core, Native and Bridge wheels; preserve the existing current-user Scheduler identity, ACLs and private state. The hosted built-in Administrator refusal gate is not ordinary-user upgrade evidence. A separate exact-topology native migration procedure and evidence are required before cutover. Candidate acceptance includes 12 base tools, edit preview and optional native PNG content. See the [candidate checklist](../../../docs/v0.30.0-release-checklist.md).
+v0.30.0 targets forward upgrade from v0.29.0 only. Match Core, Native and Bridge wheels; preserve the existing current-user Scheduler identity, ACLs and private state. The hosted built-in Administrator refusal gate is not ordinary-user upgrade evidence. A separate exact-topology native migration procedure and evidence are required before cutover. Acceptance includes 12 base tools, edit preview and optional native PNG content. See the [release checklist](../../../docs/v0.30.0-release-checklist.md).
 
 ### Historical v0.29.0 migration and failed-upgrade handling
 
@@ -273,4 +273,4 @@ Only selected components exist; bindings are not needed in file-only mode. The p
 
 ## Acceptance
 
-Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.29.0 release notes](../../../docs/releases/v0.29.0.md) and [release checklist](../../../docs/v0.29.0-release-checklist.md) for acceptance and forward-only support limits.
+Verify installed artifact identity, private ACLs, the selected Scheduler tasks, authenticated MCP, applicable signed grants and external ingress separately. Signed-v2 submission retry and continuation are unavailable on Windows. See the [v0.30.0 release notes](../../../docs/releases/v0.30.0.md) and [release checklist](../../../docs/v0.30.0-release-checklist.md) for acceptance and forward-only support limits.
