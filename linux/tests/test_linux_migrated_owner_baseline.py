@@ -1,4 +1,4 @@
-"""Historical v0.27 Owner/Core to v0.28 migration acceptance.
+"""Historical v0.27 Owner/Core migration fixture using the released v0.29 packages.
 
 Only called from the empty-installation, disposable hosted-runner fixture.
 Retain original synthetic scope before startup; never manufacture receipts.
@@ -131,7 +131,7 @@ from serverfs_mcp import SERVER_VERSION
 from serverfs_agent_bridge.managed_reconciliation import ScopeEntry
 from serverfs_mcp.linux_legacy_migration import coordinate_legacy_bridge_publication
 from importlib.metadata import version
-assert SERVER_VERSION == version("serverfs-agent-bridge") == "0.28.0"
+assert SERVER_VERSION == version("serverfs-agent-bridge") == "0.29.0"
 bridge, mode, generation, image, methods, scope, paths = json.load(sys.stdin)
 try:
     result = coordinate_legacy_bridge_publication(
