@@ -69,13 +69,7 @@ from .models import (
     TextEdit,
     UploadBinaryFileResult,
 )
-from .mutation_text import UTF8_BOM as _UTF8_BOM
-from .mutation_text import (
-    apply_edits as _apply_edits,
-)
-from .mutation_text import (
-    decode_text as _decode_text,
-)
+from .mutation_text import build_edit_payload
 from .mutation_text import (
     encode_new_content as _encode_new_content,
 )
@@ -459,12 +453,7 @@ def edit_text_file(
                 data = _read_all(fd, max_write_bytes)
                 if compute_revision(os.fstat(fd)) != expected_revision:
                     raise FileChangedDuringReadError()
-                text, has_bom = _decode_text(data)
-                edited_text = _apply_edits(text, edits)
-                body = edited_text.encode("utf-8")
-                payload = (_UTF8_BOM + body) if has_bom else body
-                if len(payload) > max_write_bytes:
-                    raise WriteTooLargeError(f"result exceeds {max_write_bytes} bytes")
+                payload = build_edit_payload(data, edits, max_write_bytes=max_write_bytes)
                 revision = _replace_at(
                     parent_fd,
                     name,

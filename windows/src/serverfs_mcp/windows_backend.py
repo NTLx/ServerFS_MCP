@@ -51,9 +51,7 @@ from .models import (
     UploadBinaryFileResult,
 )
 from .mutation_text import (
-    UTF8_BOM,
-    apply_edits,
-    decode_text,
+    build_edit_payload,
     encode_new_content,
     validate_edits,
 )
@@ -488,11 +486,7 @@ class WindowsWorkdirSession:
         measured: dict[str, int | str] = {}
 
         def build(data: bytes, revision_before: str) -> bytes:
-            text, has_bom = decode_text(data)
-            body = apply_edits(text, edits).encode("utf-8")
-            payload = (UTF8_BOM + body) if has_bom else body
-            if len(payload) > max_write_bytes:
-                raise WriteTooLargeError(f"result exceeds {max_write_bytes} bytes")
+            payload = build_edit_payload(data, edits, max_write_bytes=max_write_bytes)
             measured["bytes_before"] = len(data)
             measured["bytes_after"] = len(payload)
             measured["revision_before"] = revision_before

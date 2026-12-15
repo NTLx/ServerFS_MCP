@@ -62,12 +62,17 @@ def validate_edits(edits: list[TextEdit], *, max_write_bytes: int, max_edits_per
         raise WriteTooLargeError(f"edits exceed {max_write_bytes} bytes")
 
 
-def apply_edits(text: str, edits: list[TextEdit]) -> str:
+def apply_edits(
+    text: str, edits: list[TextEdit], *, max_bytes: int | None = None
+) -> str:
     """Apply exact-match edits in order to the in-memory text.
 
     Nothing is written until every edit has been validated and applied, so
     one failing edit leaves the file untouched.
     """
+    size = utf8_size(text) if max_bytes is not None else 0
+    if max_bytes is not None and size > max_bytes:
+        raise WriteTooLargeError("source exceeds the write limit")
     for edit in edits:
         old_text = edit.old_text
         if old_text == "" and (text != "" or edit.expected_count != 1):
@@ -76,6 +81,11 @@ def apply_edits(text: str, edits: list[TextEdit]) -> str:
         found = text.count(old_text)
         if found != edit.expected_count:
             raise EditConflictError(f"expected {edit.expected_count} occurrence(s), found {found}")
+        if max_bytes is not None:
+            # Refuse amplification before allocating the replacement string.
+            size += found * (utf8_size(edit.new_text) - utf8_size(old_text))
+            if size > max_bytes:
+                raise WriteTooLargeError("intermediate edit result exceeds the write limit")
         text = text.replace(old_text, edit.new_text)
     return text
 
@@ -92,9 +102,20 @@ def decode_text(data: bytes) -> tuple[str, bool]:
         raise UnsupportedTextEncodingError() from None
 
 
+def build_edit_payload(data: bytes, edits: list[TextEdit], *, max_write_bytes: int) -> bytes:
+    """Build the exact UTF-8/BOM-preserving payload within the write budget."""
+    if len(data) > max_write_bytes:
+        raise WriteTooLargeError(f"file exceeds {max_write_bytes} bytes")
+    text, has_bom = decode_text(data)
+    bom = UTF8_BOM if has_bom else b""
+    edited = apply_edits(text, edits, max_bytes=max_write_bytes - len(bom))
+    return bom + edited.encode("utf-8")
+
+
 __all__ = [
     "UTF8_BOM",
     "apply_edits",
+    "build_edit_payload",
     "decode_text",
     "encode_new_content",
     "utf8_size",
