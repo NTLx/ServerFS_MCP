@@ -163,9 +163,10 @@ def test_image_and_preview_roundtrip_over_mcp_http(workdir, mode) -> None:
                 )
                 assert not preview.is_error
                 assert preview.structured_content["changed"]
-                assert preview.structured_content["result_sha256"] == hashlib.sha256(
-                    b"after\n"
-                ).hexdigest()
+                assert (
+                    preview.structured_content["result_sha256"]
+                    == hashlib.sha256(b"after\n").hexdigest()
+                )
                 assert target.read_bytes() == b"before\n"
 
     with _serve(server.streamable_http_app()) as (url, _):
