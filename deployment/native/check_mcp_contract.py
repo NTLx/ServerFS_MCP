@@ -15,7 +15,7 @@ from pathlib import Path
 
 BASELINE_SHA256 = "e4aff42ebcf40a587912b9d0832a74e263dc5f2ee28322feee296639a96aea4d"
 PLATFORMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
-TARGETS = ("v0.26.0", "v0.27.0")
+TARGETS = ("v0.26.0", "v0.27.0", "v0.30.0")
 DELTAS = (
     "p0-02-signed-v2-retry.json",
     "p0-03-result-snapshot.json",
@@ -32,7 +32,7 @@ def load_expected(repository: Path, target: str) -> dict:
     expected = json.loads(raw)
     if target == "v0.26.0":
         return expected
-    if target != "v0.27.0":
+    if target not in ("v0.27.0", "v0.30.0"):
         raise SystemExit("unknown contract target")
 
     # Derive the expected registration from immutable historical evidence
@@ -69,6 +69,23 @@ def load_expected(repository: Path, target: str) -> dict:
             and entry["inputSchema"]["required"] != delta["unchanged_required"]
         ):
             raise SystemExit(f"delta changed required properties: {name}")
+    if target == "v0.30.0":
+        addition = json.loads(
+            (repository / "contracts/v0.30.0/filesystem-tools.json").read_text(encoding="utf-8")
+        )
+        if addition["format_version"] != 1:
+            raise SystemExit("unknown filesystem contract format")
+        for name, entry in addition["tools"].items():
+            if name in expected["definitions"]:
+                raise SystemExit(f"filesystem addition shadows existing tool: {name}")
+            if entry["registration"] not in ("base", "binary"):
+                raise SystemExit(f"unknown filesystem registration: {name}")
+            expected["definitions"][name] = [entry["definition"]]
+            for variant, definitions in expected["variants"].items():
+                if entry["registration"] == "base" or (
+                    entry["registration"] == "binary" and variant.startswith("binary=1,")
+                ):
+                    definitions[name] = 0
     return expected
 
 
@@ -300,7 +317,7 @@ def check_onboarding_templates(repository: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
-    parser.add_argument("--target", choices=TARGETS, default="v0.27.0")
+    parser.add_argument("--target", choices=TARGETS, default="v0.30.0")
     args = parser.parse_args()
     repository = args.repository.resolve(strict=True)
     platform = PLATFORMS[sys.platform]
@@ -311,9 +328,12 @@ def main() -> None:
     if not origin.is_relative_to(repository / platform / "src"):
         raise SystemExit("Core import is not from the owning platform candidate")
     extractor = runpy.run_path(str(repository / "deployment/native/capture_v026_contract.py"))
-    actual = asyncio.run(extractor["capture"]())
+    additional_base = (
+        frozenset({"preview_edit_text_file"}) if args.target == "v0.30.0" else frozenset()
+    )
+    actual = asyncio.run(extractor["capture"](additional_base=additional_base))
     compare_contract(actual, expected, platform)
-    if args.target == "v0.27.0":
+    if args.target in ("v0.27.0", "v0.30.0"):
         asyncio.run(check_disabled_extensions())
         validators = experience_schemas(repository)
         asyncio.run(check_capability_discovery(validators["capabilities-resource"]))

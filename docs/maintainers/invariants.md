@@ -6,6 +6,7 @@ These are durable contracts. Change them only when a demonstrated defect or an e
 
 - ServerFS exposes narrow filesystem/Agent capabilities, never ambient host authority.
 - The base filesystem surface has **11 tools**; the following are independent combinations, not a sequential expansion or a promise of parity across all attachments. Optional binary transfer expands it to **13**. Optional Agent delegation expands it to **22**, including scoped `list_agent_tasks` (usable on supporting signed-v2 attachments). Enabling binary + Agent yields **24**. Optional Deterministic Repo Ops independently adds four tools: filesystem + Repo Ops = **15**, binary + Repo Ops = **17**, Agent + Repo Ops = **26**, and binary + Agent + Repo Ops = **28**.
+- The v0.30.0 candidate adds the read-only operation `preview_edit_text_file` to every base registration (one additional tool in each combination). It requires writable Workdir authority but does not acquire a writer lease or publish. Historical counts above refer to the frozen baseline.
 - Read-only remains the default per workdir. Mutation is an explicit workdir capability.
 - Do not add a generic shell/argv/env MCP tool or another general-purpose executor.
 - Public MCP schemas are contracts. Structured results must expose matching `outputSchema`; mixed binary results keep both the resource block and structured metadata.
@@ -42,7 +43,7 @@ On POSIX, the mutation pipeline is authorization → policy resolution → root/
 Publication must remain atomic and race-resistant:
 
 - create publishes from a same-directory reserved temp file without overwriting an existing entry;
-- edit validates all exact-match edits in memory, writes/copies metadata to a temp file, re-checks revision, then atomically replaces;
+- edit validates all exact-match edits in memory (each intermediate UTF-8 payload including a retained BOM must fit the effective write byte ceiling), writes/copies metadata to a temp file, re-checks revision, then atomically replaces;
 - delete re-checks revision and removes the verified final name while holding the verified parent/object context;
 - failures before commit abort; a directory `fsync` failure after a visible commit is logged rather than falsely reported as an uncommitted mutation.
 

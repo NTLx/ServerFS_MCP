@@ -218,6 +218,21 @@ class EditTextFileResult(BaseModel):
     revision: str = Field(description="Revision of the file after the edit")
 
 
+class PreviewEditTextFileResult(BaseModel):
+    """Bounded, non-mutating preview of exact text edits."""
+
+    workdir: str
+    path: str
+    expected_revision: str
+    edits_applied: int
+    bytes_before: int
+    bytes_after: int
+    changed: bool
+    result_sha256: str
+    diff: str
+    diff_truncated: bool
+
+
 class DeleteFileResult(BaseModel):
     """Result of delete_file."""
 

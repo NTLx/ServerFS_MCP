@@ -538,6 +538,45 @@ pub fn replace_source_with<E>(
     .map_err(SourceError::Native)
 }
 
+/// Read the candidate source under the edit eligibility gate, without publication.
+pub fn read_edit_source(
+    root: &Handle,
+    parts: &[&str],
+    expected_revision: &str,
+    max_read_bytes: u64,
+) -> Result<Vec<u8>, NativeError> {
+    let name = target_name(parts)?;
+    let owned_parent = resolve_parent(root, parts)?;
+    let parent = parent_handle(root, &owned_parent);
+    let original = open_leaf(
+        parent,
+        name,
+        REPLACEMENT_ACCESS,
+        ffi::OpenKind::File,
+        MUTATION_HELD_SHARE,
+    )?;
+    let initial_md = check_file_target(&original, expected_revision)?;
+    let source = read::read_open(&original, max_read_bytes)?;
+    let snapshot = capture_snapshot(&original)?;
+    if snapshot.id != initial_md.id || snapshot.has_unsupported_state() {
+        return Err(NativeError::MetadataPreservationFailed);
+    }
+    if source.metadata.id != initial_md.id || source.metadata.revision() != expected_revision {
+        return Err(NativeError::RevisionConflict);
+    }
+    let final_target = traversal::open_component_with_access(
+        parent,
+        name,
+        ffi::OpenKind::File,
+        REPLACEMENT_ACCESS,
+    )?;
+    let final_md = check_file_target(&final_target, expected_revision)?;
+    if final_md.id != initial_md.id {
+        return Err(NativeError::RevisionConflict);
+    }
+    Ok(source.data)
+}
+
 pub fn delete_file(
     root: &Handle,
     parts: &[&str],

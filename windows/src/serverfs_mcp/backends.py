@@ -117,6 +117,14 @@ class WorkdirSession(Protocol):
         max_read_bytes: int,
         binary_sample: int,
     ) -> TextPage: ...
+    def read_edit_source(
+        self,
+        resolved: ResolvedPath,
+        expected_revision: str,
+        *,
+        max_write_bytes: int,
+    ) -> bytes: ...
+
     def read_binary(self, resolved: ResolvedPath, *, max_bytes: int) -> BinaryRead: ...
 
     def validate_directory(self, resolved: ResolvedPath) -> None:

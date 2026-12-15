@@ -424,6 +424,35 @@ def _replace_at(
     return revision
 
 
+def _read_edit_source(
+    fd: int, expected_revision: str, max_write_bytes: int
+) -> tuple[os.stat_result, bytes]:
+    before = os.fstat(fd)
+    if compute_revision(before) != expected_revision:
+        raise RevisionConflictError()
+    if before.st_nlink > 1:
+        raise MultipleHardlinksError()
+    if before.st_size > max_write_bytes:
+        raise WriteTooLargeError(f"file exceeds {max_write_bytes} bytes")
+    data = _read_all(fd, max_write_bytes)
+    if compute_revision(os.fstat(fd)) != expected_revision:
+        raise FileChangedDuringReadError()
+    return before, data
+
+
+def read_edit_source(
+    resolved: ResolvedPath, expected_revision: str, *, max_write_bytes: int
+) -> bytes:
+    """Read through the edit source gate, without a writer lease or publication."""
+    with _root_fd(resolved) as root_fd:
+        with _parent_of(root_fd, resolved.rel_parts) as (parent_fd, name):
+            with _open_regular(parent_fd, name) as fd:
+                _, data = _read_edit_source(fd, expected_revision, max_write_bytes)
+                if compute_revision(stat_at(parent_fd, name)) != expected_revision:
+                    raise RevisionConflictError()
+                return data
+
+
 def edit_text_file(
     resolved: ResolvedPath,
     expected_revision: str,
@@ -442,17 +471,8 @@ def edit_text_file(
     with mutation_lock(), _root_fd(resolved) as root_fd:
         with _parent_of(root_fd, resolved.rel_parts) as (parent_fd, name):
             with _open_regular(parent_fd, name) as fd:
-                before = os.fstat(fd)
-                revision_before = compute_revision(before)
-                if revision_before != expected_revision:
-                    raise RevisionConflictError()
-                if before.st_nlink > 1:
-                    raise MultipleHardlinksError()
-                if before.st_size > max_write_bytes:
-                    raise WriteTooLargeError(f"file exceeds {max_write_bytes} bytes")
-                data = _read_all(fd, max_write_bytes)
-                if compute_revision(os.fstat(fd)) != expected_revision:
-                    raise FileChangedDuringReadError()
+                before, data = _read_edit_source(fd, expected_revision, max_write_bytes)
+                revision_before = expected_revision
                 payload = build_edit_payload(data, edits, max_write_bytes=max_write_bytes)
                 revision = _replace_at(
                     parent_fd,

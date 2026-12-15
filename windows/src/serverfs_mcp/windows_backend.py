@@ -202,6 +202,31 @@ class WindowsWorkdirSession:
             has_bom=has_bom,
         )
 
+    def read_edit_source(
+        self,
+        resolved: ResolvedPath,
+        expected_revision: str,
+        *,
+        max_write_bytes: int,
+    ) -> bytes:
+        self._ensure_writable()
+        parts = list(resolved.rel_parts)
+        etype, size, _modified, revision_now = _call(self._native.stat, parts)
+        if etype == "directory":
+            raise NotAFileError()
+        if etype == "reparse_point":
+            raise BackendError(
+                "REPARSE_POINT_NOT_ALLOWED", "reparse point is not allowed on this channel"
+            )
+        if revision_now != expected_revision:
+            raise RevisionConflictError()
+        if size is not None and size > max_write_bytes:
+            raise WriteTooLargeError(f"file exceeds {max_write_bytes} bytes")
+        try:
+            return _call(self._native.read_edit_source, parts, expected_revision, max_write_bytes)
+        except BackendError as exc:
+            raise _edit_transaction_failure(exc, max_write_bytes) from None
+
     def read_binary(self, resolved: ResolvedPath, *, max_bytes: int) -> BinaryRead:
         try:
             data, sha256, revision = self._native.read_bounded(list(resolved.rel_parts), max_bytes)

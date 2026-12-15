@@ -287,6 +287,19 @@ impl NativeWorkdirSession {
         Ok((read.data, sha, read.metadata.revision()))
     }
 
+    /// Read an edit-eligible source without creating or publishing anything.
+    fn read_edit_source(
+        &self,
+        parts: Vec<String>,
+        expected_revision: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, PyErr> {
+        self.ensure_mutable()?;
+        let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
+        crate::mutation::read_edit_source(&self.root.0, &refs, expected_revision, max_bytes)
+            .map_err(map_error)
+    }
+
     /// Internal plain-data D1 primitive for the later Windows backend.
     fn create_bytes(&self, parts: Vec<String>, bytes: Vec<u8>) -> Result<String, PyErr> {
         self.ensure_mutable()?;

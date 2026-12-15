@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import errno
+import hashlib
 import time
 from pathlib import Path
 from typing import Annotated
@@ -59,12 +60,14 @@ from .models import (
     ListDirectoryResult,
     ListWorkdirsResult,
     OpenAIFileInput,
+    PreviewEditTextFileResult,
     ReadTextFileResult,
     SearchTextResult,
     StatFileResult,
     TextEdit,
     UploadBinaryFileResult,
 )
+from .mutation_text import bounded_edit_diff, build_edit_payload, validate_edits
 from .paths import DenyPolicy, PathSecurityError, ResolvedPath, resolve_workdir_path
 from .workdirs import WorkdirRegistry
 
@@ -1081,6 +1084,66 @@ def register_tools(
             return result, {"bytes_written": result.bytes_written, "revision": result.revision}
 
         return _run_mutation("create_text_file", workdir, path, t0, body)
+
+    @mcp.tool(annotations=ANNOTATIONS)
+    def preview_edit_text_file(
+        workdir: WorkdirArg,
+        path: Annotated[str, Field(description="Path of the file to edit, relative to the root")],
+        expected_revision: Annotated[
+            str,
+            Field(
+                description=(
+                    "Revision returned by read_text_file or stat_file for this file; "
+                    "the edit is refused if the file changed since"
+                )
+            ),
+        ],
+        edits: Annotated[
+            list[TextEdit],
+            Field(min_length=1, description="Exact-match text edits, applied in order"),
+        ],
+    ) -> PreviewEditTextFileResult:
+        """Preview exact text edits without writing; a later edit must revalidate the revision."""
+        t0 = time.monotonic()
+
+        def body():
+            resolved = _resolve_mutable(registry, workdir, path, settings)
+            policy = resolved.workdir.policy
+            validate_edits(
+                edits,
+                max_write_bytes=policy.max_write_bytes,
+                max_edits_per_call=settings.max_edits_per_call,
+            )
+            data = _session(resolved).read_edit_source(
+                resolved, expected_revision, max_write_bytes=policy.max_write_bytes
+            )
+            payload = build_edit_payload(data, edits, max_write_bytes=policy.max_write_bytes)
+            diff, truncated = bounded_edit_diff(
+                data,
+                payload,
+                max_bytes=min(32 * 1024, policy.max_read_bytes),
+                max_lines=min(512, policy.max_read_lines),
+            )
+            result = PreviewEditTextFileResult(
+                workdir=workdir,
+                path=resolved.rel_path,
+                expected_revision=expected_revision,
+                edits_applied=len(edits),
+                bytes_before=len(data),
+                bytes_after=len(payload),
+                changed=data != payload,
+                result_sha256=hashlib.sha256(payload).hexdigest(),
+                diff=diff,
+                diff_truncated=truncated,
+            )
+            return result, {
+                "edit_count": result.edits_applied,
+                "bytes_before": result.bytes_before,
+                "bytes_after": result.bytes_after,
+                "diff_truncated": truncated,
+            }
+
+        return _run_mutation("preview_edit_text_file", workdir, path, t0, body)
 
     @mcp.tool(annotations=DESTRUCTIVE_ANNOTATIONS)
     def edit_text_file(

@@ -108,6 +108,17 @@ class LinuxWorkdirSession:
                     binary_sample=binary_sample,
                 )
 
+    def read_edit_source(
+        self,
+        resolved: ResolvedPath,
+        expected_revision: str,
+        *,
+        max_write_bytes: int,
+    ) -> bytes:
+        from .mutations import read_edit_source
+
+        return read_edit_source(resolved, expected_revision, max_write_bytes=max_write_bytes)
+
     def read_binary(self, resolved: ResolvedPath, *, max_bytes: int):
         return read_binary_file(resolved, max_bytes=max_bytes)
 

@@ -195,6 +195,17 @@ class FakeSession:
             revision="v1:fake000000000000",
         )
 
+    def read_edit_source(
+        self,
+        resolved: ResolvedPath,
+        expected_revision: str,
+        *,
+        max_write_bytes: int,
+    ) -> bytes:
+        self.calls.append(f"read_edit_source:{resolved.rel_path}")
+        self._maybe_boom(resolved)
+        return b"x"
+
     def replace_file(
         self,
         resolved: ResolvedPath,

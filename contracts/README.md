@@ -17,6 +17,11 @@ The three independent platform implementations share a public contract, not runt
 - [v0.29.0 release notes](../docs/releases/v0.29.0.md) and [acceptance record](../docs/v0.29.0-release-checklist.md).
 
 
+## v0.30.0 additive filesystem contracts (candidate)
+
+- [Filesystem tool definitions](v0.30.0/filesystem-tools.json) and [behavior](v0.30.0/filesystem.md).
+- Additions extend, rather than rewrite, the v0.26.0 baseline and v0.27.0 deltas. Candidate status is not release evidence.
+
 The public MCP registration is checked against the immutable [v0.26.0 baseline](v0.26.0/mcp-tools.json) plus the reviewed v0.27.0 JSON deltas. These versioned machine-readable fixtures remain executable compatibility inputs; do not rewrite their registration semantics to make a regression pass. Superseded v0.27.0 prose proposals, release scope and diagnostic evidence are available in the [historical contract tree](https://github.com/NTLx/ServerFS_MCP/tree/704a98722f66f7e1aa32be13d3cf632646534b27/contracts/v0.27.0), not current instructions. Current capability/refusal policy is in the maintainer invariants and current runbooks. Review public schema or security changes centrally before independent implementation.
 
 The v0.29.0 target is fresh installation and forward migration from v0.28.0 within separately verified topology and native boundaries; cross-version downgrade is not supported. Schema conformance alone is not native or public-ingress acceptance.

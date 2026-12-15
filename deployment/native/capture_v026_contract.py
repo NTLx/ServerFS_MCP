@@ -48,7 +48,11 @@ def git(*args: str) -> str:
     ).strip()
 
 
-async def capture() -> dict:
+async def capture(
+    *,
+    additional_base: frozenset[str] = frozenset(),
+    additional_binary: frozenset[str] = frozenset(),
+) -> dict:
     from serverfs_mcp.config import Settings
     from serverfs_mcp.main import create_server
     from serverfs_mcp.workdirs import EffectiveWorkdirPolicy, Workdir, WorkdirRegistry
@@ -79,8 +83,12 @@ async def capture() -> dict:
                 settings, WorkdirRegistry([wd]), NoBridgeCalls() if agent or repo else None
             )
             tools = await server.list_tools()
-            expected = BASE | (BINARY if binary else set()) | (AGENT if agent else set()) | (
-                REPO if repo else set()
+            expected = (
+                BASE
+                | additional_base
+                | ((BINARY | additional_binary) if binary else set())
+                | (AGENT if agent else set())
+                | (REPO if repo else set())
             )
             if len(tools) != len(expected) or {tool.name for tool in tools} != expected:
                 raise AssertionError(f"unexpected registered tool surface: {key}")

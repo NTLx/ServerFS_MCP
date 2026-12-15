@@ -10,6 +10,8 @@ and this module must never import fdio, fcntl or the native extension.
 
 from __future__ import annotations
 
+import difflib
+import io
 from typing import TYPE_CHECKING
 
 from .errors import (
@@ -62,9 +64,7 @@ def validate_edits(edits: list[TextEdit], *, max_write_bytes: int, max_edits_per
         raise WriteTooLargeError(f"edits exceed {max_write_bytes} bytes")
 
 
-def apply_edits(
-    text: str, edits: list[TextEdit], *, max_bytes: int | None = None
-) -> str:
+def apply_edits(text: str, edits: list[TextEdit], *, max_bytes: int | None = None) -> str:
     """Apply exact-match edits in order to the in-memory text.
 
     Nothing is written until every edit has been validated and applied, so
@@ -112,9 +112,40 @@ def build_edit_payload(data: bytes, edits: list[TextEdit], *, max_write_bytes: i
     return bom + edited.encode("utf-8")
 
 
+def bounded_edit_diff(
+    before: bytes, after: bytes, *, max_bytes: int, max_lines: int
+) -> tuple[str, bool]:
+    """Bound diff computation and returned text; never normalize the payload."""
+    if before == after:
+        return "", False
+    # Avoid quadratic SequenceMatcher work and unbounded line lists.
+    if len(before) + len(after) > 256 * 1024:
+        return "", True
+    original, _ = decode_text(before)
+    edited, _ = decode_text(after)
+    old_lines = list(io.StringIO(original))
+    new_lines = list(io.StringIO(edited))
+    if max(len(old_lines), len(new_lines)) > 2000 or len(old_lines) * len(new_lines) > 1_000_000:
+        return "", True
+    chunks: list[str] = []
+    used_bytes = used_lines = 0
+    for line in difflib.unified_diff(old_lines, new_lines, fromfile="before", tofile="after"):
+        if not line.endswith("\n"):
+            line += "\n\\ No newline at end of file\n"
+        size = utf8_size(line)
+        lines = line.count("\n")
+        if used_bytes + size > max_bytes or used_lines + lines > max_lines:
+            return "".join(chunks), True
+        chunks.append(line)
+        used_bytes += size
+        used_lines += lines
+    return "".join(chunks), False
+
+
 __all__ = [
     "UTF8_BOM",
     "apply_edits",
+    "bounded_edit_diff",
     "build_edit_payload",
     "decode_text",
     "encode_new_content",

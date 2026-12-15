@@ -1,0 +1,141 @@
+{
+  "format_version": 1,
+  "tools": {
+    "preview_edit_text_file": {
+      "registration": "base",
+      "definition": {
+        "annotations": {
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Preview exact text edits without writing; a later edit must revalidate the revision.",
+        "inputSchema": {
+          "$defs": {
+            "TextEdit": {
+              "description": "One exact-match edit within edit_text_file.",
+              "properties": {
+                "expected_count": {
+                  "default": 1,
+                  "description": "Number of occurrences old_text must have; else EDIT_CONFLICT",
+                  "minimum": 1,
+                  "title": "Expected Count",
+                  "type": "integer"
+                },
+                "new_text": {
+                  "description": "Replacement text",
+                  "title": "New Text",
+                  "type": "string"
+                },
+                "old_text": {
+                  "description": "Exact text to replace. Empty is allowed only to fill a completely empty file. Include enough context to make the match unique.",
+                  "title": "Old Text",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_text",
+                "new_text"
+              ],
+              "title": "TextEdit",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "edits": {
+              "description": "Exact-match text edits, applied in order",
+              "items": {
+                "$ref": "#/$defs/TextEdit"
+              },
+              "minItems": 1,
+              "title": "Edits",
+              "type": "array"
+            },
+            "expected_revision": {
+              "description": "Revision returned by read_text_file or stat_file for this file; the edit is refused if the file changed since",
+              "title": "Expected Revision",
+              "type": "string"
+            },
+            "path": {
+              "description": "Path of the file to edit, relative to the root",
+              "title": "Path",
+              "type": "string"
+            },
+            "workdir": {
+              "description": "Workdir alias to operate on",
+              "title": "Workdir",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workdir",
+            "path",
+            "expected_revision",
+            "edits"
+          ],
+          "title": "preview_edit_text_fileArguments",
+          "type": "object"
+        },
+        "name": "preview_edit_text_file",
+        "outputSchema": {
+          "description": "Bounded, non-mutating preview of exact text edits.",
+          "properties": {
+            "workdir": {
+              "title": "Workdir",
+              "type": "string"
+            },
+            "path": {
+              "title": "Path",
+              "type": "string"
+            },
+            "expected_revision": {
+              "title": "Expected Revision",
+              "type": "string"
+            },
+            "edits_applied": {
+              "title": "Edits Applied",
+              "type": "integer"
+            },
+            "bytes_before": {
+              "title": "Bytes Before",
+              "type": "integer"
+            },
+            "bytes_after": {
+              "title": "Bytes After",
+              "type": "integer"
+            },
+            "changed": {
+              "title": "Changed",
+              "type": "boolean"
+            },
+            "result_sha256": {
+              "title": "Result Sha256",
+              "type": "string"
+            },
+            "diff": {
+              "title": "Diff",
+              "type": "string"
+            },
+            "diff_truncated": {
+              "title": "Diff Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "workdir",
+            "path",
+            "expected_revision",
+            "edits_applied",
+            "bytes_before",
+            "bytes_after",
+            "changed",
+            "result_sha256",
+            "diff",
+            "diff_truncated"
+          ],
+          "title": "PreviewEditTextFileResult",
+          "type": "object"
+        }
+      }
+    }
+  }
+}
