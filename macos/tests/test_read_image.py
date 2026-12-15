@@ -92,9 +92,7 @@ def test_supported_png_color_types_are_preserved(workdir, color, samples) -> Non
     server = make_server(workdir, binary_transfer_enabled=True)
 
     async def call():
-        return await server.call_tool(
-            "read_image", {"workdir": "test", "path": "color.png"}
-        )
+        return await server.call_tool("read_image", {"workdir": "test", "path": "color.png"})
 
     result = asyncio.run(call())
     assert not result.is_error
@@ -110,9 +108,7 @@ def test_png_accepts_contiguous_split_idat_chunks(workdir) -> None:
     server = make_server(workdir, binary_transfer_enabled=True)
 
     async def call():
-        return await server.call_tool(
-            "read_image", {"workdir": "test", "path": "split.png"}
-        )
+        return await server.call_tool("read_image", {"workdir": "test", "path": "split.png"})
 
     result = asyncio.run(call())
     assert not result.is_error
