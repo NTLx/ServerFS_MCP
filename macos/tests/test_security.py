@@ -607,6 +607,7 @@ class TestToolSurface:
     required annotations."""
 
     READ_TOOLS = [
+        "preview_edit_text_file",
         "find_files",
         "list_directory",
         "list_workdirs",
@@ -631,7 +632,7 @@ class TestToolSurface:
         "delete_directory": (False, True, True),
     }
 
-    def test_eleven_tools_with_annotations(self, server) -> None:
+    def test_twelve_tools_with_annotations(self, server) -> None:
 
         async def check():
             tools = await server.list_tools()

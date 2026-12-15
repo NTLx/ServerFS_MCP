@@ -122,11 +122,11 @@ def tool_names(server: MCPServer) -> set[str]:
     return asyncio.run(_get())
 
 
-def test_default_server_surface_remains_v02_11_tools(tmp_path: Path) -> None:
+def test_default_server_surface_has_twelve_tools(tmp_path: Path) -> None:
     wd = agent_workdir(tmp_path, enabled=False)
     server = create_server(Settings(), WorkdirRegistry([wd]))
     names = tool_names(server)
-    assert len(names) == 11
+    assert len(names) == 12
     assert "submit_agent_task" not in names
     assert "list_agent_runtimes" not in names
 
@@ -159,7 +159,7 @@ def test_enabled_surface_adds_eleven_agent_tools(tmp_path: Path) -> None:
         "cancel_agent_task",
     }
     assert expected <= names
-    assert len(names) == 22
+    assert len(names) == 23
 
 
 def test_agent_tool_schemas_and_annotations_are_frozen(tmp_path: Path) -> None:
@@ -283,7 +283,7 @@ def test_send_agent_message_guides_narrow_follow_up(tmp_path: Path) -> None:
     assert "never on signed-v2 Core endpoints" in tool.description
 
 
-def test_global_enable_without_agent_workdir_keeps_eleven_tool_surface(
+def test_global_enable_without_agent_workdir_keeps_twelve_tool_surface(
     tmp_path: Path,
 ) -> None:
     client = FakeAgentClient()
@@ -295,7 +295,7 @@ def test_global_enable_without_agent_workdir_keeps_eleven_tool_surface(
     )
     server = create_server(settings, WorkdirRegistry([wd]), client)  # type: ignore[arg-type]
     names = tool_names(server)
-    assert len(names) == 11
+    assert len(names) == 12
     assert "list_agent_runtimes" not in names
     assert client.calls == []
 

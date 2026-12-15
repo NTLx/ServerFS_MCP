@@ -95,7 +95,7 @@ def test_repo_ops_disabled_keeps_base_surface(tmp_path: Path) -> None:
     wd = repo_workdir(tmp_path, enabled=False)
     server = create_server(Settings(), WorkdirRegistry([wd]))
     names = tool_names(server)
-    assert len(names) == 11
+    assert len(names) == 12
     assert "inspect_repo" not in names
     assert "submit_agent_task" not in names
 
@@ -113,7 +113,7 @@ def test_repo_ops_only_surface_adds_exactly_four_tools_without_agent_tools(tmp_p
     assert {"inspect_repo", "run_repo_action", "commit_repo_changes", "push_repo"} <= names
     assert "submit_agent_task" not in names
     assert "list_agent_runtimes" not in names
-    assert len(names) == 15
+    assert len(names) == 16
 
 
 def test_list_workdirs_exposes_repo_ops_capability(tmp_path: Path) -> None:

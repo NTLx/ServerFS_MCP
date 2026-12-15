@@ -849,7 +849,7 @@ def test_explicit_file_only_upgrade_preserves_selector_and_fences_failure(
     monkeypatch.setattr(
         upgrade,
         "_image_version",
-        lambda op: "0.29.0" if op.image == target or scenario == "wrong-version" else "0.28.0",
+        lambda op: "0.30.0" if op.image == target or scenario == "wrong-version" else "0.29.0",
     )
 
     if scenario in {"pending", "wrong-version"}:
@@ -899,7 +899,7 @@ def test_explicit_upgrade_refuses_unverified_bridge_before_native_mutation(opera
     (operator.root / ".env").write_bytes(selector)
     target = "sha256:" + "d" * 64
     monkeypatch.setattr(
-        upgrade, "_image_version", lambda op: "0.29.0" if op.image == target else "0.28.0"
+        upgrade, "_image_version", lambda op: "0.30.0" if op.image == target else "0.29.0"
     )
     monkeypatch.setattr(LinuxOperator, "_image_check", lambda self: None)
     monkeypatch.setattr(LinuxOperator, "_docker", lambda *args: pytest.fail("native mutation"))

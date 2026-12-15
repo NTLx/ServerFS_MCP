@@ -87,9 +87,10 @@ class TestBinaryUploadRegistration:
     def test_binary_enabled_surface_has_download_and_upload(self, workdir) -> None:
         server = _server(workdir)
         names = _tool_names(server)
+        assert "read_image" in names
         assert "download_binary_file" in names
         assert "upload_binary_file" in names
-        assert len(names) == 13
+        assert len(names) == 15
 
     def test_upload_schema_exposes_create_only_overwrite_default(self, workdir) -> None:
         schema = _tool_schema(_server(workdir), "upload_binary_file")
@@ -138,12 +139,13 @@ class TestBinaryUploadRegistration:
         assert disabled is None
         assert enabled == {"openai/fileParams": ["file"]}
 
-    def test_binary_disabled_surface_has_neither_binary_tool(self, workdir) -> None:
+    def test_binary_disabled_surface_has_no_binary_tools(self, workdir) -> None:
         server = create_server(Settings(), registry_for(workdir))
         names = _tool_names(server)
+        assert "read_image" not in names
         assert "download_binary_file" not in names
         assert "upload_binary_file" not in names
-        assert len(names) == 11
+        assert len(names) == 12
 
 
 class TestBinaryUploadCreate:
