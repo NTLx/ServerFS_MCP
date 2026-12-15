@@ -62,7 +62,7 @@ repository-level verification tools on the owning native host:
 - `<platform Core Python> -I -B deployment/native/platform_isolation.py <platform>`
   (offline by default; `--online` only on a disposable CI runner).
 - `<platform Core Python> -I -B deployment/native/check_mcp_contract.py .`
-  (frozen v0.26.0 public tool definitions and capability combinations).
+  (immutable v0.26.0 public tool definitions plus reviewed additive deltas, currently v0.30.0; verify the candidate's exact registration matrix).
 - `linux/agent_bridge/.venv/bin/python -I -B deployment/native/check_linux_upgrade.py`,
   `macos/.venv/bin/python -I -B deployment/native/check_macos_upgrade.py`, or
   `windows/.venv/Scripts/python.exe -I -B deployment/native/check_windows_upgrade.py`

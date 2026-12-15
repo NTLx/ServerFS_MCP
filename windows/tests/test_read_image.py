@@ -62,7 +62,18 @@ def test_image_tool_is_absent_without_binary_authority(workdir) -> None:
     async def names():
         return {tool.name for tool in await make_server(workdir).list_tools()}
 
-    assert "read_image" not in asyncio.run(names())
+    assert not {"read_image", "download_binary_file", "upload_binary_file"} & asyncio.run(names())
+
+
+def test_binary_surface_includes_image_without_replacing_existing_tools(workdir) -> None:
+    async def names(enabled):
+        server = make_server(workdir, binary_transfer_enabled=enabled)
+        return {tool.name for tool in await server.list_tools()}
+
+    base = asyncio.run(names(False))
+    binary = asyncio.run(names(True))
+    assert len(base) == 12
+    assert binary == base | {"read_image", "download_binary_file", "upload_binary_file"}
 
 
 @pytest.mark.parametrize(

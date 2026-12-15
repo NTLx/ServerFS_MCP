@@ -146,7 +146,6 @@ jobs:
           tests/test_read_image.py
           tests/test_bounded_edit_payload.py
           tests/test_security.py
-          tests/test_binary_upload.py
           tests/test_agent_tools.py
           tests/test_repo_tools.py
           tests/test_otel_metrics.py

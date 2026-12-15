@@ -72,3 +72,6 @@ Signed v2 revalidates current authorization at task admission. Expiring identica
 [Jev](../jev-advisors/) is advisory only. It cannot authorize tools, select permissions or answer native approval requests. Its private key stays with the Bridge; approval advice uses minimized, sanitized inputs. A failed advisor call does not change authority.
 
 See [Architecture](../architecture/) for platform limits and [Configuration](../configuration/) for policy. Verify actual authorization and denial behavior independently of process health.
+
+
+The v0.30.0 candidate's `preview_edit_text_file` uses the edit path's writable authority, path and revision gates without reserving a write or publishing; actual edit must revalidate. `read_image` uses the selected Workdir's binary read authorization and rejects unsupported or oversized content without logging bytes. The unpublished candidate targets v0.29.0 as predecessor; historical stable procedures are not candidate native acceptance evidence.

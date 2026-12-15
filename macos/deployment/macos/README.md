@@ -74,7 +74,7 @@ blue=("$PY" -m serverfs_mcp.darwin_instance_cli --instance blue)
 
 Staging creates an inactive instance, including a signed App and pinned configuration under `~/Library/Application Support/ServerFS/instances/blue/service-manager/`. The managed restart performs first activation and registers the Core's Login Item. For later changes, edit the returned installed private TOML, validate and restart the same instance. Always select the managed staging flag for this workflow; unflagged staging does not initialize managed state. If macOS requires approval, use System Settings → General → Login Items; do not bypass it.
 
-Connect your Streamable HTTP client to `http://127.0.0.1:18781/mcp` with the private bearer credential. Verify unauthorized requests are denied, authenticated initialize and tools/list work, and the expected workdir is readable but not writable. The basic surface is 11 tools when all optional capabilities are disabled. Named persistent Cores disable shared file-parameter ingress; do not assume the Linux sidecar path is available here.
+Connect your Streamable HTTP client to `http://127.0.0.1:18781/mcp` with the private bearer credential. Verify unauthorized requests are denied, authenticated initialize and tools/list work, and the expected workdir is readable but not writable. The basic surface is 11 tools in v0.29.0 and 12 in the v0.30.0 candidate when all optional capabilities are disabled. Named persistent Cores disable shared file-parameter ingress; do not assume the Linux sidecar path is available here.
 
 ## 4. Optional: owned Bridge
 
@@ -259,6 +259,10 @@ Use distinct Tunnel resources for separate Connectors. Verify the external regis
 Use the same instance identity and ownership selector for each command. For ordinary managed policy edits use `serverfs instance config-path`, `restart` and `status`; do not replace the App or use raw service restart as a policy transaction. To restart a Connector, stop and start only that Connector, then check unrelated PIDs and establish a fresh authenticated MCP session. There is no guarantee of old SSE session replay. The native stop guard refuses to stop a Core/owned pair while its Connectors remain active.
 
 To retire a named instance, stop ingress first, unstage the selected Connector if no longer needed, then stop its Core or owned pair. The corresponding `unstage`, `owned-unstage` or `shared-unstage --bridge-id <id>` removes only eligible inactive state; retained task/log/runtime evidence can cause refusal. Do not force deletion or clear writer leases. A Shared Core never stops or uninstalls the owner. Before updates, account for active tasks and preserve the current source, runtime, configuration and same-version recovery evidence. Cross-version downgrade is not supported; failed upgrades must remain fail-closed. Staging is create-only and not an in-place upgrade or credential-rotation command. A v0.28.0-to-v0.29.0 migration requires a verified version-switch procedure for the installed topology, including original App/registration, pinned runtimes and state. Stop at a migration plan when that evidence is absent.
+
+## v0.30.0 candidate acceptance boundary
+
+The unpublished candidate targets v0.29.0 as its predecessor. Use matching arm64 Core/Bridge artifacts and the original signed App/registration where the verified procedure requires it. The historical v0.28.0-to-v0.29.0 procedure is not evidence of this migration. Do not overwrite the installed runtime or re-sign/recreate the App to simulate a policy change. Require separate exact-topology native evidence before cutover; stop at a migration plan if absent. Check 12 base tools, revision-checked edit preview and optional binary-authorized PNG image content. See the [candidate checklist](../../../docs/v0.30.0-release-checklist.md).
 
 ## Acceptance
 

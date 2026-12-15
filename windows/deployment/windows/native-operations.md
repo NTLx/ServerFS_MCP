@@ -113,7 +113,7 @@ Each stage has a distinct purpose:
 
 The generated credential is in the instance's private `services\core\http.env` under `%LOCALAPPDATA%\ServerFS\v25\instances\blue\`. Access it locally to configure the MCP client's private bearer header; do not print or upload it into chat, logs or shared workdirs. The exact Host allowlist is the configured hostname followed by the loopback authority (`mcp.example.invalid,127.0.0.1:18781` in this example).
 
-Connect to `http://127.0.0.1:18781/mcp`. Verify anonymous/wrong-key denial, authenticated initialize, tools/list, list_workdirs and safe read/denied write. Expect 11 tools with every optional capability disabled. Task registration or enabled status is not proof of a working HTTP listener or authenticated MCP. Direct public HTTPS exposure and any reverse proxy are independently managed.
+Connect to `http://127.0.0.1:18781/mcp`. Verify anonymous/wrong-key denial, authenticated initialize, tools/list, list_workdirs and safe read/denied write. Expect 11 tools for v0.29.0, or 12 for the v0.30.0 candidate, with every optional capability disabled. Task registration or enabled status is not proof of a working HTTP listener or authenticated MCP. Direct public HTTPS exposure and any reverse proxy are independently managed.
 
 For subsequent managed file-only changes, use the matching installed controller:
 
@@ -228,7 +228,11 @@ Confirm unrelated Core/Bridge/Connector identity remains unchanged, then establi
 
 The installer and configuration helpers are create-only. They leave one-shot `runtime-install-attempt` and `private-config-attempt` records; failed attempts retain evidence and may have partial private state. Do not blindly rerun, overwrite, re-ACL or remove that state. Plan explicit recovery or migration with preserved versions, configuration and state; no automatic in-place rollback or credential rotation is provided.
 
-### Migration and failed-upgrade handling
+### v0.30.0 candidate boundary
+
+The unpublished candidate targets forward upgrade from v0.29.0 only. Match Core, Native and Bridge wheels; preserve the existing current-user Scheduler identity, ACLs and private state. The hosted built-in Administrator refusal gate is not ordinary-user upgrade evidence. A separate exact-topology native migration procedure and evidence are required before cutover. Candidate acceptance includes 12 base tools, edit preview and optional native PNG content. See the [candidate checklist](../../../docs/v0.30.0-release-checklist.md).
+
+### Historical v0.29.0 migration and failed-upgrade handling
 
 Before cutover, verify the immediately preceding stable release source/artifacts, Scheduler ownership, manifests, configuration, grants and retained state. The v0.29.0 target is fresh installation and forward upgrade from v0.28.0 only, with separate verified evidence for the exact topology. Do not stage v0.28.0 as a downgrade target after v0.29.0 state has been written, and do not run older binaries against newer state. On failed upgrade, preserve private state and evidence, keep affected tasks disabled/offline, and use only a verified same-version recovery path when one exists; otherwise stop and escalate rather than reverse-selecting an older wheel. Never create a dummy task, modify a wheel or bypass Scheduler ownership checks. The named Bridge guard distinguishes verified Scheduler not-found from ambiguous queries and refuses active or unverifiable conflicting owners. A fresh-instance acceptance test is not proof of same-instance recovery; stop migration if the required recovery path is unproven.
 

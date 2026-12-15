@@ -775,3 +775,7 @@ def test_windows_native_ci_executes_v030_filesystem_tests() -> None:
     ):
         # Exercise the staged extension and the clean installed native wheel.
         assert source.count(f"tests/{filename}") == 2
+    # The legacy POSIX flock-based upload suite cannot import on Windows.
+    # Native upload/create/replace remains covered in the existing MCP E2E suite.
+    assert "tests/test_binary_upload.py" not in source
+    assert source.count("tests/test_windows_mcp_e2e.py") == 2
