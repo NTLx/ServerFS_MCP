@@ -32,26 +32,26 @@ P0 defines the intended release scope, subject to contract review and native saf
 - Do not change existing tool schemas or frozen contract fixtures in place. Specify any additive public surface, annotations, outputSchema, registration/capability matrix and stable errors in versioned contracts. Update invariants only for explicitly approved exceptions.
 - Preserve v0.28/v0.29 lifecycle and authority semantics. No new permanent component, hot reload or remote configuration administration.
 
-## FS-01 — Revision-aware move/rename
+## FS-01 — Revision-aware move/rename (deferred)
 
 Decision for v0.30.0: **deferred**. No `move_path` tool, schema or platform implementation is included. The existing no-move invariant remains unchanged. The reviewed POSIX rename primitives cannot atomically bind source-name identity verification to publication; a concurrent replacement can cause a directory to be moved instead of the authorized regular file. A Windows handle-bound design alone does not establish the same public contract across all three platforms. Reconsider only after a defensible cross-platform source-object guarantee is available, or an explicitly approved narrower external-writer threat model is documented. No copy/delete fallback is permitted.
 
-Problem: creating a replacement file and deleting its source is inefficient and can lose atomicity, metadata and user intent. Add a narrow deterministic rename only if native semantics support the required boundary.
+Future rationale if FS-01 is reconsidered: creating a replacement file and deleting its source is inefficient and can lose atomicity, metadata and user intent. A narrow deterministic rename would be justified only if native semantics support the required boundary.
 
-Candidate public operation (name and fields to be frozen in contract review):
+Future-only candidate operation (not part of the v0.30.0 public contract; any re-entry requires a new contract review):
 
     move_path(workdir, source, destination, expected_source_revision)
 
-MVP: existing regular file, same workdir, same filesystem, destination absent; relative paths only. Source and destination must both be independently authorized under current policy. No overwrite, directory moves, cross-workdir transfers, cross-filesystem copy/delete fallback or recursive behavior. A future overwrite mode would require separately reviewed destination revision and native safe replacement guarantees, not just an overwrite boolean.
+Future MVP boundary if FS-01 is reconsidered: existing regular file, same workdir, same filesystem, destination absent; relative paths only. Source and destination must both be independently authorized under current policy. No overwrite, directory moves, cross-workdir transfers, cross-filesystem copy/delete fallback or recursive behavior. A future overwrite mode would require separately reviewed destination revision and native safe replacement guarantees, not just an overwrite boolean.
 
-Implementation requirements:
+Future implementation requirements:
 - Resolve source/destination against the same trusted root identity; secure both parent objects using owning-platform native primitives. Reject denied/hidden/reserved names, redirected components, unsupported types, overlapping/ambiguous identities and unsafe link cases.
 - Hold the existing mutation lock and applicable writer lease over validation/publication. Verify expected source revision as close to publication as native semantics permit. Use atomic no-replace publication; never implement absent-destination enforcement as a check followed by a replacing rename.
 - Preserve file identity/metadata to the extent guaranteed by the native operation. Return structured relative source/destination, committed outcome and current destination revision derived from the committed object. If commit is visible but post-commit durability/observation is uncertain, do not report an uncommitted failure or invite blind retry.
 - Review Linux atomic no-replace primitive/filesystem support, Darwin equivalent, and Windows handle-relative native rename/share/identity behavior before choosing implementation. Refuse unsupported filesystem/primitive combinations. Explicitly define same-name and case-only rename (including case-insensitive volumes), cross-device, missing parent, busy and stale revision behavior; do not silently substitute weaker semantics.
 - If the source identity cannot be safely protected under the documented external-writer threat model, refuse the operation on that boundary or defer the feature. Do not claim universal CAS.
 
-Acceptance: successful rename and subsequent stat/read, metadata and revision, stale revision, destination already present/concurrently created, read-only, denied source/destination, symlink/junction/reparse replacement, hardlinks, cross-device, case collisions, active Agent writer lease, commit/interruption and no-copy fallback. Run native race tests on each supported platform and prove no unauthorized side effects. Existing binary and text mutation behavior remains unchanged.
+Future re-entry acceptance: successful rename and subsequent stat/read, metadata and revision, stale revision, destination already present/concurrently created, read-only, denied source/destination, symlink/junction/reparse replacement, hardlinks, cross-device, case collisions, active Agent writer lease, commit/interruption and no-copy fallback. Run native race tests on each supported platform and prove no unauthorized side effects. Existing binary and text mutation behavior remains unchanged.
 
 ## FS-02 — Native image delivery
 

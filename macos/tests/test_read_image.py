@@ -30,11 +30,26 @@ def chunk(kind: bytes, payload: bytes) -> bytes:
     )
 
 
-def png(*, width: int = 1, scanlines: bytes = b"\x00\xff\x00\x00\xff") -> bytes:
+def png(
+    *,
+    width: int = 1,
+    color: int = 6,
+    scanlines: bytes | None = None,
+    split_idat: bool = False,
+) -> bytes:
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}[color]
+    if scanlines is None:
+        scanlines = b"\x00" + b"\xff" * (width * channels)
+    compressed = zlib.compress(scanlines)
+    if split_idat and len(compressed) > 1:
+        midpoint = len(compressed) // 2
+        image_data = chunk(b"IDAT", compressed[:midpoint]) + chunk(b"IDAT", compressed[midpoint:])
+    else:
+        image_data = chunk(b"IDAT", compressed)
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, 1, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(scanlines))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, 1, 8, color, 0, 0, 0))
+        + image_data
         + chunk(b"IEND", b"")
     )
 
@@ -60,6 +75,89 @@ def test_image_content_and_integrity_on_read_only_workdir(workdir) -> None:
     assert metadata["mime_type"] == "image/png"
     assert metadata["sha256"] == hashlib.sha256(data).hexdigest()
     assert metadata["revision"] == call_success(server, "stat_file", args)["revision"]
+
+
+@pytest.mark.parametrize(
+    ("color", "samples"),
+    [
+        (0, b"\x11"),
+        (2, b"\x11\x22\x33"),
+        (4, b"\x11\xff"),
+        (6, b"\x11\x22\x33\xff"),
+    ],
+)
+def test_supported_png_color_types_are_preserved(workdir, color, samples) -> None:
+    data = png(color=color, scanlines=b"\x00" + samples)
+    (workdir.container_path / "color.png").write_bytes(data)
+    server = make_server(workdir, binary_transfer_enabled=True)
+
+    async def call():
+        return await server.call_tool(
+            "read_image", {"workdir": "test", "path": "color.png"}
+        )
+
+    result = asyncio.run(call())
+    assert not result.is_error
+    assert len(result.content) == 1
+    assert isinstance(result.content[0], ImageContent)
+    assert result.content[0].mime_type == "image/png"
+    assert base64.b64decode(result.content[0].data, validate=True) == data
+
+
+def test_png_accepts_contiguous_split_idat_chunks(workdir) -> None:
+    data = png(split_idat=True)
+    (workdir.container_path / "split.png").write_bytes(data)
+    server = make_server(workdir, binary_transfer_enabled=True)
+
+    async def call():
+        return await server.call_tool(
+            "read_image", {"workdir": "test", "path": "split.png"}
+        )
+
+    result = asyncio.run(call())
+    assert not result.is_error
+    assert isinstance(result.content[0], ImageContent)
+    assert base64.b64decode(result.content[0].data, validate=True) == data
+
+
+@pytest.mark.parametrize(
+    ("kind", "expected_code"),
+    [
+        ("bad_crc", "INVALID_IMAGE"),
+        ("noncontiguous_idat", "INVALID_IMAGE"),
+        ("unknown_chunk", "UNSUPPORTED_IMAGE_FORMAT"),
+    ],
+)
+def test_png_chunk_integrity_and_order_are_enforced(workdir, kind, expected_code) -> None:
+    if kind == "bad_crc":
+        damaged = bytearray(png())
+        damaged[-1] ^= 0x01
+        data = bytes(damaged)
+    else:
+        compressed = zlib.compress(b"\x00\xff\x00\x00\xff")
+        header = chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+        if kind == "noncontiguous_idat":
+            midpoint = len(compressed) // 2
+            data = (
+                b"\x89PNG\r\n\x1a\n"
+                + header
+                + chunk(b"IDAT", compressed[:midpoint])
+                + chunk(b"sRGB", b"\x00")
+                + chunk(b"IDAT", compressed[midpoint:])
+                + chunk(b"IEND", b"")
+            )
+        else:
+            data = (
+                b"\x89PNG\r\n\x1a\n"
+                + header
+                + chunk(b"vpAg", b"")
+                + chunk(b"IDAT", compressed)
+                + chunk(b"IEND", b"")
+            )
+    (workdir.container_path / "malformed.png").write_bytes(data)
+    server = make_server(workdir, binary_transfer_enabled=True)
+    args = {"workdir": "test", "path": "malformed.png"}
+    assert error_code(call_error(server, "read_image", args)) == expected_code
 
 
 def test_image_tool_is_absent_without_binary_authority(workdir) -> None:
