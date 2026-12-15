@@ -62,7 +62,7 @@ The public MCP contract and security outcomes are shared, not necessarily the in
 
 ## Capabilities and security
 
-The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](https://github.com/NTLx/ServerFS_MCP/blob/integration/v0.30.0/contracts/v0.30.0/filesystem.md). The candidate is not a published release.
+The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](contracts/v0.30.0/filesystem.md). The candidate is not a published release.
 
 The filesystem surface has 12 tools. Binary transfer adds 3, Agent delegation adds 11, including `list_agent_tasks` (usable on supporting signed-v2 attachments), and Repo Ops adds 4. Capabilities are independently enabled; the full registered surface has 30 tools. Actual operations depend on attachment protocol, grants and runtime support. Repo Ops does not launch an Agent. Agent delegation uses host-native Codex, Claude, Qoder or explicit ACP profiles; Jev is advisory only.
 

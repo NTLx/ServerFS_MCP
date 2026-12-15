@@ -7,7 +7,7 @@ ServerFS MCP gives AI clients controlled access to explicitly configured local d
 
 Linux, macOS and Windows have independent implementations and installation artifacts with a common public MCP contract. Use matching source, verified artifacts and platform runbooks. Since v0.28.0, managed configuration separates installation from ordinary policy edits. Edit private TOML and restart the selected instance. v0.29.0 adds configuration preview, redacted diagnostics and the capability discovery Resource. Use the verified [v0.29.0 release](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0); existing v0.28.0 instances require a verified forward-upgrade path for the exact topology. Cross-version downgrade is unsupported.
 
-The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See the [filesystem contract](https://github.com/NTLx/ServerFS_MCP/blob/integration/v0.30.0/contracts/v0.30.0/filesystem.md). The candidate is not a published release.
+The v0.30.0 candidate adds `preview_edit_text_file` (bounded, revision-checked, no write or writer lease; apply with `edit_text_file` using the same expected revision) and optional `read_image` (validated original PNG via standard MCP ImageContent, subject to existing binary authorization and limits). Image rendering depends on the Host. See [binary transfer and native image reading](./binary-transfer/) and the [security model](./security/). The candidate is not a published release.
 
 ## Start here
 

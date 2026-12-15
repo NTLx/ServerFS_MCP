@@ -7,7 +7,7 @@ ServerFS MCP 为 AI 客户端提供对显式配置的本地目录（Workdir）�
 
 Linux、macOS、Windows 拥有独立的平台实现与安装产物，共享公开 MCP 契约。使用匹配的源码、经过验证的产物和平台手册。自 v0.28.0 起，managed 配置将安装与普通策略修改分离，编辑私有 TOML 后重启指定实例即可。v0.29.0 增加配置预览、脱敏诊断报告和能力发现 Resource。使用经过验证的 [v0.29.0 发布产物](https://github.com/NTLx/ServerFS_MCP/releases/tag/v0.29.0)；已有 v0.28.0 实例须通过适用拓扑的已验证正向升级路径，不支持跨版本降级。
 
-v0.30.0 候选版本新增 `preview_edit_text_file`（有界、revision 校验、不写入、不占用 Writer Lease；实际编辑仍须使用 `edit_text_file` 并提供同一预期 revision）以及可选的 `read_image`（沿用二进制授权与限制，通过标准 MCP ImageContent 返回校验后的原始 PNG）。图像显示取决于 Host。详见[文件系统契约](https://github.com/NTLx/ServerFS_MCP/blob/integration/v0.30.0/contracts/v0.30.0/filesystem.md)。候选版本尚未发布。
+v0.30.0 候选版本新增 `preview_edit_text_file`（有界、revision 校验、不写入、不占用 Writer Lease；实际编辑仍须使用 `edit_text_file` 并提供同一预期 revision）以及可选的 `read_image`（沿用二进制授权与限制，通过标准 MCP ImageContent 返回校验后的原始 PNG）。图像显示取决于 Host。详见[二进制传输与原生图像读取](./binary-transfer/)及[安全模型](./security/)。候选版本尚未发布。
 
 ## 从这里开始
 

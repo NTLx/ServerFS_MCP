@@ -1,6 +1,6 @@
 # v0.30.0 development plan — Filesystem Capability Enhancement
 
-Status: planned; maintainer-endorsed direction, 2026-12-11. Depends on the released and accepted v0.29.0 baseline. Reconcile this plan against that exact release before implementation. No features in this document are currently claimed implemented, and this plan confers no release or deployment authorization.
+Status: implementation in candidate branch `integration/v0.30.0`. FS-02 and FS-03 are implemented in source, contracts and platform tests. FS-01 remains open pending safe three-platform source-object guarantees and explicit disposition; FS-04 is conditional on measured defects; FS-05 is deferred. Exact-SHA CI, version-matched asset validation, native migration and real Host acceptance remain separate gates. This plan confers no release or deployment authorization.
 
 ## Goal and rationale
 

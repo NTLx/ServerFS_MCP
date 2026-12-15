@@ -62,7 +62,7 @@ serverfs instance status --instance <id>
 
 ## 能力与安全
 
-v0.30.0 候选版本新增 `preview_edit_text_file`（有界、revision 校验、不写入、不占用 Writer Lease；实际编辑仍须使用 `edit_text_file` 并提供同一预期 revision）以及可选的 `read_image`（沿用二进制授权与限制，通过标准 MCP ImageContent 返回校验后的原始 PNG）。图像显示取决于 Host。详见[文件系统契约](https://github.com/NTLx/ServerFS_MCP/blob/integration/v0.30.0/contracts/v0.30.0/filesystem.md)。候选版本尚未发布。
+v0.30.0 候选版本新增 `preview_edit_text_file`（有界、revision 校验、不写入、不占用 Writer Lease；实际编辑仍须使用 `edit_text_file` 并提供同一预期 revision）以及可选的 `read_image`（沿用二进制授权与限制，通过标准 MCP ImageContent 返回校验后的原始 PNG）。图像显示取决于 Host。详见[文件系统契约](contracts/v0.30.0/filesystem.md)。候选版本尚未发布。
 
 基础文件系统提供 12 个工具。启用二进制传输增加 3 个；Agent 委托增加 11 个（含 `list_agent_tasks`，有效调用需要支持该方法的签名 v2 接入）；Repo Ops 增加 4 个。这些能力独立启用，完整组合共 30 个工具，实际可执行能力以接入协议、授权与 runtime 为准。Repo Ops 不启动 Agent；Agent 使用宿主机的原生 Codex、Claude、Qoder 或显式配置的 ACP profile，Jev 仅提供建议。
 
