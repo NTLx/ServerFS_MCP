@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+
+import pytest
 
 from helpers import call_error, call_success, error_code, make_server
 from serverfs_mcp.mutation_text import bounded_edit_diff
@@ -56,3 +59,81 @@ def test_diff_output_and_computation_are_bounded() -> None:
     assert len(diff.encode()) <= 8
     result = bounded_edit_diff(b"a\n" * 2000, b"b\n" * 2000, max_bytes=100, max_lines=10)
     assert result == ("", True)
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("id_rsa", "DENIED_PATH"),
+        (".notes", "HIDDEN_PATH_NOT_ALLOWED"),
+        (".serverfs-tmp-probe", "RESERVED_PATH"),
+    ],
+)
+def test_preview_uses_existing_path_gate(workdir, path, code) -> None:
+    server = make_server(workdir, read_write_access=True)
+    args = {
+        "workdir": "test",
+        "path": path,
+        "expected_revision": "stale",
+        "edits": [{"old_text": "a", "new_text": "b"}],
+    }
+    assert error_code(call_error(server, "preview_edit_text_file", args)) == code
+
+
+def test_preview_refuses_hardlink_and_leaves_both_names(workdir) -> None:
+    source = workdir.container_path / "a.txt"
+    other = workdir.container_path / "b.txt"
+    source.write_bytes(b"a")
+    os.link(source, other)
+    server = make_server(workdir, read_write_access=True)
+    args = {"workdir": "test", "path": "a.txt"}
+    revision = call_success(server, "stat_file", args)["revision"]
+    args.update(expected_revision=revision, edits=[{"old_text": "a", "new_text": "b"}])
+    error = call_error(server, "preview_edit_text_file", args)
+    assert error_code(error) == "MULTIPLE_HARDLINKS_NOT_SUPPORTED"
+    assert source.read_bytes() == other.read_bytes() == b"a"
+    assert source.stat().st_ino == other.stat().st_ino
+
+
+@pytest.mark.parametrize(
+    ("original", "old", "new", "limit", "code"),
+    [
+        (b"aa", "a", "b", 32, "EDIT_CONFLICT"),
+        (b"\xff", "a", "b", 32, "UNSUPPORTED_TEXT_ENCODING"),
+        (b"a\x00", "a", "b", 32, "BINARY_FILE"),
+        (b"aaaa", "aaaa", "b" * 32, 32, "WRITE_TOO_LARGE"),
+    ],
+)
+def test_preview_refusal_does_not_modify_file(workdir, original, old, new, limit, code):
+    target = workdir.container_path / "a.txt"
+    target.write_bytes(original)
+    server = make_server(workdir, read_write_access=True, max_write_bytes=limit)
+    args = {"workdir": "test", "path": "a.txt"}
+    revision = call_success(server, "stat_file", args)["revision"]
+    edit_args = {
+        **args,
+        "expected_revision": revision,
+        "edits": [{"old_text": old, "new_text": new}],
+    }
+    assert error_code(call_error(server, "preview_edit_text_file", edit_args)) == code
+    assert target.read_bytes() == original
+    assert call_success(server, "stat_file", args)["revision"] == revision
+
+
+def test_noop_preview_and_stale_commit(workdir) -> None:
+    target = workdir.container_path / "a.txt"
+    target.write_bytes(b"a\n")
+    server = make_server(workdir, read_write_access=True)
+    args = {"workdir": "test", "path": "a.txt"}
+    revision = call_success(server, "stat_file", args)["revision"]
+    edit_args = {
+        **args,
+        "expected_revision": revision,
+        "edits": [{"old_text": "a", "new_text": "a"}],
+    }
+    result = call_success(server, "preview_edit_text_file", edit_args)
+    assert not result["changed"]
+    assert result["diff"] == "" and not result["diff_truncated"]
+    target.write_bytes(b"external update\n")
+    assert error_code(call_error(server, "edit_text_file", edit_args)) == "REVISION_CONFLICT"
+    assert target.read_bytes() == b"external update\n"

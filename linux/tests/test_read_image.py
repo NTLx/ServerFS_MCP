@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import hashlib
 import struct
 import zlib
@@ -11,7 +12,9 @@ import zlib
 import pytest
 from mcp.types import ImageContent
 
-from helpers import call_error, call_success, error_code, make_server
+from helpers import call_error, call_success, error_code, make_server, registry_for
+from serverfs_mcp.config import Settings
+from serverfs_mcp.main import create_server
 
 
 def chunk(kind: bytes, payload: bytes) -> bytes:
@@ -91,3 +94,32 @@ def test_unsupported_suffix_does_not_relabel_bytes(workdir) -> None:
     server = make_server(workdir, binary_transfer_enabled=True)
     args = {"workdir": "test", "path": "pixel.jpg"}
     assert error_code(call_error(server, "read_image", args)) == "UNSUPPORTED_IMAGE_FORMAT"
+
+
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [
+        ("id_rsa", "DENIED_PATH"),
+        (".hidden.png", "HIDDEN_PATH_NOT_ALLOWED"),
+        (".serverfs-tmp-probe.png", "RESERVED_PATH"),
+    ],
+)
+def test_image_uses_existing_path_gate(workdir, path, code) -> None:
+    server = make_server(workdir, binary_transfer_enabled=True)
+    assert error_code(call_error(server, "read_image", {"workdir": "test", "path": path})) == code
+
+
+def test_image_checks_selected_workdir_even_when_tool_is_registered(workdir) -> None:
+    enabled_root = workdir.container_path.parent / "02"
+    enabled_root.mkdir(exist_ok=True)
+    enabled = dataclasses.replace(
+        workdir,
+        alias="enabled",
+        legacy_slot=2,
+        root=enabled_root,
+        policy=dataclasses.replace(workdir.policy, binary_transfer_enabled=True),
+    )
+    (workdir.container_path / "pixel.png").write_bytes(png())
+    server = create_server(Settings(), registry_for(workdir, enabled))
+    args = {"workdir": "test", "path": "pixel.png"}
+    assert error_code(call_error(server, "read_image", args)) == "BINARY_TRANSFER_DISABLED"
