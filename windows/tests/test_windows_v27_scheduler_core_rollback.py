@@ -201,11 +201,26 @@ async def _mcp_read(port: int, token: str, *, candidate: bool) -> None:
                 {"workdir": "Fixture", "path": "denied.txt", "content": "denied"},
             )
             assert denied.is_error
+            tools = await client.list_tools()
+            names = {tool.name for tool in tools.tools}
+            assert len(names) == (12 if candidate else 11)
+            assert ("preview_edit_text_file" in names) == candidate
+            assert "read_image" not in names
+            resource = await client.read_resource("serverfs://capabilities")
+            document = json.loads(resource.contents[0].text)
+            assert document["server"]["version"] == ("0.30.0" if candidate else "0.29.0")
+            assert document["workdirs"][0]["access"] == "read-only"
             if candidate:
-                resource = await client.read_resource("serverfs://capabilities")
-                document = json.loads(resource.contents[0].text)
-                assert document["server"]["version"] == "0.30.0"
-                assert document["workdirs"][0]["access"] == "read-only"
+                preview = await client.call_tool(
+                    "preview_edit_text_file",
+                    {
+                        "workdir": "Fixture",
+                        "path": "marker.txt",
+                        "expected_revision": "stale",
+                        "edits": [{"old_text": "proof", "new_text": "changed"}],
+                    },
+                )
+                assert preview.is_error and "WORKDIR_READ_ONLY" in str(preview.content)
 
 
 def _protected_tasks(excluded: str = "") -> dict[str, tuple[str, str, tuple]]:

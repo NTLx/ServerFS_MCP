@@ -9,12 +9,16 @@ import hashlib
 import struct
 import zlib
 
+import httpx2
 import pytest
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.types import ImageContent
 
 from helpers import call_error, call_success, error_code, make_server, registry_for
 from serverfs_mcp.config import Settings
 from serverfs_mcp.main import create_server
+from test_mcp_http_wire_compat import _serve
 
 
 def chunk(kind: bytes, payload: bytes) -> bytes:
@@ -123,3 +127,46 @@ def test_image_checks_selected_workdir_even_when_tool_is_registered(workdir) -> 
     server = create_server(Settings(), registry_for(workdir, enabled))
     args = {"workdir": "test", "path": "pixel.png"}
     assert error_code(call_error(server, "read_image", args)) == "BINARY_TRANSFER_DISABLED"
+
+
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+def test_image_and_preview_roundtrip_over_mcp_http(workdir, mode) -> None:
+    data = png()
+    (workdir.container_path / "pixel.png").write_bytes(data)
+    target = workdir.container_path / "note.txt"
+    target.write_bytes(b"before\n")
+    server = make_server(workdir, read_write_access=True, binary_transfer_enabled=True)
+
+    async def roundtrip(url):
+        async with httpx2.AsyncClient(trust_env=False) as http:
+            transport = streamable_http_client(url, http_client=http)
+            async with Client(transport, mode=mode, raise_exceptions=True) as client:
+                tools = await client.list_tools()
+                assert {"read_image", "preview_edit_text_file"} <= {t.name for t in tools.tools}
+                image = await client.call_tool(
+                    "read_image", {"workdir": "test", "path": "pixel.png"}
+                )
+                assert not image.is_error and len(image.content) == 1
+                assert isinstance(image.content[0], ImageContent)
+                assert image.content[0].mime_type == "image/png"
+                assert base64.b64decode(image.content[0].data, validate=True) == data
+                assert image.structured_content["sha256"] == hashlib.sha256(data).hexdigest()
+                args = {"workdir": "test", "path": "note.txt"}
+                stat = await client.call_tool("stat_file", args)
+                preview = await client.call_tool(
+                    "preview_edit_text_file",
+                    {
+                        **args,
+                        "expected_revision": stat.structured_content["revision"],
+                        "edits": [{"old_text": "before", "new_text": "after"}],
+                    },
+                )
+                assert not preview.is_error
+                assert preview.structured_content["changed"]
+                assert preview.structured_content["result_sha256"] == hashlib.sha256(
+                    b"after\n"
+                ).hexdigest()
+                assert target.read_bytes() == b"before\n"
+
+    with _serve(server.streamable_http_app()) as (url, _):
+        asyncio.run(roundtrip(url))
