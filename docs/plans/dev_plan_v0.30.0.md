@@ -1,6 +1,6 @@
 # v0.30.0 development plan — Filesystem Capability Enhancement
 
-Status: implementation in candidate branch `integration/v0.30.0`. FS-02 and FS-03 are implemented in source, contracts and platform tests. FS-01 is explicitly deferred from v0.30.0 by the native feasibility decision; the existing no-move invariant remains unchanged. FS-04 is conditional on measured defects; FS-05 is deferred. Exact-SHA CI, version-matched asset validation, native migration and real Host acceptance remain separate gates. This plan confers no release or deployment authorization.
+Status: implementation in candidate branch `integration/v0.30.0`. FS-02 and FS-03 are implemented in source, contracts and platform tests. FS-01 is explicitly deferred from v0.30.0 by the native feasibility decision; the existing no-move invariant remains unchanged. FS-04 is conditional on measured defects; FS-05 is deferred. Exact-SHA CI, version-matched assets, native migration and actual Host consumption are separate gates; measured evidence and remaining limitations are in the [acceptance checklist](../v0.30.0-release-checklist.md). Final-SHA automated gates and release authorization remain mandatory. This plan confers no release or deployment authorization.
 
 ## Goal and rationale
 
