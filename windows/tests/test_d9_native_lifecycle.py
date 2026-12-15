@@ -18,7 +18,7 @@ frozen Agent tools and the writer lease are the real ones. Nothing is stubbed be
 
 **Why this is not a unit test pile.** Each case below asserts a link that only exists across a
     process
-boundary: the config the renderer wrote, the pipe both sides derived, the 21-tool surface the stdio
+boundary: the config the renderer wrote, the pipe both sides derived, the 23-tool surface the stdio
 child published, the file the adapter wrote into the authorized workdir, the environment a
 grandchild process actually received. A test that exercised any one of those in-process would prove
 something narrower, and would keep passing if the chain between them broke.
@@ -302,17 +302,16 @@ class TestTheChainStarts:
 
 
 class TestThePublishedSurface:
-    def test_agent_enabled_publishes_the_filesystem_surface_plus_the_ten_agent_tools(
+    def test_agent_enabled_publishes_the_filesystem_surface_plus_the_eleven_agent_tools(
         self, chain
     ) -> None:
         _lifecycle, client = chain
         names = set(client.tool_names())
         assert AGENT_TOOLS <= names, sorted(AGENT_TOOLS - names)
-        # Exactly the eleven and nothing else: a surface that had grown another tool, or lost one,
-        # would both pass a subset assertion alone.
+        # The eleven Agent tools are additive to the twelve-tool v0.30.0 filesystem surface.
         assert names & set(AGENT_TOOLS) == AGENT_TOOLS
-        # The eleven are additive: the filesystem surface is untouched by delegation being on.
-        assert len(names) == 22, sorted(names)
+        assert "preview_edit_text_file" in names
+        assert len(names) == 23, sorted(names)
 
     def test_the_agent_disabled_chain_publishes_only_the_filesystem_surface(self, tmp_path) -> None:
         """The upgrade gate, through the real chain rather than a config parse.
@@ -328,7 +327,8 @@ class TestThePublishedSurface:
             client.initialize()
             names = set(client.tool_names())
             assert not (names & AGENT_TOOLS), sorted(names & AGENT_TOOLS)
-            assert len(names) == 11, sorted(names)
+            assert "preview_edit_text_file" in names
+            assert len(names) == 12, sorted(names)
         finally:
             lifecycle.stop()
 
@@ -932,7 +932,9 @@ class TestV010Compatibility:
         try:
             client = Client(lifecycle)
             client.initialize()
-            assert len(client.tool_names()) == 11
+            names = set(client.tool_names())
+            assert "preview_edit_text_file" in names
+            assert len(names) == 12
             client.call("list_directory", {"path": ".", "workdir": "repo"})
         finally:
             lifecycle.stop()

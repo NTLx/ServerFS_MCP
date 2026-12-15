@@ -175,7 +175,8 @@ def test_tool_surface_is_the_eleven_agent_tools_plus_the_filesystem_set(bridge) 
     enabled = agent_server(bridge.pipe_name, bridge.lock_dir, bridge.workdir)
     disabled = agent_server(bridge.pipe_name, bridge.lock_dir, bridge.workdir, enabled=False)
     disabled_names = tool_names(disabled)
-    assert len(disabled_names) == 11, sorted(disabled_names)
+    assert "preview_edit_text_file" in disabled_names
+    assert len(disabled_names) == 12, sorted(disabled_names)
     assert "submit_agent_task" not in disabled_names
     assert len(tool_names(enabled) - disabled_names) == 11
 
