@@ -101,11 +101,7 @@ def validate_png(binary: BinaryRead) -> None:
                 raise _unsupported()
             if compression != 0 or filtering != 0:
                 raise _invalid()
-            if (
-                width > _MAX_DIMENSION
-                or height > _MAX_DIMENSION
-                or width * height > _MAX_PIXELS
-            ):
+            if width > _MAX_DIMENSION or height > _MAX_DIMENSION or width * height > _MAX_PIXELS:
                 raise _limit()
             row_size = width * _CHANNELS[color] + 1
             expected = row_size * height

@@ -36,6 +36,4 @@ def test_bom_crlf_and_utf8_byte_budget() -> None:
 
 def test_exact_count_refusal_is_preserved() -> None:
     with pytest.raises(EditConflictError):
-        build_edit_payload(
-            b"aa", [TextEdit(old_text="a", new_text="b")], max_write_bytes=16
-        )
+        build_edit_payload(b"aa", [TextEdit(old_text="a", new_text="b")], max_write_bytes=16)
