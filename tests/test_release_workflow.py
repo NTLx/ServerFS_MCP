@@ -722,6 +722,7 @@ def test_exact_integration_sha_gate_is_validation_only() -> None:
         "  push:\n    branches:\n      - integration/v0.27.0\n"
         "      - integration/v0.28.0\n"
         "      - integration/v0.29.0\n"
+        "      - integration/v0.30.0\n"
     ) in gate
     assert "workflow_dispatch:" in gate
     assert "paths:" not in gate and "paths-ignore:" not in gate
