@@ -331,7 +331,14 @@ def main() -> None:
     additional_base = (
         frozenset({"preview_edit_text_file"}) if args.target == "v0.30.0" else frozenset()
     )
-    actual = asyncio.run(extractor["capture"](additional_base=additional_base))
+    additional_binary = (
+        frozenset({"read_image"}) if args.target == "v0.30.0" else frozenset()
+    )
+    actual = asyncio.run(
+        extractor["capture"](
+            additional_base=additional_base, additional_binary=additional_binary
+        )
+    )
     compare_contract(actual, expected, platform)
     if args.target in ("v0.27.0", "v0.30.0"):
         asyncio.run(check_disabled_extensions())

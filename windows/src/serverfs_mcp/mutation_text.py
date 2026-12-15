@@ -121,8 +121,8 @@ def bounded_edit_diff(
     # Avoid quadratic SequenceMatcher work and unbounded line lists.
     if len(before) + len(after) > 256 * 1024:
         return "", True
-    original, _ = decode_text(before)
-    edited, _ = decode_text(after)
+    original, had_bom = decode_text(before)
+    edited = after[len(UTF8_BOM) if had_bom else 0 :].decode("utf-8")
     old_lines = list(io.StringIO(original))
     new_lines = list(io.StringIO(edited))
     if max(len(old_lines), len(new_lines)) > 2000 or len(old_lines) * len(new_lines) > 1_000_000:

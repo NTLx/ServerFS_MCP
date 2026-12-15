@@ -136,6 +136,80 @@
           "type": "object"
         }
       }
+    },
+    "read_image": {
+      "registration": "binary",
+      "definition": {
+        "annotations": {
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Read a validated PNG as native MCP image content through the authorized binary channel.",
+        "inputSchema": {
+          "properties": {
+            "path": {
+              "description": "File path relative to the workdir root",
+              "title": "Path",
+              "type": "string"
+            },
+            "workdir": {
+              "description": "Workdir alias to operate on",
+              "title": "Workdir",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workdir",
+            "path"
+          ],
+          "title": "read_imageArguments",
+          "type": "object"
+        },
+        "name": "read_image",
+        "outputSchema": {
+          "description": "Structured metadata returned alongside a binary MCP content block.",
+          "properties": {
+            "mime_type": {
+              "description": "Best-effort MIME type",
+              "title": "Mime Type",
+              "type": "string"
+            },
+            "path": {
+              "title": "Path",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Opaque revision of the unchanged file that was read",
+              "title": "Revision",
+              "type": "string"
+            },
+            "sha256": {
+              "description": "SHA-256 hex digest of the raw bytes",
+              "title": "Sha256",
+              "type": "string"
+            },
+            "size": {
+              "description": "Exact number of raw bytes returned",
+              "title": "Size",
+              "type": "integer"
+            },
+            "workdir": {
+              "title": "Workdir",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workdir",
+            "path",
+            "size",
+            "mime_type",
+            "sha256",
+            "revision"
+          ],
+          "title": "DownloadBinaryFileMetadata",
+          "type": "object"
+        }
+      }
     }
   }
 }

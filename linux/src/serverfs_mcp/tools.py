@@ -32,13 +32,14 @@ from mcp.types import (
     BlobResourceContents,
     CallToolResult,
     EmbeddedResource,
+    ImageContent,
     ToolAnnotations,
 )
 from pydantic import Field
 
 from . import logging as jsonlog
 from .backends import BackendError, get_backend
-from .binary_payload import BinaryTransferError, decode_base64_payload
+from .binary_payload import BinaryRead, BinaryTransferError, decode_base64_payload
 from .concurrency import mutation_lock
 from .config import Settings
 from .errors import (
@@ -48,6 +49,7 @@ from .errors import (
     WorkdirRecoveryRequiredError,
 )
 from .file_ingress_client import FileIngressClient
+from .image_payload import MAX_IMAGE_BYTES, validate_png
 from .lease_identity import alias_lease_id
 from .models import (
     CreateDirectoryResult,
@@ -813,6 +815,95 @@ def register_tools(
 
     if any(w.policy.binary_transfer_enabled for w in registry.all_workdirs()):
 
+        def _read_binary_for_tool(
+            tool: str, workdir: str, path: str, t0: float, *, image: bool = False
+        ) -> BinaryRead:
+            try:
+                resolved = _resolve_binary_read(registry, workdir, path, settings)
+                limit = resolved.workdir.policy.max_binary_transfer_bytes
+                if image:
+                    limit = min(limit, MAX_IMAGE_BYTES)
+                binary = _session(resolved).read_binary(resolved, max_bytes=limit)
+                if image:
+                    validate_png(binary)
+                return binary
+            except ToolError as exc:
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code=_error_code(exc),
+                )
+                raise
+            except BinaryTransferError as exc:
+                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code=exc.code,
+                )
+                raise err from exc
+            except PathSecurityError as exc:
+                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code=exc.code,
+                )
+                raise err from exc
+            except BackendError as exc:
+                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code=exc.code,
+                )
+                raise err from exc
+            except FileNotFoundError as exc:
+                err = ToolError(f"PATH_NOT_FOUND: {workdir}:{path} does not exist")
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code="PATH_NOT_FOUND",
+                )
+                raise err from exc
+            except (NotADirectoryError, IsADirectoryError) as exc:
+                err = ToolError(f"NOT_A_FILE: {workdir}:{path} is not a regular file")
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code="NOT_A_FILE",
+                )
+                raise err from exc
+            except OSError as exc:
+                err = fs_error(exc, workdir, path)
+                _audit(
+                    tool,
+                    t0,
+                    success=False,
+                    workdir=workdir,
+                    path=path,
+                    error_code=_error_code(err),
+                )
+                raise err from exc
+
         @mcp.tool(annotations=ANNOTATIONS)
         def download_binary_file(
             workdir: WorkdirArg,
@@ -827,89 +918,7 @@ def register_tools(
             plus structured size/MIME/SHA-256/revision metadata.
             """
             t0 = time.monotonic()
-            try:
-                resolved = _resolve_binary_read(registry, workdir, path, settings)
-                binary = _session(resolved).read_binary(
-                    resolved,
-                    max_bytes=resolved.workdir.policy.max_binary_transfer_bytes,
-                )
-            except ToolError as exc:
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code=_error_code(exc),
-                )
-                raise
-            except BinaryTransferError as exc:
-                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code=exc.code,
-                )
-                raise err from exc
-            except PathSecurityError as exc:
-                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code=exc.code,
-                )
-                raise err from exc
-            except BackendError as exc:
-                err = ToolError(f"{exc.code}: {workdir}:{path} — {exc.message}")
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code=exc.code,
-                )
-                raise err from exc
-            except FileNotFoundError as exc:
-                err = ToolError(f"PATH_NOT_FOUND: {workdir}:{path} does not exist")
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code="PATH_NOT_FOUND",
-                )
-                raise err from exc
-            except (NotADirectoryError, IsADirectoryError) as exc:
-                err = ToolError(f"NOT_A_FILE: {workdir}:{path} is not a regular file")
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code="NOT_A_FILE",
-                )
-                raise err from exc
-            except OSError as exc:
-                err = fs_error(exc, workdir, path)
-                _audit(
-                    "download_binary_file",
-                    t0,
-                    success=False,
-                    workdir=workdir,
-                    path=path,
-                    error_code=_error_code(err),
-                )
-                raise err from exc
-
+            binary = _read_binary_for_tool("download_binary_file", workdir, path, t0)
             metadata = DownloadBinaryFileMetadata(
                 workdir=workdir,
                 path=path,
@@ -937,6 +946,43 @@ def register_tools(
             )
             return CallToolResult(
                 content=[resource],
+                structured_content=metadata.model_dump(),
+            )
+
+        @mcp.tool(annotations=ANNOTATIONS)
+        def read_image(
+            workdir: WorkdirArg,
+            path: Annotated[str, Field(description="File path relative to the workdir root")],
+        ) -> Annotated[CallToolResult, DownloadBinaryFileMetadata]:
+            """Read a validated PNG as native MCP image content through the authorized binary channel."""
+            t0 = time.monotonic()
+            binary = _read_binary_for_tool("read_image", workdir, path, t0, image=True)
+            metadata = DownloadBinaryFileMetadata(
+                workdir=workdir,
+                path=path,
+                size=binary.size,
+                mime_type="image/png",
+                sha256=binary.sha256,
+                revision=binary.revision,
+            )
+            _audit(
+                "read_image",
+                t0,
+                success=True,
+                workdir=workdir,
+                path=path,
+                bytes_returned=binary.size,
+                mime_type="image/png",
+                revision=binary.revision,
+            )
+            return CallToolResult(
+                content=[
+                    ImageContent(
+                        type="image",
+                        mime_type="image/png",
+                        data=base64.b64encode(binary.data).decode("ascii"),
+                    )
+                ],
                 structured_content=metadata.model_dump(),
             )
 
