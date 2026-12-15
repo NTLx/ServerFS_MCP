@@ -38,8 +38,8 @@ from .managed_activation import (
 from .managed_http_probe import verify_file_core, verify_owned_core
 from .managed_operator import OperatorRefusal
 
-_PREDECESSOR = "0.28.0"
-_TARGET = "0.29.0"
+_PREDECESSOR = "0.29.0"
+_TARGET = "0.30.0"
 
 
 def _image_version(operator: LinuxOperator) -> str:

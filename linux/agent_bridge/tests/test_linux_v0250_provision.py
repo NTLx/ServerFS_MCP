@@ -1052,7 +1052,7 @@ def test_forward_release_preflight_does_not_select(release_fixture, monkeypatch,
     monkeypatch.setattr(
         installer,
         "_version",
-        lambda path: "0.29.0" if (path == second) != (scenario == "reverse") else "0.28.0",
+        lambda path: "0.30.0" if (path == second) != (scenario == "reverse") else "0.29.0",
     )
     if scenario == "unlocked":
         with pytest.raises(installer.InstallError, match="deployment-lock"):
@@ -1164,7 +1164,7 @@ def test_actual_release_packaging(tmp_path, monkeypatch):
     assert (baseline / installer._MARKER).is_file()
     assert (target / installer._MARKER).is_file()
     if "SERVERFS_LINUX_BASELINE_BRIDGE_SOURCE" in os.environ:
-        for release, version in ((baseline, "0.28.0"), (target, "0.29.0")):
+        for release, version in ((baseline, "0.29.0"), (target, "0.30.0")):
             observed = subprocess.check_output(
                 [
                     str(release / ".venv/bin/python"),

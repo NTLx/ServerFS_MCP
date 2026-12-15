@@ -44,7 +44,7 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25:windows"
+BASELINE = "02009d7e4d3bde2be387c2774d323dee3df1e929:windows"
 
 
 def _run(*argv: str, cwd: Path, env: dict[str, str]) -> str:
@@ -126,7 +126,7 @@ def _install(
 ) -> None:
     product, kernel, req = release
     version = product.name.split("-")[1]
-    assert kernel.name.split("-")[1] == version and version in {"0.28.0", "0.29.0"}
+    assert kernel.name.split("-")[1] == version and version in {"0.29.0", "0.30.0"}
     _run(uv, "pip", "sync", "--python", str(python), str(req), cwd=ROOT, env=env)
     _run(
         uv,
@@ -204,7 +204,7 @@ async def _mcp_read(port: int, token: str, *, candidate: bool) -> None:
             if candidate:
                 resource = await client.read_resource("serverfs://capabilities")
                 document = json.loads(resource.contents[0].text)
-                assert document["server"]["version"] == "0.29.0"
+                assert document["server"]["version"] == "0.30.0"
                 assert document["workdirs"][0]["access"] == "read-only"
 
 

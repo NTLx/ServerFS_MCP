@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 from uuid import UUID
 
-VERSION = "0.29.0"
+VERSION = "0.30.0"
 
 
 class Refusal(ValueError):

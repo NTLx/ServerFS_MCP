@@ -270,7 +270,7 @@ def prepare_forward_selection(bridge_id: str, previous_release: str, release: st
         and Path(sys.prefix).resolve(strict=True) == (target / ".venv").resolve(strict=True),
         "current-target",
     )
-    _require(_version(previous) == "0.28.0" and _version(target) == "0.29.0", "release-version")
+    _require(_version(previous) == "0.29.0" and _version(target) == "0.30.0", "release-version")
     _verify_release(target, _config_root(bridge_id), bridge_id)
     return root, previous, target
 

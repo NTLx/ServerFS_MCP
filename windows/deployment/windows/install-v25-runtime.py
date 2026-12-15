@@ -22,7 +22,7 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 
-VERSION = "0.29.0"
+VERSION = "0.30.0"
 WHEELS = {
     "core": (f"serverfs_mcp-{VERSION}-py3-none-win_amd64.whl", "serverfs-mcp", "serverfs_mcp"),
     "native": (

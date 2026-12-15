@@ -679,7 +679,7 @@ def forward_owned_release(
                 capture()
             ) != authority(initial):
                 raise ValueError("Owned upgrade preflight changed")
-        return {"from_version": "0.28.0", "to_version": "0.29.0"}
+        return {"from_version": "0.29.0", "to_version": "0.30.0"}
 
     require_blocked_owner(config.state_dir, generation=generation, transaction=transaction)
     with capture_owner_stop_context(

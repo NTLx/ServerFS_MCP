@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.29.0"
+VERSION = "0.30.0"
 
 
 class Refusal(ValueError):
@@ -332,7 +332,7 @@ from pathlib import Path
 from serverfs_agent_bridge.config import BridgeConfig
 from serverfs_agent_bridge.core_grants import core_workdir_policy_digest
 import serverfs_agent_bridge
-assert md.version("serverfs-agent-bridge") == "0.29.0"
+assert md.version("serverfs-agent-bridge") == "0.30.0"
 assert Path(serverfs_agent_bridge.__file__).resolve().is_relative_to(
     Path(sys.prefix).resolve() / "Lib/site-packages")
 path = Path(sys.argv[1])
@@ -362,7 +362,7 @@ import serverfs_agent_bridge
 from serverfs_agent_bridge.managed_owner_state import stage_managed_owned_grants
 from serverfs_agent_bridge.windows_managed_attachment import inspect_attachment
 assert callable(stage_managed_owned_grants) and callable(inspect_attachment)
-assert md.version("serverfs-agent-bridge") == "0.29.0"
+assert md.version("serverfs-agent-bridge") == "0.30.0"
 assert Path(serverfs_agent_bridge.__file__).resolve().is_relative_to(
     Path(sys.prefix).resolve() / "Lib/site-packages")
 print("VERIFIED")

@@ -1685,7 +1685,7 @@ class LinuxOperator:
         """Switch only the installed dedicated Bridge, with its Core fenced."""
         from . import SERVER_VERSION
 
-        if SERVER_VERSION != "0.29.0" or self.bridge_id is None or self.bridge_mode != "owned":
+        if SERVER_VERSION != "0.30.0" or self.bridge_id is None or self.bridge_mode != "owned":
             raise OperatorRefusal("OWNER_AUTH_REQUIRED")
         previous = _owner_release(self.bridge_id)
         target = _owner_release(self.bridge_id, release)
@@ -1774,7 +1774,7 @@ class LinuxOperator:
             request = render_request_from_config(initial.workdirs, initial.settings)
             if self._forward_owned_worker(
                 forward, "inspect-upgrade", {"request": request, "expected": initial_attachment}
-            ) != {"from_version": "0.28.0", "to_version": "0.29.0"}:
+            ) != {"from_version": "0.29.0", "to_version": "0.30.0"}:
                 raise OperatorRefusal("NOT_VERIFIED")
             coordinated = True
         if coordinated and self.bridge_mode == "shared":
@@ -1802,7 +1802,7 @@ class LinuxOperator:
                         # Never perform that operation in status or preview.
                         from .linux_managed_upgrade import _image_version
 
-                        if _image_version(self) != "0.29.0":
+                        if _image_version(self) != "0.30.0":
                             raise OperatorRefusal("NOT_VERIFIED")
                 else:
                     previous = self._previous(record)

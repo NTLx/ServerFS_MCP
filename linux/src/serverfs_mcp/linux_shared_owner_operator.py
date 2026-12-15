@@ -387,7 +387,7 @@ class LinuxSharedOwnerOperator:
         """Forward-switch a staged Shared Owner using its existing joint transaction."""
         from . import SERVER_VERSION
 
-        if SERVER_VERSION != "0.29.0":
+        if SERVER_VERSION != "0.30.0":
             raise OperatorRefusal("NOT_VERIFIED")
         app = Path.home() / ".local/share/serverfs-agent-bridge/instances" / self.bridge_id
         with hold_activation(app, _lock_name=".deployment.lock"):
@@ -400,7 +400,7 @@ class LinuxSharedOwnerOperator:
             # The staged worker checks both installed package versions, its own
             # interpreter and the candidate configuration before any fencing.
             receipt = self._forward_worker(previous, target, "inspect-upgrade", {})
-            if receipt != {"from_version": "0.28.0", "to_version": "0.29.0"}:
+            if receipt != {"from_version": "0.29.0", "to_version": "0.30.0"}:
                 raise OperatorRefusal("NOT_VERIFIED")
             initial = self.validate()
             if initial.configuration_changed or initial.owner_change_required:

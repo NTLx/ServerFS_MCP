@@ -953,7 +953,7 @@ def main() -> int:
             with capture_running_owner(args.bridge_id) as running:
                 if Path(f"/proc/{running.main_pid}/cwd").resolve(strict=True) != previous:
                     raise ValueError("running Owner release differs")
-            result = {"from_version": "0.28.0", "to_version": "0.29.0"}
+            result = {"from_version": "0.29.0", "to_version": "0.30.0"}
         elif args.action in {"apply", "apply-upgrade"} and set(payload) == request_fields | {
             "expected",
             "transaction",

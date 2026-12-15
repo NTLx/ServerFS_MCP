@@ -23,7 +23,7 @@ from test_linux_v0250_http_e2e import _http_status, _port, _tool
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
-BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25:linux"
+BASELINE = "02009d7e4d3bde2be387c2774d323dee3df1e929:linux"
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux" or os.environ.get("SERVERFS_LINUX_DOCKER_ROLLBACK") != "1",
     reason="explicit hosted Linux forward Docker Core upgrade required",
@@ -59,7 +59,7 @@ async def _measure_discovery(port, token, version):
                 },
                 "resource": None,
             }
-            if version == "0.29.0":
+            if version == "0.30.0":
                 started = time.monotonic()
                 resource = await client.read_resource("serverfs://capabilities")
                 assert len(resource.contents) == 1
@@ -311,7 +311,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
             )
             return
         assert scope == "core"
-        # Upgrade a genuinely staged v0.28.0 managed instance in place, using
+        # Upgrade a genuinely staged v0.29.0 managed instance in place, using
         # the released host controller and both independently built images.
         from serverfs_mcp.instance_identity import InstanceIdentity
         from serverfs_mcp.instance_operator import LinuxOperator
@@ -345,7 +345,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
                 images[0],
                 upgrade_port,
                 upgrade_base,
-                "0.28.0",
+                "0.29.0",
             )
             assert not (data / "denied.txt").exists()
             before_id = before._container()["Id"]
@@ -410,7 +410,7 @@ def test_historical_docker_core_upgrade_and_restart(tmp_path: Path, scope: str) 
                 images[1],
                 measure_port,
                 upgrade_base,
-                "0.29.0",
+                "0.30.0",
             )
             assert not (data / "denied.txt").exists()
         finally:

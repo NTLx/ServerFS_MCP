@@ -466,10 +466,10 @@ def test_macos_hosted_launchd_acceptance_cannot_pass_by_skipping() -> None:
     assert "continue-on-error:" not in gate
 
 
-def test_v029_forward_upgrade_uses_released_v028_baseline() -> None:
+def test_v030_forward_upgrade_uses_released_v029_baseline() -> None:
     # Pin the immediately preceding published release, not the v0.27.0
     # migration source inherited from the previous development cycle.
-    baseline = "f997033c410bd5b42580adb5e243c90183e77e25"
+    baseline = "02009d7e4d3bde2be387c2774d323dee3df1e929"
     for relative, subtree in (
         ("deployment/native/check_linux_upgrade.py", "linux/agent_bridge"),
         ("linux/tests/test_linux_v27_docker_core_rollback.py", "linux"),

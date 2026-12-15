@@ -12,7 +12,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-BASELINE = "f997033c410bd5b42580adb5e243c90183e77e25:linux/agent_bridge"
+BASELINE = "02009d7e4d3bde2be387c2774d323dee3df1e929:linux/agent_bridge"
 REPO = Path(__file__).resolve().parents[2]
 
 
